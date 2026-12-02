@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  pipeline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: pip install -e "pipelines[dev]"
+      - run: ruff check pipelines
+      - run: pytest pipelines
+      - name: Docs consistency (D-022)
+        run: python3 scripts/check_docs.py
+      - name: Convert test tile and validate (B-028, Gate M0 point 4)
+        run: |
+          npm ci
+          bl-convert tests/fixtures/tile_cube/tile_cube.obj --out /tmp/tiles/cube --allow-ballpark
+          npx 3d-tiles-validator --tilesetFile /tmp/tiles/cube/tileset.json | tee /tmp/validation.json
+          grep -q '"numErrors": 0' /tmp/validation.json

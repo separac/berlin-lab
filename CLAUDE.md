@@ -32,6 +32,14 @@ Berlin Lab: Berlin als interaktive 3D-Stadt im Browser (Desktop, Tablet, Smartph
 10. **MVP-Fokus:** Sonne und Schatten (D-017); keine weiteren Layer vor dem MVP.
 11. **Gates und WIP:** Meilensteine schließen nur über die Zahlen ihres Gates (D-019); höchstens zwei Aufgaben gleichzeitig, Spike-Zeitrahmen sind hart (D-021).
 
+## Befehle
+
+- `npm test`, `npm run lint`, `npm run typecheck`, `npm run build`: Web-App und SolarCore.
+- `pytest pipelines`, `ruff check pipelines`: Python-Pipeline (`pip install -e "pipelines[dev]"`).
+- `npm run flight` in `apps/web`: Referenzflug per Playwright, Umgebungsvariablen im Spec-Kopf.
+- `packages/solar-core/src/spaTables.ts` und die pvlib-Referenzdatei sind generiert (`python -m berlin_lab_pipeline.gen_spa_tables`, `bl-solar-reference`), nicht von Hand ändern.
+- Ablauf mit echten Daten auf dem Mac mini: README, Abschnitt „Lokale Entwicklung“.
+
 ## Geplante Struktur
 
 Siehe `docs/ARCHITECTURE.md`, Abschnitt „Repo-Zielstruktur“. Ordner werden erst angelegt, wenn sie Inhalt bekommen.

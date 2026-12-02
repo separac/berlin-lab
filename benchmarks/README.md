@@ -1,0 +1,12 @@
+# Benchmarks
+
+Messwerte und Berichte als JSON oder Markdown, auch von gescheiterten Versuchen (CLAUDE.md, Regel 5). Rohdaten und Kacheln liegen nie hier.
+
+| Datei | Inhalt | Erzeugt von |
+| --- | --- | --- |
+| `baseline.json` | Inventar der Rohkacheln (E1) | `bl-inspect` (B-003) |
+| `georef.json` | Versatz an Passpunkten (E-GEO) | `bl-georef passpoints` (B-043) |
+| `flights/<gerät>-<datum>.json` | Referenzflug: Frame-Zeiten, Bytes, erste Szene (E5) | Playwright oder `?autorun=1` (B-004) |
+| `costs.md` | Cloud- und API-Ausgaben (D-018) | von Hand |
+
+Format eines Flug-Ergebnisses: Schema `berlin-lab/flight@1`, siehe `apps/web/src/flight/runFlight.ts`.

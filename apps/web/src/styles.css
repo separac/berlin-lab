@@ -1,0 +1,48 @@
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #0b0e14;
+  font-family: system-ui, sans-serif;
+  color: #e8e8e8;
+}
+.viewer {
+  position: absolute;
+  inset: 0;
+}
+.panel {
+  position: absolute;
+  left: max(12px, env(safe-area-inset-left));
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(11, 14, 20, 0.8);
+  font-size: 14px;
+}
+.panel label {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 220px;
+}
+.panel input[type="range"] {
+  width: 100%;
+}
+.panel textarea {
+  width: 100%;
+  font:
+    11px ui-monospace,
+    monospace;
+}
+.status {
+  opacity: 0.8;
+}
+.panel a {
+  color: #8ab4ff;
+}

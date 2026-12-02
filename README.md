@@ -48,6 +48,36 @@ Das 2025er Fotomesh ist noch nicht heruntergeladen oder umgewandelt.
 | [Backlog](docs/BACKLOG.md) | Einzige Aufgabenliste mit Abhängigkeiten und Zeitrahmen |
 | [Entscheidungen](docs/DECISIONS.md) | Getroffene, vorläufige und offene Architekturentscheidungen |
 
+## Lokale Entwicklung (Mac mini M4)
+
+Voraussetzungen: Node 22 (`.nvmrc`), Python 3.11 oder neuer, Git. Rohdaten und Kacheln liegen außerhalb des Repos, empfohlen in `~/berlin-lab-data/{raw,tiles}`.
+
+```bash
+# Web-App und Tests
+npm ci
+npm test                      # SolarCore gegen pvlib, Flug- und Statistik-Logik
+npm run dev                   # Viewer auf http://localhost:5173, im WLAN auch unter der "Network"-Adresse
+
+# Pipeline (Python)
+python3 -m venv .venv && source .venv/bin/activate
+pip install -e "pipelines[dev]"
+pytest pipelines
+pyproj sync --file de_bkg_gcg2016.tif   # GCG2016-Geoid einmalig laden (D-023)
+bl-georef check                          # muss rund 40 m Geoidabstand zeigen, sonst stimmt die Höhe nicht
+```
+
+**M0-Ablauf mit echten Daten:**
+
+1. Daten nach `~/berlin-lab-data/raw/` laden (B-002) und je Datei eintragen: `bl-manifest add <datei> --data-dir ~/berlin-lab-data --source mesh --url … --crs EPSG:25833 --vertical DHHN2016`.
+2. Inventar: `bl-inspect ~/berlin-lab-data/raw/mesh/*.zip --out benchmarks/baseline.json` (B-003).
+3. Konvertieren: `bl-convert <kachel>.obj --out ~/berlin-lab-data/tiles/mesh` (B-028). Liegen die OBJ-Koordinaten lokal, den Versatz aus den Begleitdateien mit `--offset E N H` angeben. Ohne Geoid-Grid bricht das Skript absichtlich ab.
+4. Kacheln einbinden: `ln -s ~/berlin-lab-data/tiles apps/web/public/tiles` (von Git ignoriert), dann `http://localhost:5173/?tiles=mesh:/tiles/mesh/tileset.json`.
+5. Passpunkte als CSV (`id,source,e,n,h` mit `source` = mesh, lod2 oder official) erfassen und `bl-georef passpoints punkte.csv --out benchmarks/georef.json` laufen lassen (B-043, Gate M0 Punkt 1).
+6. Referenzflug auf dem Mac: `npx playwright install chromium`, dann im Ordner `apps/web`: `BL_LABEL=macmini-m4-chrome BL_TILES=mesh:/tiles/mesh/tileset.json BL_OUT=../../benchmarks/flights/macmini-m4-chrome.json npm run flight`.
+7. Referenzflug auf iPhone 16 Pro und iPad Air M3 (D-024): Mac und Gerät im selben WLAN, in Safari `http://<mac-name>.local:5173/?tiles=mesh:/tiles/mesh/tileset.json&autorun=1&label=iphone16pro-safari` öffnen, nach dem Flug „JSON herunterladen“ und die Datei nach `benchmarks/flights/` legen. Für Profiling auf dem Gerät Einstellungen › Apps › Safari › Erweitert › Web-Inspektor aktivieren und am Mac Safari › Entwickler nutzen (B-049).
+
+**Bekannte Grenzen des Gerüsts:** LoD2 liegt als CityGML vor und hat noch keinen Konverter; `bl-convert` kann vorerst nur OBJ. Die Kacheln haben noch keine LOD-Hierarchie (B-011). Ohne Internet zeigt der Viewer einen einfarbigen Globus, mit `?basemap=0` lässt sich das erzwingen.
+
 ## Vorgehen
 
 **Aktueller Schritt:** M0, ein Durchstich in etwa 35 bis 45 Hobby-Stunden: Testkachel Museumsinsel plus LoD2 deckungsgleich im Viewer, geprüfter Sonnenstand und ein gemessener Referenzflug auf einem echten iPhone. Details in [Roadmap](docs/ROADMAP.md) und [Backlog](docs/BACKLOG.md).
