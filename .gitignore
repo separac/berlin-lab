@@ -1,0 +1,60 @@
+# Rohdaten und generierte 3D-Assets gehören nicht ins Git (Größe).
+data/
+raw/
+tiles/
+output/
+*.zip
+*.obj
+*.mtl
+*.glb
+*.gltf
+*.b3dm
+*.i3dm
+*.pnts
+*.ktx2
+*.las
+*.laz
+*.ply
+*.spz
+*.splat
+*.tif
+*.tiff
+*.jp2
+# Kleine Testassets bewusst freigeben:
+!tests/fixtures/**
+
+# Node / Web
+node_modules/
+dist/
+.vite/
+*.log
+coverage/
+playwright-report/
+test-results/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# Modelle und Caches der AI-Schritte
+models/
+*.pt
+*.pth
+*.safetensors
+*.onnx
+
+# Umgebung und Geheimnisse
+.env
+.env.*
+!.env.example
+.dev.vars
+.wrangler/
+
+# System
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

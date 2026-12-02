@@ -1,27 +1,16 @@
 # Erste Experimente und Messprotokoll
 
-**Stand:** 2026-12-02 · **Status:** Geplant, kein Experiment durchgeführt
+**Stand:** 2026-12-02 (überarbeitet) · **Status:** Geplant, kein Experiment durchgeführt
 
 ## Warum zuerst messen?
 
 Wir kennen die tatsächliche 2025er Mesh-Auflösung noch nicht. Wir wissen auch nicht, welche Kompression und welche Darstellung auf unseren Geräten am besten funktionieren. Deshalb folgt die Architektur auf Messungen statt auf Wunschzahlen.
 
-**Startgebiet:** Eine rechtlich zugängliche Testkachel nahe Museumsinsel / Berlin-Mitte. Alternativ ein anderes Berliner Gebiet oder ein freies Beispielasset, falls der Meshzugang nicht zulässig oder verfügbar ist.
+**Startgebiet:** Eine bis vier Testkacheln nahe Museumsinsel / Berlin-Mitte plus LoD2 desselben Gebiets.
 
-## E0 – Quelle und Rechte prüfen
+## E0 – entfällt
 
-**Frage:** Können wir das Berliner Fotomesh lokal bearbeiten, eine Ableitung bauen und später online veröffentlichen?
-
-**Schritte:**
-
-1. Offizielles Downloadportal und zugehörige Bedingungen aufrufen.
-2. Exakte Rechte für Bearbeitung, externe Dienste, Weitergabe und öffentliches CDN notieren.
-3. Datenstand, Koordinaten und Downloadzugang dokumentieren.
-4. Falls ungeklärt: LoD2 als sichere Open-Data-Basis nutzen; keine fremden Mesh-Daten publizieren.
-
-**Nachweis:** überprüftes Quellen- und Lizenzmanifest in docs; Entscheidung über Datenverwendung.
-
-**Stop-Kriterium:** Fehlende Veröffentlichungserlaubnis für den gewünschten Pfad; zunächst nur zulässige Daten verarbeiten.
+Die Rechteprüfung ist kein Gate mehr (D-012).
 
 ## E1 – Rohkachel inventarisieren
 
@@ -29,7 +18,7 @@ Wir kennen die tatsächliche 2025er Mesh-Auflösung noch nicht. Wir wissen auch 
 
 **Schritte:**
 
-1. Ein kleines Gebiet herunterladen (nach Lizenzfreigabe).
+1. Ein kleines Gebiet herunterladen.
 2. ZIP, OBJ, MTL und Bilder auflisten.
 3. Dreiecke, Mesh-Objekte, Materialzahl und Texturauflösungen messen.
 4. Sichtprüfung: Gebäudefassaden, Dachlinien, Bäume, Nähte, Schatten, Unschärfen.
@@ -46,9 +35,11 @@ Alle Varianten verwenden **denselben Ausschnitt, denselben Kameraflug und diesel
 | **A – Referenz** | Originalgeometrie/-texturen so unverändert wie möglich in lauffähiger Webverpackung | Bildqualitätsreferenz |
 | **B – Optimiert** | Meshopt / glTF; KTX2 UASTC für hochwertige Nahsicht | Beste Qualität bei sinnvoller Größe |
 | **C – Kompakt** | Vereinfachte LOD-Geometrie; KTX2 ETC1S / kleinere Texturen | Mobile Ladezeit und Bytebudget |
-| **D – KI-verbessert** | Selektives Offline-Upscaling problematischer Texturen, dann erneut komprimieren | Erkennbarer Qualitätsgewinn |
+| ~~D – KI-verbessert~~ | Entfällt als eigene Variante; Upscaling nur noch als Nebentest für Hero-Orte (D-009 ersetzt) | |
 
 Zusätzlich isolierte Teilversuche: Meshopt vs. Draco und UASTC vs. ETC1S; keine Vermischung von zu vielen Faktoren bei der ersten Messung.
+
+**Bildqualität:** FLIP und LPIPS gegen Variante A an festen Kamerapositionen, automatisch per Playwright.
 
 **Gemessen werden:** Asset-Bytes, Downloadzeiten, Decode-Zeit, GPU-/JS-Speicher soweit messbar, FPS/Frame-Zeiten, visuelle Artefakte und zeitlicher Verlauf des Nachladens.
 
@@ -98,18 +89,58 @@ Zusätzlich isolierte Teilversuche: Meshopt vs. Draco und UASTC vs. ETC1S; keine
 
 **Erfolg:** nachweisbare stabile Wiedergabe auf definierten Zielgeräten, ohne gravierende Bildfehler. Ältere Geräte erhalten eine dokumentierte reduzierte Qualität.
 
-## E6 – Gaussian Splatting (geparkt)
+## E6 – Gaussian Splatting für Hero-Orte (M4)
 
-**Noch kein MVP-Experiment.** Erst nach funktionierender Mesh-Pipeline untersuchen, ob Splats/hybride Darstellung die Szene messbar lebendiger machen, insbesondere Bäume und komplizierte Oberflächen.
+Nach funktionierender Mesh-Pipeline: 3 bis 5 Orte aus eigenen Aufnahmen als Splats, gleicher Kameraflug wie Mesh. Prüfen, ob Splats Bäume und komplizierte Oberflächen messbar lebendiger machen.
 
-Separat evaluieren: Recht auf Datentransformation, GPU-Last, Speicher, Bewegungsqualität, Schattenfähigkeit, Cross-Browser-Support und hybride Kombination mit LoD2. **Keine Annahme, dass Splats automatisch genauer, kleiner oder schneller sind.**
+Separat evaluieren: GPU-Last, Speicher, Bewegungsqualität, Schattenfähigkeit, Cross-Browser-Support und hybride Kombination mit LoD2. **Keine Annahme, dass Splats automatisch genauer, kleiner oder schneller sind.**
+
+## AI-Experimente (Details in [AI-Strategie](AI_STRATEGY.md))
+
+### E-AI-1 – Delighting
+
+**Frage:** Lassen sich eingebrannte Schatten so aus den Fototexturen entfernen, dass das Mesh mit dem Sonnenregler glaubwürdig wirkt?
+
+**Schritte:** Mini-Spike an fünf Texturen (M0); dann ganze Kachel mit Intrinsic-Image-Modell, gestützt durch Sonnenrichtung zum Flugzeitpunkt und LoD2-Schattenmasken; Relighting zu drei Tageszeiten.
+
+**Erfolg:** Keine sichtbaren Schattenreste aus dem Bildflug, keine Farbsprünge an Atlas-Nähten, Testpersonen bevorzugen das Relighting gegenüber dem Original.
+
+### E-AI-2 – Mesh-Segmentierung
+
+**Frage:** Wie zuverlässig lassen sich Dach, Fassade, Fenster, Baum, Straße und Wasser pro Dreieck bestimmen?
+
+**Schritte:** Kachel aus 50 bis 200 Blickwinkeln rendern, textgesteuert segmentieren, per Mehrheitsentscheid zurückprojizieren; Stichprobe von Hand prüfen.
+
+**Erfolg:** Genauigkeit pro Klasse gemessen; Bäume und Fenster gut genug für Ersatz und Besonnung.
+
+### E-AI-3 – Perzeptuelle Byte-Verteilung
+
+**Frage:** Wie viele Bytes spart eine Verteilung nach Saliency und Klasse bei gleicher FLIP-Qualität?
+
+**Schritte:** Variante B gegen B mit saliency-gesteuerter Texturauflösung und LOD; gleicher Referenzflug.
+
+### E-AI-4 – Besonnungsatlas
+
+**Frage:** Liefert ein vorberechneter Atlas korrekte Schatten und Sonnenstunden bei 60 FPS auf dem iPhone?
+
+**Schritte:** Raytracing über LoD2 plus Kronen für die Testkachel; Kodierung wählen; Shader-Auswertung; Vergleich mit Live-Shadow-Map und Fotos zu bekannten Zeitpunkten.
+
+**Erfolg:** Schattenkanten an Testgebäuden plausibel, Atlasgröße pro Kachel im Budget, Frame-Zeit besser als Live-Schatten.
+
+### E-AI-5 – Stadt-Agent
+
+**Frage:** Beantwortet der Agent die gewählten Leitfragen richtig und steuert die Ansicht sinnvoll?
+
+**Schritte:** Worker mit Claude-API und fünf Tools; 20 Testfragen; Antworten gegen die Werkzeugergebnisse prüfen.
+
+**Erfolg:** Jede Antwort nennt ihre Quelle, keine selbst erfundenen Zahlen, Kameraflug landet am richtigen Ort.
 
 ## Standardformat für einen Versuch
 
     ID:
     Datum:
     Hypothese:
-    Datenquelle + Lizenz:
+    Datenquelle + Datenstand:
     Gebiet + Koordinaten:
     Git-Commit:
     Pipeline-Version + Kompressionsoptionen:
@@ -123,4 +154,4 @@ Separat evaluieren: Recht auf Datentransformation, GPU-Last, Speicher, Bewegungs
     Ergebnis: bestätigt / widerlegt / offen
     Entscheidung + nächster Versuch:
 
-Experimentwerte kommen später in einen versionierten Ordner (z. B. benchmarks/), ohne Rohassets mit ungeklärten Rechten mitzucommitten.
+Experimentwerte kommen in den Ordner `benchmarks/`; Rohassets bleiben außerhalb von Git.

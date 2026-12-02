@@ -1,6 +1,6 @@
 # Vision, Nutzen und Projektrahmen
 
-**Stand:** 2026-12-02 · **Status:** Planungsgrundlage
+**Stand:** 2026-12-02 (überarbeitet) · **Status:** Planungsgrundlage
 
 ## Kernidee
 
@@ -27,13 +27,18 @@ Es ist ein **Hobby- und Portfolio-Projekt**. Wir optimieren deshalb zuerst auf E
 6. Alle Analysen zeigen Datenstand, Annahmen und Unsicherheit.
 7. Keine Abhängigkeit von einem einzigen proprietären Daten- oder KI-Anbieter.
 
+## Leitfragen
+
+Berlin Lab ist nützlich, wenn es konkrete Fragen schneller beantwortet als eine Karten-App. Die fünf Leitfragen stehen in der [AI-Strategie](AI_STRATEGY.md); zwei bis drei davon tragen den MVP (O-008). Jedes Feature wird daran gemessen.
+
 ## Vorgesehene Nutzungsmodi
 
 ### 1. Explore (MVP)
 
 - Freier Flug, Orbit, Drehen, Zoomen und Panoramasicht.
 - Vordefinierte Ansichten; schön gestaltete Kamerafahrten.
-- Zeit-/Lichtstimmung als visuelles Erlebnis.
+- Zeit-/Lichtstimmung als visuelles Erlebnis; das Fotomesh wird per AI-Delighting neu beleuchtbar (D-013).
+- Mindesthöhe der Kamera, weil Luftbild-Meshes in Bodennähe unscharf wirken; bodennahe Ansichten nur an Hero-Orten mit Splats.
 - Browser-Link zu einer Kameraansicht oder einem Ort (später).
 - Maus/Tastatursteuerung am Desktop; angepasste Touch-Gesten auf Mobilgeräten.
 
@@ -41,7 +46,7 @@ Es ist ein **Hobby- und Portfolio-Projekt**. Wir optimieren deshalb zuerst auf E
 
 - Datum, Uhrzeit und Sonnenrichtung.
 - Sonnenstand astronomisch berechnet, unabhängig von einem KI-Modell.
-- Dynamische Schatten in einem dafür geeigneten Gebäudemodell.
+- Schatten und Besonnung aus vorberechneten Atlanten über LoD2 plus Baumkronen (D-014).
 - Später Auswahl eines Punktes: geschätzte direkte Sonnenstunden im Tagesverlauf.
 - Deutliche Kennzeichnung von Grenzen: Gebäudeaktualität, Baumdaten, Unsicherheit, keine Wettervorhersage.
 
@@ -50,6 +55,11 @@ Es ist ein **Hobby- und Portfolio-Projekt**. Wir optimieren deshalb zuerst auf E
 - Orte und Grundstücksumgebung einschätzen.
 - Ebenen für Solarpotenzial, Grün/Bäume, Lärm und Hitze.
 - Vergleich von Adressen/Standorten; keine ungeprüften exakten Immobilienversprechen.
+
+### Stadt-Agent (ab M3)
+
+- Fragen in natürlicher Sprache, z. B. „Wo sitze ich Samstag um 17 Uhr in der Sonne am Wasser?“
+- Der Agent steuert Kamera, Zeitregler und Layer und nennt die Datenquelle (D-015).
 
 ### 4. Berlin Time Machine (später)
 
@@ -70,7 +80,8 @@ Dafür kommen infrage:
 - räumliche Kacheln und mehrere LOD-Stufen;
 - priorisierter Kacheldownload und geringe sichtbare Pop-ins;
 - Mesh- und Texturkompression;
-- KI-Upscaling **selektiv**, offline und mit visueller Gegenprüfung;
+- AI-Segmentierung, Delighting und perzeptuelle Byte-Verteilung, offline in der Pipeline;
+- vorberechnete Besonnung statt teurer Live-Schatten;
 - getrennte Explore- und Analyse-Geometrien;
 - messbarer Qualitätsvergleich auf echten Geräten.
 
@@ -78,9 +89,9 @@ Dies ist noch **kein bewiesener technischer Vorsprung**, sondern ein bewusst gew
 
 ## Abgrenzung des ersten Meilensteins
 
-**Enthalten:** Ein kleines echtes Berliner Gebiet, Browser-Viewer, responsive Steuerung, Freiflug/Orbit, Sonnenzeitregler, erste Performance-Telemetrie und technische Dokumentation.
+**Enthalten (M0):** Ein kleines echtes Berliner Gebiet, Browser-Viewer, responsive Steuerung, Freiflug/Orbit, Sonnenzeitregler, erste Performance-Telemetrie und technische Dokumentation.
 
-**Nicht enthalten:** Ganz Berlin in höchster Qualität, Nutzerkonten, Bezahlmodell, präzise Balkonsonnenstunden, vollständiges Wettermodell, Bau-/PV-Gutachten, historische Rekonstruktion, produktive Gaussian-Splat-Engine, native Apps.
+**Nicht enthalten:** Ganz Berlin in höchster Qualität, Nutzerkonten, Bezahlmodell, präzise Balkonsonnenstunden, vollständiges Wettermodell, Bau-/PV-Gutachten, historische 3D-Rekonstruktion, flächendeckende Gaussian Splats, native Apps.
 
 ## Erfolgskriterien für den Showcase
 
