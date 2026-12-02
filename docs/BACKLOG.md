@@ -19,19 +19,19 @@
 
 ## M0 — Durchstich
 
-- [ ] **B-006: Repo-Grundgerüst.** Vite, React, TypeScript, CesiumJS (Version gepinnt), Formatierung, Tests. *Ergebnis:* `npm run dev` zeigt einen leeren Globus, `npm test` läuft. `.gitignore` und CLAUDE.md sind erledigt.
+- [x] **B-006: Repo-Grundgerüst.** Vite, React, TypeScript, CesiumJS (Version gepinnt), Formatierung, Tests. *Ergebnis:* `npm run dev` zeigt einen leeren Globus, `npm test` läuft. `.gitignore` und CLAUDE.md sind erledigt. *Stand 2026-12-02:* npm-Workspaces, CesiumJS 1.148.0 gepinnt, Vitest, ESLint, Prettier, Playwright 1.63.
 - [ ] **B-002: Testdaten beschaffen.** LoD2 über den ATOM-Dienst, eine bis vier Fotomesh-Kacheln Museumsinsel/Mitte aus dem Downloadportal. *Ergebnis:* Dateien lokal, Abrufdatum notiert. *Hinweis:* Portal war am 2026-12-02 in Wartung (R-007); LoD2 zuerst.
-- [ ] **B-003: Inspektionsskript (Python).** Dateigrößen, Dreiecke, Materialien, Texturgrößen, Bodenauflösung der Textur in cm/px, Koordinatenbereich, vermutetes CRS. *Nach:* B-002. *Ergebnis:* `benchmarks/baseline.json`.
-- [ ] **B-005: Quellen-Manifest.** Herausgeber, URL, Abrufdatum, Datenstand, CRS, Höhenbezug, Prüfsummen. *Nach:* B-002. *Ergebnis:* `data-manifest.json` im Repo, Rohdaten außerhalb.
-- [ ] **B-043: Georeferenz-Kette und Passpunkte.** Transformation EPSG:25833 + DHHN2016 → Ellipsoidhöhen für den Renderer mit PROJ und GCG2016 (D-023); mindestens 5 Passpunkte aus amtlichen Koordinaten. *Nach:* B-003. *Ergebnis:* Versatz-Tabelle in `benchmarks/georef.json` (E-GEO). *Zeitrahmen:* 6 h.
-- [ ] **B-028: Schnelle 3D-Tiles-Konvertierung.** Fotomesh und LoD2 als Tileset, noch ohne echte LOD-Hierarchie. *Nach:* B-043. *Ergebnis:* beide Tilesets laden, Validatoren melden 0 Fehler.
-- [ ] **B-009: Sonnenstand-Modul (SolarCore).** Standort, Datum, Zeitzone → Azimut und Höhe; Tests gegen pvlib-Referenzwerte für ein Jahr in Stundenschritten, Sommer- und Winterzeit, Auf- und Untergang. *Ergebnis:* Tests grün mit maximal 0,01° Abweichung (E4).
+- [ ] **B-003: Inspektionsskript (Python).** Dateigrößen, Dreiecke, Materialien, Texturgrößen, Bodenauflösung der Textur in cm/px, Koordinatenbereich, vermutetes CRS. *Nach:* B-002. *Ergebnis:* `benchmarks/baseline.json`. *Stand:* Skript `bl-inspect` fertig und getestet; Lauf mit echten Daten offen.
+- [ ] **B-005: Quellen-Manifest.** Herausgeber, URL, Abrufdatum, Datenstand, CRS, Höhenbezug, Prüfsummen. *Nach:* B-002. *Ergebnis:* `data-manifest.json` im Repo, Rohdaten außerhalb. *Stand:* `bl-manifest add/verify` fertig; Einträge entstehen beim Download.
+- [ ] **B-043: Georeferenz-Kette und Passpunkte.** Transformation EPSG:25833 + DHHN2016 → Ellipsoidhöhen für den Renderer mit PROJ und GCG2016 (D-023); mindestens 5 Passpunkte aus amtlichen Koordinaten. *Nach:* B-003. *Ergebnis:* Versatz-Tabelle in `benchmarks/georef.json` (E-GEO). *Zeitrahmen:* 6 h. *Stand:* `bl-georef check/passpoints` fertig; bricht ab, wenn das GCG2016-Grid fehlt, statt still ohne Geoid zu rechnen. Grid und Passpunkte auf dem Mac offen.
+- [ ] **B-028: Schnelle 3D-Tiles-Konvertierung.** Fotomesh und LoD2 als Tileset, noch ohne echte LOD-Hierarchie. *Nach:* B-043. *Ergebnis:* beide Tilesets laden, Validatoren melden 0 Fehler. *Stand:* `bl-convert` für OBJ fertig, Testkachel validiert mit 0 Fehlern und lädt im Viewer; Konverter für LoD2 (CityGML) fehlt noch.
+- [x] **B-009: Sonnenstand-Modul (SolarCore).** Standort, Datum, Zeitzone → Azimut und Höhe; Tests gegen pvlib-Referenzwerte für ein Jahr in Stundenschritten, Sommer- und Winterzeit, Auf- und Untergang. *Ergebnis:* Tests grün mit maximal 0,01° Abweichung (E4). *Stand 2026-12-02:* `packages/solar-core`, NREL SPA portiert, gemessene Abweichung zu pvlib 0,0000005° (Rundung der Referenzdatei) über 8760 Stunden.
 - [ ] **B-007: ViewerAdapter und Kamera-Presets.** Freiflug/Orbit, Touch, Mindesthöhe für Explore; alle Renderer-Aufrufe nur im Adapter (R-006). Sonnenrichtung des Renderers kommt aus SolarCore. *Nach:* B-006, B-009.
 - [ ] **B-008: UI-Hülle.** Vollbild-3D, Zeitregler, Ladeanzeige. *Nach:* B-007.
 - [ ] **B-049: Zugriff vom echten iPhone und iPad.** Dev-Server im lokalen Netz oder privates Preview, Safari Web Inspector verbunden. *Ergebnis:* Viewer läuft auf beiden Geräten, Remote-Profiling funktioniert.
-- [ ] **B-004: Referenzgeräte und Referenzflug.** Geräte laut D-024 (iPhone 16 Pro, iPad Air M3, Mac mini M4), Playwright-Flug mit festen Kamerapunkten; Frame-Zeiten (p50, p95, p99), Bytes, Zeit bis zur ersten nutzbaren Szene. *Nach:* B-028, B-007, B-049. *Ergebnis:* `benchmarks/m0-baseline.json` für drei Geräte.
+- [ ] **B-004: Referenzgeräte und Referenzflug.** Geräte laut D-024 (iPhone 16 Pro, iPad Air M3, Mac mini M4), Playwright-Flug mit festen Kamerapunkten; Frame-Zeiten (p50, p95, p99), Bytes, Zeit bis zur ersten nutzbaren Szene. *Nach:* B-028, B-007, B-049. *Ergebnis:* `benchmarks/m0-baseline.json` für drei Geräte. *Stand:* Flug, Messung und JSON-Ausgabe fertig (Playwright und `?autorun=1`); Messungen auf den Geräten offen.
 - [ ] **B-029: Mini-Spike Delighting.** Fünf Texturen mit bekannten Schatten, kleine Modellvarianten zuerst, PyTorch MPS. *Nach:* B-003. *Ergebnis:* Schattenrest-Quotient und Speicherbedarf (E-AI-1). *Zeitrahmen:* 8 h.
-- [ ] **B-042: Kostenrahmen einrichten.** `benchmarks/costs.md`, Monatslimit Claude-API, Prepaid ohne Auto-Aufladen.
+- [ ] **B-042: Kostenrahmen einrichten.** `benchmarks/costs.md`, Monatslimit Claude-API, Prepaid ohne Auto-Aufladen. *Stand:* Kostenlog angelegt; Limits in den Accounts setzt Caspar.
 - [x] **B-045: Prüfskript für die Doku.** `scripts/check_docs.py` prüft IDs und relative Links.
 
 ## M1 — Renderer, Pipeline, Atlas-Spike
@@ -44,7 +44,7 @@
 - [ ] **B-015: Benchmark mit Bildmetriken.** Varianten A, B, C; FLIP und LPIPS an festen Kamerapositionen (E2). *Nach:* B-012, B-013.
 - [ ] **B-016: Adaptive Qualität.** Dynamische Auflösung mit Hysterese, TAA-Upsampling. *Nach:* B-030.
 - [ ] **B-031: JS-Bundle-Budget.** Größe messen (Brotli), Budget aus der Baseline ableiten. *Nach:* B-030.
-- [ ] **B-010: Privates Test-Hosting und CI.** Cloudflare hinter Login, CI führt Tests und `scripts/check_docs.py` aus.
+- [ ] **B-010: Privates Test-Hosting und CI.** Cloudflare hinter Login, CI führt Tests und `scripts/check_docs.py` aus. *Stand:* GitHub-Actions-CI vorhanden (Lint, Typen, Tests, Build, Pipeline-Tests, Doku-Prüfung, Validator); Cloudflare offen.
 
 ## M2 — AI-Kern
 

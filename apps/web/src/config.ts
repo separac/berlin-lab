@@ -1,0 +1,40 @@
+/** Runtime configuration from URL parameters, so the same build serves dev, devices and benchmarks. */
+export interface TilesetSource {
+  label: string;
+  url: string;
+}
+
+export interface AppConfig {
+  tilesets: TilesetSource[];
+  /** Run the reference flight automatically after start (devices without Playwright). */
+  autorun: boolean;
+  /** Free label stored in the benchmark result, e.g. "iphone16pro-safari". */
+  label: string;
+  /** Show the OpenStreetMap base layer (needs network). */
+  basemap: boolean;
+}
+
+/**
+ * ?tiles=mesh:/data/mesh/tileset.json,lod2:/data/lod2/tileset.json
+ * &autorun=1 &label=iphone16pro &basemap=0
+ */
+export function readConfig(search: string = window.location.search): AppConfig {
+  const q = new URLSearchParams(search);
+  const tilesets = (q.get("tiles") ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map((entry, i) => {
+      const idx = entry.indexOf(":");
+      const hasLabel = idx > 0 && !entry.slice(0, idx).includes("/") && !/^https?$/.test(entry.slice(0, idx));
+      return hasLabel
+        ? { label: entry.slice(0, idx), url: entry.slice(idx + 1) }
+        : { label: `tileset${i + 1}`, url: entry };
+    });
+  return {
+    tilesets,
+    autorun: q.get("autorun") === "1",
+    label: q.get("label") ?? "unlabelled",
+    basemap: q.get("basemap") !== "0",
+  };
+}

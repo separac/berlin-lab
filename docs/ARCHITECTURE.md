@@ -121,7 +121,9 @@ Keine API für jedes Kamerabild oder für jeden Frame. Versions- und Cache-Eigen
 
 ## Repo-Zielstruktur (größtenteils noch nicht angelegt)
 
-    apps/web/              React, Cesium, Solar-UI
+    apps/web/              React, Cesium, Solar-UI, Referenzflug (vorhanden)
+    packages/solar-core/   SolarCore: NREL SPA in TypeScript, Zeitzonen (vorhanden)
+    pipelines/             Python-Paket berlin_lab_pipeline: Inspektion, Manifest, Georeferenz, OBJ → 3D Tiles (vorhanden)
     services/api/          Worker, zuerst Stadt-Agent
     packages/geo/          Koordinaten & Georeferenzierung
     packages/shared/       gemeinsame Typen

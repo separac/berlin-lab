@@ -1,0 +1,7 @@
+newmtl ground
+Kd 1 1 1
+map_Kd ground.png
+
+newmtl facade
+Kd 1 1 1
+map_Kd facade.png

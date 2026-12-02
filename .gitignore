@@ -58,3 +58,8 @@ models/
 Thumbs.db
 .idea/
 .vscode/
+
+# Python packaging
+*.egg-info/
+.pytest_cache/
+.ruff_cache/

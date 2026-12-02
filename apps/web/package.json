@@ -1,0 +1,20 @@
+{
+  "name": "@berlin-lab/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host",
+    "typecheck": "tsc --noEmit",
+    "flight": "playwright test --trace off",
+    "test:e2e": "playwright test --trace off"
+  },
+  "dependencies": {
+    "@berlin-lab/solar-core": "0.1.0",
+    "cesium": "1.148.0",
+    "react": "^19.1.10",
+    "react-dom": "^19.1.10"
+  }
+}
