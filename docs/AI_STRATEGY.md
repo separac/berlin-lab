@@ -100,4 +100,11 @@ Offline-Schritte in Python (PyTorch mit MPS-Backend, Open3D, GDAL), reproduzierb
 
 **Gesamtziel: unter 100 € bis zum Ende von M3.** Jede Cloud-Ausgabe wird in `benchmarks/costs.md` mit Datum, Zweck und Betrag eingetragen. Wird ein Deckel erreicht, stoppt die Arbeit an diesem Schritt, bis Caspar neu entscheidet.
 
-Offen: Arbeitsspeicher des Mac mini (16, 24 oder 32 GB) bestimmt, welche Modellgrößen lokal laufen.
+### Was 16 GB Arbeitsspeicher bedeuten
+
+Der Mac mini M4 hat 16 GB gemeinsamen Speicher für CPU und GPU; für Modelle bleiben realistisch etwa 10 bis 12 GB.
+
+- **Passt:** Segmentierungsmodelle der SAM-Familie, Diffusions-Modelle bis etwa 2 bis 3 Milliarden Parameter in halber Genauigkeit, LPIPS, Saliency, Raytracing für einen Ausschnitt.
+- **Passt nur mit Kniff:** große Texturen und Punktwolken. Texturen in Kacheln von 512 bis 1024 Pixeln verarbeiten, Punktwolken in räumlichen Blöcken, nie ganze Kacheln auf einmal laden.
+- **Passt nicht:** sehr große Bild- oder Diffusions-Modelle (Größenordnung 10 Milliarden Parameter und mehr). Wenn ein solches Modell für das Delighting deutlich besser ist, wird es als einzelner Cloud-Lauf innerhalb des 50-€-Deckels gerechnet.
+- Beim Modellvergleich im Delighting-Spike (B-029) zuerst die kleinen Varianten testen.

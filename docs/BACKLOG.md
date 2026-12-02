@@ -15,7 +15,7 @@ IDs der ersten Fassung bleiben erhalten, wo die Aufgabe weiter besteht. Gestrich
 - [ ] **B-008: UI-Hülle.** Vollbild-3D, minimalistische Steuerung, Ladeanzeige.
 - [ ] **B-009: Sonnenstand-Modul.** Standort/Datum/Zeitzone → Azimut und Höhe; Tests für Sommer, Winter, Zeitumstellung.
 - [ ] **B-004: Referenzgeräte und Referenzflug.** Konkrete Modelle festlegen (O-004), Playwright-Flug, FPS/Bytes/Ladezeit als JSON.
-- [ ] **B-029: Mini-Spike Delighting.** Fünf Texturen, Vorher/Nachher-Vergleich, lokal auf dem Mac mini M4; klärt, ob PyTorch MPS reicht (D-018).
+- [ ] **B-029: Mini-Spike Delighting.** Fünf Texturen, Vorher/Nachher-Vergleich, lokal auf dem Mac mini M4; klärt, ob PyTorch MPS mit 16 GB reicht; kleine Modellvarianten zuerst (D-018).
 - [ ] **B-042: Kostenrahmen einrichten.** Kostenlog `benchmarks/costs.md`, Monatslimit Claude-API, Prepaid statt Auto-Aufladen.
 
 ## M1 — Renderer und Pipeline

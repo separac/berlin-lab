@@ -128,6 +128,8 @@ Alle Pipeline- und AI-Schritte laufen zuerst lokal auf Caspars Mac mini M4 (PyTo
 
 **Begründung:** Der Testausschnitt ist klein, das Projekt ist ein günstiges Experiment, und vorab sollen keine großen Beträge fließen.
 
+**Nachtrag 2026-12-02:** Der Mac mini hat 16 GB gemeinsamen Speicher. Modelle bis etwa 2 bis 3 Milliarden Parameter und gekachelte Verarbeitung laufen lokal; sehr große Modelle nur als einzelne Cloud-Läufe innerhalb des Deckels.
+
 ## Offene Entscheidungen
 
 - ~~O-001: Darf das amtliche 2025er Mesh in einer frei zugänglichen App und einem CDN als Ableitung bereitgestellt werden?~~ Entfällt bis zur Veröffentlichung (D-012).
@@ -139,7 +141,7 @@ Alle Pipeline- und AI-Schritte laufen zuerst lokal auf Caspars Mac mini M4 (PyTo
 - O-007: Wie genau muss unsere Schattenanalyse für welche Aussage sein?
 - ~~O-008: Welche Leitfragen tragen den MVP?~~ Entschieden in D-017.
 - ~~O-009: Lokale GPU oder Cloud-GPU?~~ Entschieden in D-018.
-- O-011: Mit wie viel Arbeitsspeicher ist der Mac mini M4 ausgestattet?
+- ~~O-011: Arbeitsspeicher des Mac mini M4?~~ 16 GB; Folgen in der [AI-Strategie](AI_STRATEGY.md) und in D-018.
 - O-010: Wird der Renderer nach dem Vergleich in M1 CesiumJS oder three.js mit WebGPU?
 
 ## Pflegekonvention
