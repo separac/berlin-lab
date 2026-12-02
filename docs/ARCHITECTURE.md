@@ -20,7 +20,7 @@ Rust ist für rechenintensive Offline-Verarbeitung eine Option, **kein Pflichtbe
 | Offene Datenebenen | Direkt kombinierbar | Zusätzliche Serverlogik |
 | Entscheidung | **Startarchitektur** | Keine MVP-Priorität |
 
-Eine zweite Entscheidung betrifft **3D-Rendering**: CesiumJS ist der Startpunkt. three.js mit WebGPU-Renderer und 3DTilesRendererJS wäre flexibler für eigene Shader (Besonnungsatlanten, Delighting-Relighting), Splats und Compute, müsste aber mehr Geofunktionen selbst abbilden. In M1 werden beide zwei Tage lang am selben Referenzflug verglichen (B-030, D-005). MapLibre eignet sich gut für Karten, weniger als primäre Fotomesh-Engine.
+Eine zweite Entscheidung betrifft **3D-Rendering**: CesiumJS ist der Startpunkt. three.js mit WebGPU-Renderer und 3DTilesRendererJS wäre flexibler für eigene Shader (Besonnungsatlanten, Delighting-Relighting), Splats und Compute, müsste aber mehr Geofunktionen selbst abbilden. In M1 werden beide zwei Tage lang am selben Referenzflug verglichen (B-030, D-005); die Entscheidungsregel steht in B-030. Ob 3DTilesRendererJS mit dem WebGPU-Renderer von three.js zusammenarbeitet, ist noch nicht bestätigt. MapLibre eignet sich gut für Karten, weniger als primäre Fotomesh-Engine.
 
 ## Komponenten und Verantwortlichkeit
 
@@ -119,7 +119,7 @@ Keine API für jedes Kamerabild oder für jeden Frame. Versions- und Cache-Eigen
 - Kontinuierliche Wiedergabe wichtiger Referenzflüge auf Desktop und Mobilgeräten.
 - Keine Nutzerverfolgung ohne Bedarf; Datenschutz und externe Kartenanbieter gesondert prüfen.
 
-## Repo-Zielstruktur (noch nicht angelegt)
+## Repo-Zielstruktur (größtenteils noch nicht angelegt)
 
     apps/web/              React, Cesium, Solar-UI
     services/api/          Worker, zuerst Stadt-Agent
@@ -133,6 +133,7 @@ Keine API für jedes Kamerabild oder für jeden Frame. Versions- und Cache-Eigen
     infrastructure/        Deployment & Konfiguration
     docs/                  diese Dokumentation
     benchmarks/            Messwerte und Berichte (JSON, Markdown)
+    scripts/               Hilfsskripte, z. B. Doku-Prüfung (vorhanden)
     .github/workflows/     Tests und Deployment
 
 ## Noch zu klären
@@ -143,5 +144,5 @@ Keine API für jedes Kamerabild oder für jeden Frame. Versions- und Cache-Eigen
 4. Verfügbarkeit einzelner Browser-/WebGL-Erweiterungen und mobiler Grafikfunktionen.
 5. Ob wir für Schatten LoD2-Gebäude direkt rendern oder eine zusätzliche Geometrievariante erzeugen.
 6. Ob Desktop und mobile Hardware eine einheitliche Renderpipeline erlauben.
-7. Höhenbezug: Berliner Daten liegen meist in ETRS89/UTM 33N mit Normalhöhen (DHHN2016), 3D-Renderer rechnen mit Ellipsoidhöhen; die Geoid-Umrechnung muss in der Pipeline gelöst werden.
+7. Höhenbezug: Berliner Daten liegen meist in ETRS89/UTM 33N mit Normalhöhen (DHHN2016), 3D-Renderer rechnen mit Ellipsoidhöhen. Lösungsweg in D-023, Prüfung in E-GEO (B-043).
 8. Basiskarte und Gelände: CesiumJS nutzt standardmäßig Cesium ion (Token nötig); Alternative ist ein eigenes Berliner Geländemodell.

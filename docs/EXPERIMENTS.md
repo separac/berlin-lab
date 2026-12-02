@@ -1,32 +1,52 @@
-# Erste Experimente und Messprotokoll
+# Experimente und Messprotokoll
 
-**Stand:** 2026-12-02 (überarbeitet) · **Status:** Geplant, kein Experiment durchgeführt
+**Stand:** 2026-12-02 (zweite Überarbeitung) · **Status:** Geplant, kein Experiment durchgeführt
 
 ## Warum zuerst messen?
 
 Wir kennen die tatsächliche 2025er Mesh-Auflösung noch nicht. Wir wissen auch nicht, welche Kompression und welche Darstellung auf unseren Geräten am besten funktionieren. Deshalb folgt die Architektur auf Messungen statt auf Wunschzahlen.
 
+**Aufbau jedes Experiments:** Frage, Methode, Schwelle (aus dem Gate der [Roadmap](ROADMAP.md)), Prüfwerkzeuge, zugehörige Aufgaben. Die Aufgaben selbst stehen nur im [Backlog](BACKLOG.md).
+
 **Startgebiet:** Eine bis vier Testkacheln nahe Museumsinsel / Berlin-Mitte plus LoD2 desselben Gebiets.
 
 ## E0 – entfällt
 
-Die Rechteprüfung ist kein Gate mehr (D-012).
+Die Rechteprüfung ist kein Gate mehr (D-012). Die ID bleibt reserviert.
 
 ## E1 – Rohkachel inventarisieren
 
 **Frage:** Wie groß und detailreich sind die Berliner 2025er Daten tatsächlich?
 
-**Schritte:**
+**Methode:** ZIP, OBJ, MTL und Bilder auflisten; Dreiecke, Mesh-Objekte, Materialzahl und Texturauflösungen messen; Bodenauflösung der Textur aus Texturpixeln pro Quadratmeter Dachfläche schätzen; Sichtprüfung von Fassaden, Dachlinien, Bäumen, Nähten, Schatten und Unschärfe.
 
-1. Ein kleines Gebiet herunterladen.
-2. ZIP, OBJ, MTL und Bilder auflisten.
-3. Dreiecke, Mesh-Objekte, Materialzahl und Texturauflösungen messen.
-4. Sichtprüfung: Gebäudefassaden, Dachlinien, Bäume, Nähte, Schatten, Unschärfen.
-5. Geokoordinaten und Höhenbezug verifizieren.
+**Schwelle:** Keine, das ist die Baseline. Keine erfundenen Pixel-pro-Meter-Angaben.
 
-**Ergebnis:** baseline.json/CSV mit Messwerten, Screenshots und dokumentiertem Material. Keine erfundenen Pixel-pro-Meter-Angaben.
+**Prüfwerkzeuge:** Python mit trimesh oder Open3D, Pillow für Texturgrößen, `gdalinfo` für eventuelle Begleitdateien.
 
-## E2 – Datenvarianten A/B/C/D
+**Aufgaben:** B-002, B-003, B-005.
+
+## E-GEO – Georeferenz und Höhenbezug
+
+**Frage:** Liegen Fotomesh und LoD2 nach unserer Transformation auf denselben Punkten?
+
+**Hintergrund:** Die Berliner Daten liegen erwartbar in ETRS89 / UTM 33N (EPSG:25833) mit Normalhöhen im DHHN2016. 3D-Renderer erwarten Ellipsoidhöhen in WGS84. In Berlin liegt das Quasigeoid rund 40 m über dem Ellipsoid; ohne Umrechnung schwebt oder versinkt die Stadt. ETRS89 und WGS84 unterscheiden sich durch die Kontinentaldrift heute um knapp einen Meter. Für die gegenseitige Lage von Mesh und LoD2 ist das egal, solange beide denselben Weg gehen; für Geocoder-Treffer und OSM-Daten nicht.
+
+**Methode:**
+
+1. CRS und Höhenbezug jeder Quelle aus Metadaten und Dateien bestätigen (B-003), nicht annehmen.
+2. Eine einzige Transformationskette in PROJ festlegen (D-023), mit dem GCG2016-Quasigeoid des BKG als Grid; Grid-Datei und PROJ-Version ins Manifest.
+3. Mindestens 5 Passpunkte wählen, die in beiden Modellen eindeutig sind (Dachfirste, Gebäudeecken, Turmspitzen), dazu amtliche Koordinaten aus ALKIS oder Geoportal.
+4. Versatz Mesh gegen LoD2 und beide gegen die amtlichen Punkte messen, horizontal und vertikal getrennt.
+5. Datenstand vergleichen: Der LoD2-Datensatz wurde laut Portal zuletzt am 22.04.2024 aktualisiert, das Mesh stammt aus 2025. Neubauten oder Abrisse dazwischen werden als Abweichung markiert, nicht als Transformationsfehler.
+
+**Schwelle (Gate M0):** Median-Versatz ≤ 0,5 m horizontal und vertikal. Über 2 m: Rückfallregel der Roadmap.
+
+**Prüfwerkzeuge:** `projinfo`, `cs2cs` oder pyproj, `projsync` für das Grid; Ergebnis in `benchmarks/georef.json`.
+
+**Aufgaben:** B-043, B-018.
+
+## E2 – Datenvarianten A/B/C
 
 Alle Varianten verwenden **denselben Ausschnitt, denselben Kameraflug und dieselbe Lichtkonfiguration**.
 
@@ -35,65 +55,67 @@ Alle Varianten verwenden **denselben Ausschnitt, denselben Kameraflug und diesel
 | **A – Referenz** | Originalgeometrie/-texturen so unverändert wie möglich in lauffähiger Webverpackung | Bildqualitätsreferenz |
 | **B – Optimiert** | Meshopt / glTF; KTX2 UASTC für hochwertige Nahsicht | Beste Qualität bei sinnvoller Größe |
 | **C – Kompakt** | Vereinfachte LOD-Geometrie; KTX2 ETC1S / kleinere Texturen | Mobile Ladezeit und Bytebudget |
-| ~~D – KI-verbessert~~ | Entfällt als eigene Variante; Upscaling nur noch als Nebentest für Hero-Orte (D-009 ersetzt) | |
+| ~~D – KI-verbessert~~ | Entfällt; Upscaling nur noch Nebentest für Hero-Orte (D-009 ersetzt) | |
 
-Zusätzlich isolierte Teilversuche: Meshopt vs. Draco und UASTC vs. ETC1S; keine Vermischung von zu vielen Faktoren bei der ersten Messung.
+**Methode:** Je ein Faktor pro Teilversuch (Meshopt gegen Draco, UASTC gegen ETC1S). Mindestens 3 Läufe pro Variante, Cache-Zustand und Bildauflösung festhalten. FLIP und LPIPS gegen A an festen Kamerapositionen, automatisch per Playwright.
 
-**Bildqualität:** FLIP und LPIPS gegen Variante A an festen Kamerapositionen, automatisch per Playwright.
+**Schwelle (Gate M1):** B erreicht mittleren FLIP ≤ 0,05 bei ≤ 40 % der Bytes von A. C hat keine Schwelle für Bildqualität, sondern dient als Untergrenze für Smartphones.
 
-**Gemessen werden:** Asset-Bytes, Downloadzeiten, Decode-Zeit, GPU-/JS-Speicher soweit messbar, FPS/Frame-Zeiten, visuelle Artefakte und zeitlicher Verlauf des Nachladens.
+**Prüfwerkzeuge:** gltfpack, glTF Transform (`inspect`), `ktx info`, NVIDIA FLIP, LPIPS, Spector.js für Draw Calls.
 
-**Gegen falsche Erkenntnisse:** Cache-Zustand und Bildauflösung dokumentieren; mehrere Läufe und feste Sichtpunkte verwenden.
+**Aufgaben:** B-012, B-013, B-015.
 
 ## E3 – Echtes 3D-Tiles-Streaming
 
 **Frage:** Lassen sich Kacheln mit mehreren Detailstufen flüssig nachladen?
 
-**Schritte:**
+**Methode:** Tiler auf die Testdaten anwenden; Tileset-Hierarchie, geometricError und Position prüfen; Referenzflug mit Kamerawechseln, Nahsicht und 360°-Drehung; Pop-in, Kachelzahl, LOD-Verlauf und Netzlast protokollieren; Ergebnis mit einem zweiten Tiler vergleichen (O-002).
 
-1. Einen verfügbaren Tiler auf die Testdaten anwenden.
-2. Tileset-Hierarchie und georeferenzierte Position prüfen.
-3. Referenzflug mit Kamerawechseln, Nahsicht und 360°-Drehung ausführen.
-4. Pop-in, Kachelzahl, LOD-Verlauf und Netzlast beobachten.
-5. Lokal erzeugte Kacheln mit einem alternativen Tiler/Referenzergebnis vergleichen.
+**Schwelle:** Validatoren 0 Fehler; kein Frame über 100 ms nach der ersten nutzbaren Szene; übertragene Bytes im Flug höchstens doppelt so hoch wie die Summe der sichtbaren Kacheln der höchsten Stufe.
 
-**Erfolg:** reproduzierbar flüssiger Flug ohne größere Blockaden; keine unkontrollierte Datenexplosion.
+**Prüfwerkzeuge:** `3d-tiles-validator`, `gltf-validator`, Netzwerk-Panel, Tileset-Statistik des Renderers.
 
-**Risiko:** Vereinfachtes Exportieren von Einzel-OBJ in GLB ist noch keine echte LOD-Hierarchie.
+**Risiko:** Einzel-OBJ nach GLB zu exportieren ist noch keine LOD-Hierarchie.
 
-## E4 – Sonnenstand und glaubwürdige Schatten
+**Aufgaben:** B-028, B-011.
 
-**Frage:** Können wir Sonnenpositionen korrekt berechnen und Gebäudeverschattung verständlich zeigen?
+## E4 – Sonnenstand und Schatten
 
-**Schritte:**
+**Frage:** Stimmen Sonnenstand und Gebäudeschatten?
 
-1. Sonnenstand für Datum/Zeit/Ort mit einer überprüfbaren Bibliothek oder Formel berechnen.
-2. Referenzdaten und Grenzfälle (Sommer/Winter, Auf-/Untergang, Zeitzone) testen.
-3. LoD2-Gebäude der Testregion in gleicher Koordinatenbasis darstellen.
-4. Schatten an vereinfachten Testformen und plausiblen Zeitpunkten prüfen.
-5. Fotomesh-Texturen auf eingebrannte Beleuchtung prüfen; Analyse/Explore strikt kennzeichnen.
+**Methode:**
+
+1. SolarCore gegen pvlib (Algorithmus NREL SPA) für den Standort Museumsinsel, ein Jahr in Stundenschritten, inklusive Zeitumstellung und Auf-/Untergang.
+2. Die Sonnenrichtung im Renderer wird aus SolarCore gesetzt, nicht aus der eingebauten Sonnenberechnung des Renderers; die Übereinstimmung wird einmal getestet.
+3. Analytischer Test: Quader bekannter Höhe auf ebenem Grund, Schattenlänge = Höhe / tan(Sonnenhöhe).
+4. Realer Test: mindestens drei eigene Fotos mit Zeitstempel (EXIF), Schattenkante im Modell gegen Foto.
+5. Fotomesh-Texturen auf eingebrannte Beleuchtung prüfen; Analyse und Explore strikt kennzeichnen.
+
+**Schwellen:** SolarCore ≤ 0,01° (Gate M0); Renderer-Sonnenrichtung ≤ 0,1° von SolarCore; analytischer Schatten ≤ 0,25 m oder 1 Atlas-Texel; Fotos ≤ 1 m (Gate M2).
 
 **Nicht behaupten:** exakte Balkon-Sonnenstunden ohne vollständige Hindernisse, Baumkronen, Fassaden und Prüfwerte.
 
+**Aufgaben:** B-009, B-019.
+
 ## E5 – Mobile Performance
 
-**Frage:** Funktioniert die Pipeline auf iPhone/iPad tatsächlich mit 60 FPS als Ziel?
+**Frage:** Hält die Pipeline auf iPhone und iPad das Frame-Budget?
 
-**Schritte:**
+**Methode:** Gleiches Szenario auf allen Referenzgeräten; LOD-Schwellen, Pixel-Ratio und Cache variieren; Engpass bestimmen (GPU-Speicher, Pixeldichte, CPU-Decode); adaptive Qualität mit Hysterese testen. Stromsparmodus und thermischen Zustand notieren, 120-Hz-Displays getrennt auswerten.
 
-1. Gleiches Testszenario auf Desktop, Tablet, Smartphone.
-2. LOD-Schwellen, Pixelratio, Cache und Schattenprofile variieren.
-3. Beobachten, ob GPU-Speicher, hohe Pixeldichte oder CPU-Decode limitieren.
-4. Adaptive Qualität mit stabilen Wechselpunkten testen.
-5. Ergebnisse in Markdown + maschinenlesbarer Tabelle festhalten.
+**Schwelle (Gate M1):** p50 ≤ 16,7 ms, p95 ≤ 20 ms, kein Frame über 100 ms nach der ersten nutzbaren Szene, kein Tab-Absturz in 5 Läufen.
 
-**Erfolg:** nachweisbare stabile Wiedergabe auf definierten Zielgeräten, ohne gravierende Bildfehler. Ältere Geräte erhalten eine dokumentierte reduzierte Qualität.
+**Prüfwerkzeuge:** Safari Web Inspector (Timelines) über Kabel, Chrome DevTools Performance, eigene Frame-Zeit-Instrumentierung im Viewer.
+
+**Aufgaben:** B-004, B-049, B-016.
 
 ## E6 – Gaussian Splatting für Hero-Orte (M4)
 
-Nach funktionierender Mesh-Pipeline: 3 bis 5 Orte aus eigenen Aufnahmen als Splats, gleicher Kameraflug wie Mesh. Prüfen, ob Splats Bäume und komplizierte Oberflächen messbar lebendiger machen.
+Nach funktionierender Mesh-Pipeline: 3 bis 5 Orte aus eigenen Aufnahmen als Splats, gleicher Kameraflug wie Mesh. Format laut CesiumJS 1.148: glTF mit `KHR_gaussian_splatting` und `KHR_gaussian_splatting_compression_spz_2`; die ältere Erweiterung `KHR_spz_gaussian_splats_compression` wurde in CesiumJS 1.135 entfernt. Cesium kündigt Splats als Teil des vorgeschlagenen 3D Tiles 2.0 an, das Format kann sich also noch bewegen (R-011).
 
-Separat evaluieren: GPU-Last, Speicher, Bewegungsqualität, Schattenfähigkeit, Cross-Browser-Support und hybride Kombination mit LoD2. **Keine Annahme, dass Splats automatisch genauer, kleiner oder schneller sind.**
+**Schwelle:** Frame-Budget aus E5 bleibt eingehalten; mindestens 4 von 5 Personen bevorzugen die Splat-Ansicht am Hero-Ort.
+
+**Aufgaben:** B-023.
 
 ## AI-Experimente (Details in [AI-Strategie](AI_STRATEGY.md))
 
@@ -101,57 +123,78 @@ Separat evaluieren: GPU-Last, Speicher, Bewegungsqualität, Schattenfähigkeit, 
 
 **Frage:** Lassen sich eingebrannte Schatten so aus den Fototexturen entfernen, dass das Mesh mit dem Sonnenregler glaubwürdig wirkt?
 
-**Schritte:** Mini-Spike an fünf Texturen (M0); dann ganze Kachel mit Intrinsic-Image-Modell, gestützt durch Sonnenrichtung zum Flugzeitpunkt und LoD2-Schattenmasken; Relighting zu drei Tageszeiten.
+**Methode:** Mini-Spike an fünf Texturen (M0), dann ganze Kachel. Sonnenrichtung zum Flugzeitpunkt und LoD2-Schattenmasken liefern, wo Schatten sein müssen. Relighting zu drei Tageszeiten.
 
-**Erfolg:** Keine sichtbaren Schattenreste aus dem Bildflug, keine Farbsprünge an Atlas-Nähten, Testpersonen bevorzugen das Relighting gegenüber dem Original.
+**Messgrößen:**
+
+- **Schattenrest-Quotient:** mittlere Helligkeit derselben Materialklasse im Schatten geteilt durch die im Licht, gemessen in der Albedo. Vor dem Delighting typischerweise deutlich unter 1, Ziel nahe 1.
+- **Nahtfehler:** ΔE2000 zwischen benachbarten Pixeln über Atlas-Nähte.
+- **Blindvergleich:** Original gegen Relighting, Reihenfolge zufällig.
+
+**Schwellen:** Spike (M0) liefert die Zahlen ohne Schwelle. Gate M2: Quotient ≥ 0,85, Nahtfehler Median ≤ 3, mindestens 4 von 5 Personen bevorzugen das Relighting. Abbruch unter 0,7 nach Zeitrahmen.
+
+**Aufgaben:** B-029, B-024, B-046.
 
 ### E-AI-2 – Mesh-Segmentierung
 
 **Frage:** Wie zuverlässig lassen sich Dach, Fassade, Fenster, Baum, Straße und Wasser pro Dreieck bestimmen?
 
-**Schritte:** Kachel aus 50 bis 200 Blickwinkeln rendern, textgesteuert segmentieren, per Mehrheitsentscheid zurückprojizieren; Stichprobe von Hand prüfen.
+**Methode:** Kachel aus 50 bis 200 Blickwinkeln rendern, textgesteuert segmentieren, per Mehrheitsentscheid zurückprojizieren; gegen die handgelabelte Stichprobe prüfen.
 
-**Erfolg:** Genauigkeit pro Klasse gemessen; Bäume und Fenster gut genug für Ersatz und Besonnung.
+**Schwellen (Gate M2):** IoU Baum ≥ 0,7, Dach ≥ 0,8; Fenster Präzision ≥ 0,8 bei Recall ≥ 0,6.
+
+**Aufgaben:** B-032, B-048.
 
 ### E-AI-3 – Perzeptuelle Byte-Verteilung
 
 **Frage:** Wie viele Bytes spart eine Verteilung nach Saliency und Klasse bei gleicher FLIP-Qualität?
 
-**Schritte:** Variante B gegen B mit saliency-gesteuerter Texturauflösung und LOD; gleicher Referenzflug.
+**Methode:** Variante B gegen B mit saliency-gesteuerter Texturauflösung und LOD; gleicher Referenzflug.
+
+**Schwelle:** mindestens 20 % weniger Bytes bei FLIP-Differenz ≤ 0,01; sonst wird der Hebel nicht weiterverfolgt.
+
+**Aufgaben:** B-036.
 
 ### E-AI-4 – Besonnungsatlas
 
 **Frage:** Liefert ein vorberechneter Atlas korrekte Schatten und Sonnenstunden bei 60 FPS auf dem iPhone?
 
-**Schritte:** Raytracing über LoD2 plus Kronen für die Testkachel; Kodierung wählen; Shader-Auswertung; Vergleich mit Live-Shadow-Map und Fotos zu bekannten Zeitpunkten.
+**Methode:** Erst ein Häuserblock (M1), dann die ganze Kachel mit Baumkronen (M2). Offline-Raycasting über LoD2, Kodierung wählen (z. B. Horizontprofil pro Texel), Auswertung im Shader. Referenz ist direktes Raytracing derselben Geometrie für 4 Stichtage (Sonnenwenden, Tag-und-Nacht-Gleichen).
 
-**Erfolg:** Schattenkanten an Testgebäuden plausibel, Atlasgröße pro Kachel im Budget, Frame-Zeit besser als Live-Schatten.
+**Schwellen (Gate M1):** Sonnenstunden pro Tag Median-Fehler ≤ 15 min gegen direktes Raytracing; Atlasgröße ≤ 20 % der Explore-Bytes; Shader ≤ 1 ms GPU-Zeit pro Frame auf dem iPhone. Gate M2: zusätzlich Fotovergleich aus E4.
+
+**Gegenprobe:** Rangfolge der Dachflächen nach Jahresbesonnung gegen den Berliner Solaratlas (Umweltatlas); erwartet wird eine deutlich positive Rangkorrelation, nicht gleiche Absolutwerte.
+
+**Aufgaben:** B-044, B-035, B-019.
 
 ### E-AI-5 – Stadt-Agent
 
-**Frage:** Beantwortet der Agent die gewählten Leitfragen richtig und steuert die Ansicht sinnvoll?
+**Frage:** Beantwortet der Agent die Leitfragen richtig und steuert die Ansicht sinnvoll?
 
-**Schritte:** Worker mit Claude-API und fünf Tools; 20 Testfragen; Antworten gegen die Werkzeugergebnisse prüfen.
+**Methode:** Worker mit Claude-API und fünf Tools; Testset mit 20 Fragen und erwarteten Antworten; automatische Auswertung.
 
-**Erfolg:** Jede Antwort nennt ihre Quelle, keine selbst erfundenen Zahlen, Kameraflug landet am richtigen Ort.
+**Schwellen (Gate M3):** mindestens 18 von 20 Kameraflügen höchstens 50 m vom erwarteten Ort; 20 von 20 Antworten mit Quelle; 0 Zahlen, die in keinem Tool-Ergebnis vorkommen.
+
+**Aufgaben:** B-038, B-047.
 
 ## Standardformat für einen Versuch
 
     ID:
     Datum:
     Hypothese:
+    Schwelle (aus Gate):
     Datenquelle + Datenstand:
     Gebiet + Koordinaten:
     Git-Commit:
-    Pipeline-Version + Kompressionsoptionen:
-    Device / OS / Browser:
+    Pipeline-Version + Optionen + Modellversionen:
+    Device / OS / Browser / Stromsparmodus:
     Netzwerkprofil / Cache-Zustand:
     Kameraablauf / Sonnendatum:
     Rohdaten-Bytes:
     Asset-Bytes + GPU-Speicher:
-    Startzeit / Ladezeit / FPS / Frame-Zeiten:
+    Erste nutzbare Szene / Frame-Zeiten p50, p95, p99:
     Visuelle Befunde:
-    Ergebnis: bestätigt / widerlegt / offen
+    Ergebnis: bestanden / nicht bestanden / offen
     Entscheidung + nächster Versuch:
 
 Experimentwerte kommen in den Ordner `benchmarks/`; Rohassets bleiben außerhalb von Git.

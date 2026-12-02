@@ -42,14 +42,15 @@ Das 2025er Fotomesh ist noch nicht heruntergeladen oder umgewandelt.
 | [Datenquellen](docs/DATA_SOURCES_AND_LICENSING.md) | Berliner Daten, Genauigkeit, Herkunft |
 | [City Pipeline](docs/CITY_PIPELINE.md) | Vom OBJ-Mesh zu komprimierten 3D Tiles; KI-Experimente |
 | [Performance](docs/PERFORMANCE.md) | 60-FPS-Ziel, Geräte, Budgets, Messmethoden |
-| [Experimente](docs/EXPERIMENTS.md) | Erste technische Nachweise und A/B/C/D-Vergleich |
-| [Roadmap](docs/ROADMAP.md) | Phasen und Abnahmekriterien |
-| [Backlog](docs/BACKLOG.md) | Konkrete nächste Aufgaben |
+| [Experimente](docs/EXPERIMENTS.md) | Versuchsdesigns, Schwellen und Prüfwerkzeuge |
+| [Roadmap](docs/ROADMAP.md) | Meilensteine, Gates mit Schwellen, kritischer Pfad |
+| [Risiken](docs/RISKS.md) | Pre-Mortem und Risikoregister |
+| [Backlog](docs/BACKLOG.md) | Einzige Aufgabenliste mit Abhängigkeiten und Zeitrahmen |
 | [Entscheidungen](docs/DECISIONS.md) | Getroffene, vorläufige und offene Architekturentscheidungen |
 
 ## Vorgehen
 
-**Aktueller Schritt:** M0, ein vertikaler Schnitt in etwa zwei Wochen: Testkacheln Museumsinsel plus LoD2 im Viewer, Sonnenregler und ein gemessener Referenzflug. Details in [Roadmap](docs/ROADMAP.md) und [Backlog](docs/BACKLOG.md).
+**Aktueller Schritt:** M0, ein Durchstich in etwa 35 bis 45 Hobby-Stunden: Testkachel Museumsinsel plus LoD2 deckungsgleich im Viewer, geprüfter Sonnenstand und ein gemessener Referenzflug auf einem echten iPhone. Details in [Roadmap](docs/ROADMAP.md) und [Backlog](docs/BACKLOG.md).
 
 **Nicht im Repo speichern:** Rohdaten, große Texturen oder generierte Kacheln (wegen der Größe, siehe `.gitignore`). Im Repo liegen Quellcode, Konfiguration, Messwerte, Dokumentation und kleine Testassets.
 

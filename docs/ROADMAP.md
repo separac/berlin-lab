@@ -1,87 +1,133 @@
 # Roadmap
 
-**Stand:** 2026-12-02 (überarbeitet) · **Status:** Reihenfolge festgelegt, Termine bewusst offen
+**Stand:** 2026-12-02 (zweite Überarbeitung) · **Status:** Reihenfolge und Gates festgelegt, Termine bewusst offen
 
-## Warum keine festen Daten?
+## Wie diese Datei gelesen wird
 
-Es ist ein Hobbyprojekt. Wir planen in **nachprüfbaren Meilensteinen**. Jede Phase endet an einem Gate: einer sichtbaren, messbaren Funktion oder einer belastbaren technischen Entscheidung.
+Die Roadmap nennt pro Meilenstein **Ziel, Gate, Abbruch- oder Rückfallregel, Aufwand und Aufgaben-IDs**. Die Aufgaben selbst stehen nur im [Backlog](BACKLOG.md) (D-022), die Versuchsdesigns in [Experimente](EXPERIMENTS.md), die Risiken in [Risiken](RISKS.md).
 
-**Änderung gegenüber der ersten Fassung:** Die Rechteprüfung als Startphase entfällt (D-012). Die Roadmap beginnt mit einem lauffähigen Ausschnitt, und die AI-Arbeit ist eine eigene Phase statt einer Parkliste (siehe [AI-Strategie](AI_STRATEGY.md)).
+**Gates (D-019):** Jedes Gate ist so formuliert, dass eine fremde Person ohne Rückfrage „bestanden“ oder „nicht bestanden“ sagen kann. Die Zahlen sind **Startwerte**. Nach der ersten Baseline (Ende M0) dürfen sie einmal begründet angepasst werden, danach nur noch über einen Eintrag in DECISIONS.md.
 
-## M0 — Vertikaler Schnitt (ca. 2 Wochen)
+**Referenzgeräte:** Die Gates beziehen sich auf die Geräte aus O-004. Bis sie festgelegt sind, gilt „bestes verfügbares Desktop-Gerät, ein iPhone, ein iPad“.
 
-**Ziel:** Ein echter Berliner Ausschnitt läuft im Browser und ist gemessen.
+**Aufwand:** Schätzung in Hobby-Stunden, nicht in Kalenderwochen. Bei mehr als 50 % Überschreitung wird die Streichliste des Meilensteins angewendet, bevor weitergearbeitet wird (D-021).
 
-- [x] Projektdokumentation im Repository.
-- [ ] Repo-Grundgerüst: `.gitignore`, Vite, React, TypeScript, CesiumJS, CLAUDE.md.
-- [ ] Eine bis vier Fotomesh-Kacheln Museumsinsel plus LoD2 herunterladen; Inspektionsskript (Python).
-- [ ] Schnelle Konvertierung zu 3D Tiles; Fotomesh und LoD2 deckungsgleich im Viewer.
-- [ ] Freie Kamera, Orbit, Touch; Sonnenstand-Modul mit Zeitregler, Schatten zunächst über die Shadow Map des Renderers.
-- [ ] Playwright-Referenzflug mit FPS-, Byte- und Ladezeitmessung; Werte als JSON in `benchmarks/`.
-- [ ] Mini-Spike: Delighting an fünf Texturen.
+## Abhängigkeiten und kritischer Pfad
 
-**Gate:** Referenzflug läuft auf allen Zielgeräten, Baseline steht im Repo.
+```mermaid
+graph LR
+  B006[B-006 Grundgerüst] --> B007[B-007 Viewer]
+  B002[B-002 Daten] --> B003[B-003 Inspektion]
+  B003 --> B043[B-043 Georeferenz]
+  B043 --> B028[B-028 3D Tiles]
+  B028 --> B004[B-004 Referenzflug]
+  B007 --> B004
+  B009[B-009 Sonne] --> B007
+  B049[B-049 iPhone-Zugriff] --> B004
+  B003 --> B029[B-029 Delighting-Spike]
+  B043 --> B044[B-044 Atlas-Spike]
+  B009 --> B044
+  B004 --> B030[B-030 Renderer-Vergleich]
+  B044 --> B030
+  B029 --> B024[B-024 Delighting]
+  B032[B-032 Segmentierung] --> B024
+  B034[B-034 Baumkronen] --> B035[B-035 Besonnungsatlas]
+  B044 --> B035
+  B035 --> B038[B-038 Stadt-Agent]
+  B024 --> GATE2((Gate M2))
+  B035 --> GATE2
+```
 
-## M1 — Renderer und Pipeline
+**Kritischer Pfad zum Wow-Moment:** Daten → Inspektion → Georeferenz → 3D Tiles → Referenzflug, parallel dazu die beiden Kernhebel Delighting (B-029 → B-024) und Besonnungsatlas (B-044 → B-035). Alles andere ist verschiebbar.
 
-**Ziel:** Technische Basis entscheiden und die Pipeline reproduzierbar machen.
+**Parallel startbar ohne Daten:** B-006, B-009, B-042, B-049. Das Sonnenmodul und das Grundgerüst müssen nicht auf das Downloadportal warten (R-007). LoD2 kommt über den ATOM-Dienst und kann den Viewer füttern, bevor Mesh-Kacheln da sind.
 
-- [ ] Zwei-Tage-Vergleich CesiumJS gegen three.js mit WebGPU und 3DTilesRendererJS; danach D-005 final.
-- [ ] Python-Pipeline: Import, Reprojektion, echte 3D-Tiles-LOD-Hierarchie.
-- [ ] Meshopt als Default, KTX2 ETC1S gegen UASTC.
-- [ ] Automatische Qualitätsmessung mit FLIP und LPIPS gegen die Referenz.
-- [ ] Dynamische Auflösung mit Hysterese, JS-Bundle-Budget.
-- [ ] Lokales und privates Test-Deployment (Cloudflare, hinter Login), CI.
+## M0 — Durchstich (Walking Skeleton), ca. 35 bis 45 h
 
-**Gate:** Renderer entschieden, optimierte Variante schlägt die Referenz bei gleicher Optik.
+**Ziel:** Eine echte Berliner Kachel läuft einmal durch die ganze Kette, von der ZIP-Datei bis zum gemessenen Flug auf einem echten iPhone. Erst danach wird optimiert.
 
-**Kosten:** Pipeline läuft lokal auf dem Mac mini M4 (D-018).
+**Aufgaben:** B-006, B-002, B-003, B-005, B-043, B-028, B-007, B-008, B-009, B-049, B-004, B-029, B-042, B-045.
 
-## M2 — AI-Kern
+**Gate M0 (alle Punkte):**
+
+1. Fotomesh und LoD2 derselben Kachel im Viewer; Median-Versatz an mindestens 5 Passpunkten ≤ 0,5 m horizontal und vertikal (E-GEO).
+2. SolarCore weicht über ein Jahr in Stundenschritten höchstens 0,01° in Azimut und Höhe von pvlib (NREL SPA) ab (E4).
+3. Referenzflug läuft auf Desktop, iPad und iPhone ohne Tab-Absturz; Frame-Zeiten, Bytes und Ladezeit liegen als JSON in `benchmarks/`. Die Werte sind die Baseline, ein FPS-Ziel gilt hier noch nicht.
+4. `3d-tiles-validator` und `gltf-validator` melden für die erzeugten Kacheln 0 Fehler.
+5. Delighting-Spike hat ein Ergebnis mit Zahlen (Schattenrest-Quotient, siehe E-AI-1), egal ob positiv.
+
+**Abbruch / Rückfall:** Liegt der Versatz über 2 m und ist die Ursache nach 4 h nicht gefunden, läuft M0 mit LoD2 allein weiter, und die Georeferenz wird eigene Aufgabe in M1. Läuft das iPhone gar nicht, wird vor M1 eine Speicheranalyse eingeschoben.
+
+**Streichliste:** B-008 auf eine Minimal-UI reduzieren; Touch-Feinschliff aus B-007 nach M1.
+
+## M1 — Renderer, Pipeline, Atlas-Spike, ca. 45 bis 60 h
+
+**Ziel:** Technische Basis entscheiden, Pipeline reproduzierbar machen und den zweiten Kernhebel früh prüfen.
+
+**Aufgaben:** B-044, B-030, B-011, B-012, B-013, B-015, B-016, B-031, B-010.
+
+**Gate M1 (alle Punkte):**
+
+1. Atlas-Spike für einen Häuserblock: Sonnenstunden pro Tag weichen im Median höchstens 15 min von direktem Raytracing ab; Atlasgröße ≤ 20 % der Explore-Bytes des Blocks; Auswertung im Shader kostet auf dem iPhone ≤ 1 ms GPU-Zeit pro Frame (E-AI-4).
+2. Renderer entschieden nach der Regel in B-030 und als Update von D-005 eingetragen.
+3. Optimierte Variante B gegen Referenz A: mittlerer FLIP-Wert ≤ 0,05 an den festen Kamerapositionen bei ≤ 40 % der Bytes von A (E2).
+4. Referenzflug auf dem iPhone: Frame-Zeit p50 ≤ 16,7 ms, p95 ≤ 20 ms, kein Frame über 100 ms nach der ersten nutzbaren Szene (PERFORMANCE.md).
+5. Pipeline erzeugt aus derselben Eingabe zweimal dieselben Prüfsummen (Reproduzierbarkeit).
+
+**Abbruch / Rückfall:** Verfehlt der Atlas Punkt 1 deutlich (Fehler über 45 min oder Größe über 50 %), wird D-014 neu entschieden: Live-Shadow-Map nur für Analyse auf Desktop und Tablet, Atlas nur für Sonnenstunden-Abfragen. Verfehlt das iPhone Punkt 4, gilt für Smartphones offiziell eine reduzierte Qualitätsstufe (D-004).
+
+**Streichliste:** B-031 als Messung statt Budget; Draco-Vergleich in B-012 entfällt.
+
+**Kosten:** lokal auf dem Mac mini M4 (D-018).
+
+## M2 — AI-Kern, ca. 80 bis 120 h
 
 **Ziel:** Das Fotomesh reagiert auf die Uhrzeit, und Besonnung ist berechnet statt geschätzt.
 
-- [ ] Semantische Mesh-Segmentierung (E-AI-2).
-- [ ] Delighting und Materialschätzung (E-AI-1).
-- [ ] Baumkronen aus Laserscan und Baumkataster; Photogrammetrie-Bäume ersetzen.
-- [ ] Besonnungsatlas offline über LoD2 plus Bäume, im Shader ausgewertet (E-AI-4).
-- [ ] Perzeptuelle Byte-Verteilung über Saliency und Segmentierung (E-AI-3).
-- [ ] Explore- und Analyseansicht klar gekennzeichnet.
+**Aufgaben (in dieser Reihenfolge, höchstens zwei gleichzeitig):** B-032, B-048, B-024, B-034, B-018, B-035, B-019, B-046; danach optional B-033, B-036, B-017.
 
-**Gate:** Fotomesh reagiert glaubwürdig auf die Uhrzeit, Atlas an Testgebäuden plausibel.
+**Gate M2 (alle Punkte):**
+
+1. Delighting an einer ganzen Kachel: Schattenrest-Quotient ≥ 0,85, Farbsprung an Atlas-Nähten Median ΔE2000 ≤ 3, Blindvergleich mit mindestens 5 Personen, mindestens 4 bevorzugen das Relighting (E-AI-1).
+2. Segmentierung: IoU Baum ≥ 0,7 und Dach ≥ 0,8, Fenster Präzision ≥ 0,8 auf der handgelabelten Stichprobe (E-AI-2, B-048).
+3. Besonnungsatlas für die ganze Testkachel mit Baumkronen; Schattenkante an mindestens 3 datierten eigenen Fotos ≤ 1 m Abweichung (B-019).
+4. Referenzflug mit Atlas und Delighting erfüllt weiter Gate M1, Punkt 4.
+
+**Abbruch / Rückfall:** Delighting unter 0,7 nach dem Zeitrahmen aus B-024 (16 h) und einem Cloud-Lauf im Deckel: Rückfall laut D-013 (Originaltexturen, gekennzeichnet). Das Projekt läuft dann mit dem Atlas als Wow-Kern weiter.
+
+**Streichliste:** B-033, B-036 und B-017 wandern nach M4 oder „Später“.
 
 **Kosten:** Cloud-GPU nur falls Delighting lokal nicht läuft, Deckel 50 € (D-018).
 
-## M3 — Stadt-Agent und Leitfragen
+## M3 — Stadt-Agent und Leitfragen, ca. 30 bis 50 h
 
 **Ziel:** Die MVP-Leitfragen 1 und 2 (Sonne und Schatten, D-017) sind vollständig beantwortbar und erzeugen einen Wow-Moment.
 
-- [ ] Stadt-Agent: Claude mit Tools für Geocoding, Besonnung, Layer, Kameraflug, Zeitregler (E-AI-5).
-- [ ] Klick-Steckbrief für Gebäude.
-- [ ] Fenster- und Balkon-Besonnung, Sonnenplatz-Suche.
-- [ ] Quelle, Datenstand und Genauigkeit in jeder Antwort.
+**Aufgaben:** B-038, B-047, B-039, B-040, B-026, B-022.
 
-**Gate:** Ein Testnutzer beantwortet eine Leitfrage ohne Erklärung.
+**Gate M3 (alle Punkte):**
 
-## M4 — Showcase
+1. Testset mit 20 Fragen (B-047): mindestens 18 Antworten landen mit dem Kameraflug höchstens 50 m vom erwarteten Ort, 20 von 20 nennen ihre Quelle, 0 Zahlen in Antworten, die in keinem Tool-Ergebnis stehen.
+2. Drei Personen, die das Projekt nicht kennen, beantworten je eine Leitfrage ohne Erklärung in unter 2 Minuten.
+3. Claude-API-Kosten im Testbetrieb im Monatslimit aus D-018.
+
+**Abbruch / Rückfall:** Erreicht der Agent Punkt 1 nicht, bleibt die klassische Bedienung (Klick-Steckbrief, Zeitregler) der MVP, und der Agent wird als „Beta“ gekennzeichnet.
+
+**Streichliste:** B-039 auf Besonnung und Baujahr reduzieren.
+
+## M4 — Showcase, ca. 40 bis 60 h
 
 **Ziel:** Vorführbare Demo und erklärbare Fallstudie.
 
-- [ ] Gaussian Splats für 3 bis 5 Hero-Orte.
-- [ ] Geführter Erzähl-Flug.
-- [ ] Zeitreise 1928 mit Änderungserkennung.
-- [ ] Browser- und Mobiltests, Domain.
-- [ ] Demo-Video, Fallstudie mit Messwerten.
-- [ ] Veröffentlichung separat entscheiden (O-006).
+**Aufgaben:** B-023, B-027, B-025, B-041; dazu Domain und Browsertests unter B-010.
 
-**Gate:** Ein externer Besucher kann den Showcase ohne persönliche Erklärung nutzen.
+**Gate M4:** Ein externer Besucher nutzt den Showcase ohne persönliche Erklärung; die Fallstudie belegt jede Zahl mit einer Datei in `benchmarks/`. Veröffentlichung wird separat entschieden (O-006).
+
+**Streichliste:** B-025 (Zeitreise) nach „Später“.
 
 ## Später
 
-- [ ] Weitere Leitfragen und Layer: Hitze, Grün, Gebäudegeschichte, Solarpotenzial.
-- [ ] Lärm, Starkregen, Radverkehr (SimRa).
-- [ ] Neuronales Upscaling auf dem Desktop.
-- [ ] Weitere Stadtgebiete, ganz Berlin.
+Weitere Leitfragen und Layer (Hitze, Grün, Gebäudegeschichte, Solarpotenzial), Lärm, Starkregen, Radverkehr (SimRa), neuronales Upscaling auf dem Desktop, weitere Stadtgebiete. Aufgaben dazu werden erst nach dem MVP angelegt (B-020).
 
 ## Reihenfolgeregel
 

@@ -11,8 +11,8 @@ Für jede Quelle erfassen wir im Manifest: Herausgeber, URL, Abrufdatum, Datenst
 | Quelle | Rolle in Berlin Lab | Stand / Rechte / offene Fragen |
 | --- | --- | --- |
 | [3D-Meshmodell Berlin](https://daten.berlin.de/datensaetze/3d-meshmodell-berlin) | Fotorealistisches Explore-Modell | Amtliches Fotomesh aus Multiperspektiv-Bildflug 2025; Einzelkacheln als OBJ mit Texturen. Basis für Explore, Segmentierung und Delighting. |
-| [Berlin 3D Downloadportal](https://download-berlin3d.virtualcitymap.de/) | Download einzelner Kacheln | Kacheln im ZIP-Archiv, OBJ/Texturen. Zugang und Downloadweg in M0 testen. |
-| [LoD2-Gebäudemodell Berlin](https://daten.berlin.de/datensaetze/3d-gebaudemodelle-im-level-of-detail-2-lod-2-3c7c49af) | Vereinfachte, konsistente Gebäudegeometrie für Schatten | Landesweites Gebäudemodell; als Datenlizenz Deutschland – Zero – 2.0 ausgewiesen. Aktualität und Höhenbezug prüfen. |
+| [Berlin 3D Downloadportal](https://download-berlin3d.virtualcitymap.de/) | Download einzelner Kacheln | Kacheln im ZIP-Archiv, OBJ/Texturen. Am 2026-12-02 wegen Wartung nicht erreichbar (R-007); Zugang in M0 erneut testen. |
+| [LoD2-Gebäudemodell Berlin](https://daten.berlin.de/datensaetze/3d-gebaudemodelle-im-level-of-detail-2-lod-2-3c7c49af) | Vereinfachte, konsistente Gebäudegeometrie für Schatten | Landesweites Gebäudemodell der Senatsverwaltung für Stadtentwicklung, Bauen und Wohnen; dl-de-zero-2.0. Download über den [ATOM-Dienst](https://gdi.berlin.de/data/a_lod2/atom/). Laut Portal zuletzt aktualisiert am 22.04.2024, also älter als das Mesh 2025; Neubauten dazwischen beachten (E-GEO). Format und Höhenbezug stehen nicht auf der Portalseite und werden in B-003 bestimmt. |
 | [Berliner Umweltatlas / Solaranlagen](https://www.berlin.de/umweltatlas/energie/solaranlagen/) | Solarpotenzial-/Plausibilitätslayer | Rechenmodell und verfügbare Ausgabeschichten getrennt prüfen; keine ungeprüfte Übernahme exakter Stundenwerte. |
 | [Berliner Baumbestand](https://daten.berlin.de/datensaetze/baumbestand-berlin-wfs-48ad3a23) | Baumstandorte / später Vegetationsschatten | Standortdaten sind nicht automatisch vollständige Baumkronen oder 3D-Volumen. |
 | [Berliner Stadtklima](https://www.berlin.de/umweltatlas/klima/klimaanalyse/) | Hitzebelastung / Vergleich von Gebieten | Modellzeitraum und Auflösung je Produkt prüfen. |
@@ -44,7 +44,7 @@ Weitere Kandidaten: Adressdaten und Gebäudegrundrisse aus dem Berliner Geoporta
 
 ## Georeferenzierung
 
-Vor dem Einlesen:
+Verbindlicher Weg: D-023, Prüfung: E-GEO. Vor dem Einlesen:
 
 1. Ursprüngliches Koordinatensystem und Höhenbezug aus Quelldokumentation/Dateien ermitteln.
 2. Jedes Asset reproduzierbar in die gemeinsame Koordinatenreferenz bringen.

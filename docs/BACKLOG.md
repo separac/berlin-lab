@@ -1,58 +1,78 @@
-# Backlog: nächste konkrete Schritte
+# Backlog
 
-**Stand:** 2026-12-02 (überarbeitet) · **Status:** Aufgabenliste, keine Implementierung begonnen
+**Stand:** 2026-12-02 (zweite Überarbeitung) · **Status:** Einzige Aufgabenliste des Projekts (D-022), keine Implementierung begonnen
 
-IDs der ersten Fassung bleiben erhalten, wo die Aufgabe weiter besteht. Gestrichene Aufgaben stehen am Ende.
+## Lesart
 
-## M0 — Vertikaler Schnitt
+- Jede Aufgabe hat ein **Ergebnis** (woran man „fertig“ erkennt), **Abhängigkeiten** (`nach:`) und bei Spikes einen **Zeitrahmen**.
+- Meilenstein-Ziele, Gates und Aufwand stehen in der [Roadmap](ROADMAP.md), Versuchsdesigns in [Experimente](EXPERIMENTS.md).
+- IDs werden nie neu vergeben. Erledigte Aufgaben bleiben mit `[x]` stehen, gestrichene unten mit Grund.
+- `python3 scripts/check_docs.py` prüft, dass jede hier genannte ID existiert und jede ID in Roadmap, Experimenten und Risiken auf diese Liste zeigt.
 
-- [ ] **B-006: Repo-Grundgerüst.** Vite, React, TypeScript, CesiumJS, Formatierung, Tests; `.gitignore` für Rohdaten (erledigt), CLAUDE.md (erledigt).
-- [ ] **B-002: Testkacheln beschaffen.** Eine bis vier Fotomesh-Kacheln Museumsinsel/Mitte plus LoD2 desselben Gebiets.
-- [ ] **B-003: Inspektionsskript (Python).** Dateigrößen, Dreiecke, Materialien, Texturgrößen, Koordinaten, Höhenbezug, Grenzen → `benchmarks/`.
-- [ ] **B-005: Quellen-Manifest.** Datenstand, Abrufdatum, Prüfsummen; Rohdaten außerhalb von Git.
-- [ ] **B-028: Schnelle 3D-Tiles-Konvertierung.** Fotomesh und LoD2 deckungsgleich, Höhenbezug gelöst.
-- [ ] **B-007: ViewerAdapter und Kamera-Presets.** Freiflug/Orbit, Touch, Mindesthöhe für Explore.
-- [ ] **B-008: UI-Hülle.** Vollbild-3D, minimalistische Steuerung, Ladeanzeige.
-- [ ] **B-009: Sonnenstand-Modul.** Standort/Datum/Zeitzone → Azimut und Höhe; Tests für Sommer, Winter, Zeitumstellung.
-- [ ] **B-004: Referenzgeräte und Referenzflug.** Konkrete Modelle festlegen (O-004), Playwright-Flug, FPS/Bytes/Ladezeit als JSON.
-- [ ] **B-029: Mini-Spike Delighting.** Fünf Texturen, Vorher/Nachher-Vergleich, lokal auf dem Mac mini M4; klärt, ob PyTorch MPS mit 16 GB reicht; kleine Modellvarianten zuerst (D-018).
-- [ ] **B-042: Kostenrahmen einrichten.** Kostenlog `benchmarks/costs.md`, Monatslimit Claude-API, Prepaid statt Auto-Aufladen.
+## Arbeitsregeln (D-021)
 
-## M1 — Renderer und Pipeline
+1. **WIP-Limit 2:** höchstens zwei Aufgaben gleichzeitig in Arbeit, davon höchstens ein Spike.
+2. **Zeitrahmen ist hart:** Ist ein Spike nach dem Zeitrahmen nicht entschieden, wird das Zwischenergebnis festgehalten und an der Abbruchregel der Roadmap entschieden, nicht verlängert.
+3. Vor größeren neuen Features den Referenzflug erneut ausführen.
+4. Ergebnisse als Datei in `benchmarks/`, Entscheidungen als Eintrag in DECISIONS.md; die übrigen Docs nicht weiter aufblähen.
+5. Kein neuer Plattformdienst vor einem konkreten Bedarf.
 
-- [ ] **B-030: Renderer-Vergleich.** CesiumJS gegen three.js mit WebGPU und 3DTilesRendererJS, zwei Tage, gleicher Referenzflug → D-005 final.
-- [ ] **B-011: Echte LOD-Hierarchie.** OBJ → glTF → 3D Tiles mit mehreren Detailstufen.
-- [ ] **B-012: Geometrie.** Meshopt als Default; Draco nur bei Auffälligkeiten vergleichen.
-- [ ] **B-013: KTX2-Profile.** ETC1S, UASTC, Mipmaps, GPU-Speicher.
-- [ ] **B-015: Benchmark mit Bildmetriken.** Varianten A (Referenz), B (optimiert), C (kompakt); FLIP und LPIPS an festen Kamerapositionen.
-- [ ] **B-016: Adaptive Qualität.** Dynamische Auflösung mit Hysterese, TAA-Upsampling.
-- [ ] **B-031: JS-Bundle-Budget.** Größe von Renderer und App messen und begrenzen.
-- [ ] **B-010: Privates Test-Hosting und CI.** Cloudflare hinter Login.
+## M0 — Durchstich
+
+- [ ] **B-006: Repo-Grundgerüst.** Vite, React, TypeScript, CesiumJS (Version gepinnt), Formatierung, Tests. *Ergebnis:* `npm run dev` zeigt einen leeren Globus, `npm test` läuft. `.gitignore` und CLAUDE.md sind erledigt.
+- [ ] **B-002: Testdaten beschaffen.** LoD2 über den ATOM-Dienst, eine bis vier Fotomesh-Kacheln Museumsinsel/Mitte aus dem Downloadportal. *Ergebnis:* Dateien lokal, Abrufdatum notiert. *Hinweis:* Portal war am 2026-12-02 in Wartung (R-007); LoD2 zuerst.
+- [ ] **B-003: Inspektionsskript (Python).** Dateigrößen, Dreiecke, Materialien, Texturgrößen, Bodenauflösung der Textur in cm/px, Koordinatenbereich, vermutetes CRS. *Nach:* B-002. *Ergebnis:* `benchmarks/baseline.json`.
+- [ ] **B-005: Quellen-Manifest.** Herausgeber, URL, Abrufdatum, Datenstand, CRS, Höhenbezug, Prüfsummen. *Nach:* B-002. *Ergebnis:* `data-manifest.json` im Repo, Rohdaten außerhalb.
+- [ ] **B-043: Georeferenz-Kette und Passpunkte.** Transformation EPSG:25833 + DHHN2016 → Ellipsoidhöhen für den Renderer mit PROJ und GCG2016 (D-023); mindestens 5 Passpunkte aus amtlichen Koordinaten. *Nach:* B-003. *Ergebnis:* Versatz-Tabelle in `benchmarks/georef.json` (E-GEO). *Zeitrahmen:* 6 h.
+- [ ] **B-028: Schnelle 3D-Tiles-Konvertierung.** Fotomesh und LoD2 als Tileset, noch ohne echte LOD-Hierarchie. *Nach:* B-043. *Ergebnis:* beide Tilesets laden, Validatoren melden 0 Fehler.
+- [ ] **B-009: Sonnenstand-Modul (SolarCore).** Standort, Datum, Zeitzone → Azimut und Höhe; Tests gegen pvlib-Referenzwerte für ein Jahr in Stundenschritten, Sommer- und Winterzeit, Auf- und Untergang. *Ergebnis:* Tests grün mit maximal 0,01° Abweichung (E4).
+- [ ] **B-007: ViewerAdapter und Kamera-Presets.** Freiflug/Orbit, Touch, Mindesthöhe für Explore; alle Renderer-Aufrufe nur im Adapter (R-006). Sonnenrichtung des Renderers kommt aus SolarCore. *Nach:* B-006, B-009.
+- [ ] **B-008: UI-Hülle.** Vollbild-3D, Zeitregler, Ladeanzeige. *Nach:* B-007.
+- [ ] **B-049: Zugriff vom echten iPhone und iPad.** Dev-Server im lokalen Netz oder privates Preview, Safari Web Inspector verbunden. *Ergebnis:* Viewer läuft auf beiden Geräten, Remote-Profiling funktioniert.
+- [ ] **B-004: Referenzgeräte und Referenzflug.** Geräte festlegen (O-004), Playwright-Flug mit festen Kamerapunkten; Frame-Zeiten (p50, p95, p99), Bytes, Zeit bis zur ersten nutzbaren Szene. *Nach:* B-028, B-007, B-049. *Ergebnis:* `benchmarks/m0-baseline.json` für drei Geräte.
+- [ ] **B-029: Mini-Spike Delighting.** Fünf Texturen mit bekannten Schatten, kleine Modellvarianten zuerst, PyTorch MPS. *Nach:* B-003. *Ergebnis:* Schattenrest-Quotient und Speicherbedarf (E-AI-1). *Zeitrahmen:* 8 h.
+- [ ] **B-042: Kostenrahmen einrichten.** `benchmarks/costs.md`, Monatslimit Claude-API, Prepaid ohne Auto-Aufladen.
+- [x] **B-045: Prüfskript für die Doku.** `scripts/check_docs.py` prüft IDs und relative Links.
+
+## M1 — Renderer, Pipeline, Atlas-Spike
+
+- [ ] **B-044: Atlas-Mini-Spike.** Ein Häuserblock aus LoD2, Sonnen-Sichtbarkeit offline (Embree oder Open3D-Raycasting), einfache Kodierung, Auswertung per CesiumJS `CustomShader`. *Nach:* B-043, B-009. *Ergebnis:* Fehler, Größe und GPU-Zeit gegen Gate M1 (E-AI-4). *Zeitrahmen:* 10 h.
+- [ ] **B-030: Renderer-Vergleich.** CesiumJS gegen three.js mit WebGPU und 3DTilesRendererJS, gleicher Referenzflug. *Nach:* B-004, B-044. *Entscheidungsregel:* Wechsel nur, wenn three.js auf dem iPhone mindestens 20 % bessere p95-Frame-Zeit liefert oder der Atlas-Shader in CesiumJS nicht umsetzbar ist; sonst bleibt CesiumJS. WebGPU-Unterstützung von 3DTilesRendererJS vorher prüfen (R-011). *Zeitrahmen:* 16 h.
+- [ ] **B-011: Echte LOD-Hierarchie.** OBJ → glTF → 3D Tiles mit mehreren Detailstufen und geometricError pro Ebene. *Nach:* B-028.
+- [ ] **B-012: Geometrie.** Meshopt (gltfpack) als Default; Draco nur bei Auffälligkeiten. *Nach:* B-011.
+- [ ] **B-013: KTX2-Profile.** ETC1S gegen UASTC, Mipmaps, GPU-Speicher. *Nach:* B-011.
+- [ ] **B-015: Benchmark mit Bildmetriken.** Varianten A, B, C; FLIP und LPIPS an festen Kamerapositionen (E2). *Nach:* B-012, B-013.
+- [ ] **B-016: Adaptive Qualität.** Dynamische Auflösung mit Hysterese, TAA-Upsampling. *Nach:* B-030.
+- [ ] **B-031: JS-Bundle-Budget.** Größe messen (Brotli), Budget aus der Baseline ableiten. *Nach:* B-030.
+- [ ] **B-010: Privates Test-Hosting und CI.** Cloudflare hinter Login, CI führt Tests und `scripts/check_docs.py` aus.
 
 ## M2 — AI-Kern
 
 - [ ] **B-032: Mesh-Segmentierung (E-AI-2).** Multi-View-Rendering, textgesteuerte Segmentierung, Rückprojektion.
-- [ ] **B-024: Delighting (E-AI-1).** Albedo/Schattierung, gestützt durch Sonnenrichtung und LoD2-Schatten.
-- [ ] **B-033: Materialschätzung.** Normal- und Roughness-Karten pro Klasse.
-- [ ] **B-034: Baumkronen.** Laserscan-Daten beschaffen, Kronen ableiten, Photogrammetrie-Bäume ersetzen.
-- [ ] **B-018: LoD2 als Analysegeometrie.** Koordinatengenau zum Fotomesh.
-- [ ] **B-035: Besonnungsatlas (E-AI-4).** Offline-Raytracing, kompakte Kodierung, Shader-Auswertung.
-- [ ] **B-019: Schatten-Plausibilität.** Einfache Referenzgebäude und Fotos zu bekannten Zeitpunkten.
-- [ ] **B-036: Perzeptuelle Byte-Verteilung (E-AI-3).** Saliency plus Segmentierung steuern Texturauflösung und LOD.
-- [ ] **B-017: Prefetching.** Kacheln entlang bekannter Routen vorladen.
+- [ ] **B-048: Handgelabelte Stichprobe.** Etwa 300 Dreiecke oder 20 Bildausschnitte pro Klasse aus einer Kachel als Prüfdaten für B-032. *Ergebnis:* `tests/fixtures/segmentation-sample.json`.
+- [ ] **B-024: Delighting (E-AI-1).** Albedo/Schattierung für eine ganze Kachel, gestützt durch Sonnenrichtung zum Flugzeitpunkt und LoD2-Schattenmasken. *Nach:* B-029, B-032. *Zeitrahmen:* 16 h plus höchstens ein Cloud-Lauf im Deckel.
+- [ ] **B-034: Baumkronen.** Laserscan-Verfügbarkeit und Jahrgang prüfen, Kronen ableiten, Photogrammetrie-Bäume ersetzen. Rückfall: Kronen aus Baumkataster mit Höhenklassen (R-008).
+- [ ] **B-018: LoD2 als Analysegeometrie.** Koordinatengenau zum Fotomesh, unsichtbar im Explore-Modus. *Nach:* B-043.
+- [ ] **B-035: Besonnungsatlas (E-AI-4).** Ganze Testkachel, LoD2 plus Kronen. *Nach:* B-044, B-034.
+- [ ] **B-019: Schatten-Plausibilität.** Analytische Testkörper und mindestens drei eigene datierte Fotos. *Nach:* B-035.
+- [ ] **B-046: Delighting-Messung automatisieren.** Schattenrest-Quotient und ΔE2000 an Nähten als Skript, Ergebnis ins Benchmark-JSON. *Nach:* B-032.
+- [ ] **B-033: Materialschätzung.** Normal- und Roughness-Karten pro Klasse. *Nach:* B-024. Optional.
+- [ ] **B-036: Perzeptuelle Byte-Verteilung (E-AI-3).** Saliency plus Segmentierung steuern Texturauflösung und LOD. Optional.
+- [ ] **B-017: Prefetching.** Kacheln entlang bekannter Routen vorladen. Optional.
 
 ## M3 — Stadt-Agent und Leitfragen
 
 - [x] **B-037: Leitfragen auswählen.** Leitfragen 1 und 2, Sonne und Schatten (D-017).
-- [ ] **B-038: Stadt-Agent (E-AI-5).** Worker mit Claude-API, Tools für Geocoding, Besonnung, Layer, Kamera, Zeit.
+- [ ] **B-038: Stadt-Agent (E-AI-5).** Worker mit Claude-API, Tools für Geocoding, Besonnung, Layer, Kamera, Zeit. *Nach:* B-035.
+- [ ] **B-047: Agent-Testset.** 20 Fragen mit erwartetem Ort, erwarteten Tool-Aufrufen und einer automatischen Prüfung, dass jede Zahl der Antwort aus einem Tool-Ergebnis stammt. *Ergebnis:* `tests/agent-eval.json` plus Skript.
 - [ ] **B-039: Klick-Steckbrief.** Gebäudedaten plus kurze Zusammenfassung.
-- [ ] **B-040: Fenster- und Balkon-Besonnung.**
-- [ ] **B-026: Sonnenstunden für gewählte Punkte.**
+- [ ] **B-040: Fenster- und Balkon-Besonnung.** *Nach:* B-032, B-035.
+- [ ] **B-026: Sonnenstunden für gewählte Punkte.** *Nach:* B-035.
 - [ ] **B-022: Quellen- und Genauigkeitsanzeige im Produkt.**
 
 ## M4 — Showcase
 
-- [ ] **B-023: Gaussian Splats für Hero-Orte.** Eigene Aufnahmen, SPZ, als 3D-Tiles-Inhalt.
+- [ ] **B-023: Gaussian Splats für Hero-Orte.** Eigene Aufnahmen, Training mit Brush oder OpenSplat, Einbindung als 3D-Tiles-Inhalt mit `KHR_gaussian_splatting` und `KHR_gaussian_splatting_compression_spz_2`.
 - [ ] **B-027: Geführte Erzähl-Flüge und Golden Hour.**
 - [ ] **B-025: Zeitreise 1928.** Registrierung und Änderungserkennung.
 - [ ] **B-041: Demo-Video und Fallstudie.**
@@ -60,18 +80,11 @@ IDs der ersten Fassung bleiben erhalten, wo die Aufgabe weiter besteht. Gestrich
 ## Gestrichen oder verschoben
 
 - ~~B-001: Nutzungsbedingungen prüfen~~ — entfällt, persönliches Projekt (D-012).
-- ~~B-014: Selektive KI-Texturen als eigene Variante D~~ — nur noch Nebentest für Hero-Orte (D-009).
+- ~~B-014: Selektive KI-Texturen als eigene Variante D~~ — nur noch Nebentest für Hero-Orte (D-009 ersetzt).
 - B-021: Eigene Orts-/Adresssuche mit PostGIS — verschoben; der Agent nutzt einen öffentlichen Geocoder.
 - B-020: Zusatzlayer Hitze und Grün — nach dem MVP (D-017).
 
-## Arbeitsregeln
-
-1. Jede Aufgabe hat ein **Ergebnis**, nicht nur eine technische Aktion.
-2. Vor größeren neuen Features den Referenzflug erneut ausführen.
-3. Ergebnisse, Blocker und Zieländerungen im Repository dokumentieren; neue Erkenntnisse als kurze Einträge in DECISIONS.md und als Dateien in `benchmarks/`, die Docs nicht weiter aufblähen.
-4. GitHub Issues können die Checkliste später ersetzen.
-5. Nicht mehrere neue Plattformdienste integrieren, bevor ein echter Bedarf besteht.
-
 ## Reihenfolge für die allererste Arbeit
 
-**B-006 → B-002 → B-003 → B-028 → B-007 → B-009 → B-004**, parallel B-029.
+**Sofort und parallel:** B-006, B-009, B-042, B-049 (brauchen keine Daten).
+**Danach:** B-002 → B-003 → B-043 → B-028 → B-007 → B-004, daneben B-029 als einziger Spike.
