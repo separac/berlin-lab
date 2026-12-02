@@ -99,8 +99,10 @@ Der MVP klärt, ob sich mit modernen AI-Werkzeugen eine intelligente Kombination
 
 ## Erfolgskriterien für den Showcase
 
-- Funktioniert auf einem definierten Desktop, Tablet und Smartphone.
-- Ein Besucher versteht die Idee ohne Einführung.
-- Ein wiederholbarer Rundflug bleibt auf den Zielgeräten flüssig.
-- Wir können für eine Testkachel Größe, Ladezeit, Bildqualität und FPS der Varianten belegen.
+Die messbaren Fassungen stehen als Gates in der [Roadmap](ROADMAP.md) (D-019):
+
+- Funktioniert auf den Referenzgeräten aus O-004 (Gate M0, Punkt 3).
+- Ein Besucher versteht die Idee ohne Einführung (Gate M3, Punkt 2: drei fremde Personen, je eine Leitfrage in unter 2 Minuten).
+- Ein wiederholbarer Rundflug hält auf dem iPhone p95 ≤ 20 ms Frame-Zeit (Gate M1, Punkt 4).
+- Für eine Testkachel sind Größe, Ladezeit, Bildqualität (FLIP) und Frame-Zeiten der Varianten in `benchmarks/` belegt (Gate M1, Punkt 3).
 - Code, Datenherkunft, Entscheidungen und Grenzen stehen vollständig im Repository.

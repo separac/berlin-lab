@@ -22,6 +22,8 @@
 | Speicherverbrauch | Innerhalb stabiler Gerätebudgets | Erst nach Profiling absolute MB-Grenzen festlegen |
 | JS-Bundle | Budget festlegen (B-031) | Renderer allein ist mehrere MB; ohne Budget sind die Ladeziele nicht haltbar |
 
+**Gate-Werte (D-019):** Für den Referenzflug auf dem iPhone gelten ab Gate M1 Frame-Zeit p50 ≤ 16,7 ms, p95 ≤ 20 ms, kein Frame über 100 ms nach der ersten nutzbaren Szene und kein Tab-Absturz in 5 Läufen. Frame-Zeit-Perzentile sind aussagekräftiger als ein FPS-Mittelwert, weil einzelne Ruckler im Mittel verschwinden.
+
 **Keine dieser Zahlen ist bisher gemessen.** 60 FPS lassen sich nicht für jede Hardware, Netzsituation und jede Kameraansicht garantieren. Ein erreichbares festes Testprofil ist ehrlicher als ein pauschales Produktversprechen.
 
 ## Was wir pro Testlauf messen
@@ -86,7 +88,8 @@ Die automatische Steuerung sollte auf **gemessene Frame-Zeiten** reagieren, nich
 
 ## Messung und Werkzeuge
 
-- Browser Performance Panel, GPU-/Rendering-Profiler (wo verfügbar).
+- Browser Performance Panel, GPU-/Rendering-Profiler (wo verfügbar); Safari Web Inspector über Kabel für iPhone und iPad.
+- Spector.js für Draw Calls und Texturspeicher pro Frame.
 - Playwright für feste Startzustände, Kamerasteuerung und Screenshots.
 - Instrumentierung für Ladebeginn, erste Stadtszene und geladene Kachelbytes.
 - Vergleich der Bilder bei identischer Kamera und Beleuchtung; automatisierte Bildmetriken (NVIDIA FLIP, LPIPS) **plus Sichtprüfung**.

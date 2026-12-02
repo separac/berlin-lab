@@ -36,6 +36,8 @@ Die endgültigen Qualitätsbudgets entstehen erst nach einer echten Rohkachel un
 
 **Update 2026-12-02:** CesiumJS bleibt Default, wird aber in M1 zwei Tage lang gegen three.js mit WebGPU und 3DTilesRendererJS verglichen (B-030). Grund: Splats, eigene Shader für Besonnungsatlanten und Compute-Effekte sind in einem WebGL-Renderer mühsam. Danach wird D-005 endgültig entschieden.
 
+**Faktenstand 2026-12-02:** Aktuell ist CesiumJS 1.148 (2026-12-01, laut `CHANGES.md`); die Version wird in B-006 gepinnt. Für 3DTilesRendererJS (Version 0.5.4) ist eine WebGPU-Unterstützung weder im README noch per Code-Suche belegt; sie wird vor B-030 geprüft (R-011).
+
 React/TypeScript/Vite für UI; CesiumJS für Kamera/Geodaten/3D-Tiles-Rendering; 3D Tiles 1.1 mit glTF/GLB für Streaming. Entscheidung wegen existierender Geofunktionen und LOD-Streaming, nicht als Festlegung auf ewig.
 
 **Alternativen:** Three.js mit mehr Eigenentwicklung; MapLibre als spätere Kartenebene.
@@ -130,6 +132,62 @@ Alle Pipeline- und AI-Schritte laufen zuerst lokal auf Caspars Mac mini M4 (PyTo
 
 **Nachtrag 2026-12-02:** Der Mac mini hat 16 GB gemeinsamen Speicher. Modelle bis etwa 2 bis 3 Milliarden Parameter und gekachelte Verarbeitung laufen lokal; sehr große Modelle nur als einzelne Cloud-Läufe innerhalb des Deckels.
 
+## D-019 — Gates mit Schwellen und Abbruchregeln
+
+**Status:** entschieden · **Datum:** 2026-12-02
+
+**Kontext:** Die Gates der ersten Fassungen waren weich („läuft flüssig“, „glaubwürdig“, „plausibel“). Damit lässt sich weder ein Meilenstein abschließen noch ein gescheiterter Ansatz rechtzeitig beenden.
+
+**Optionen:** (a) weiche Gates und Bauchgefühl; (b) feste Zahlen ab sofort; (c) Startwerte jetzt, einmalige Kalibrierung nach der Baseline.
+
+**Entscheidung:** (c). Jedes Gate in der [Roadmap](ROADMAP.md) hat Zahlen, eine Abbruch- oder Rückfallregel und eine Streichliste. Nach dem Ende von M0 dürfen die Startwerte einmal begründet angepasst werden, danach nur über einen neuen Eintrag hier.
+
+**Folgen:** Experimente nennen ihre Schwelle im Protokoll. Ein verfehltes Gate ist ein Ergebnis, kein Versagen.
+
+## D-020 — Kernhebel früh prüfen
+
+**Status:** entschieden · **Datum:** 2026-12-02
+
+**Kontext:** Der Wow-Moment hängt an zwei Hebeln: Delighting (D-013) und Besonnungsatlas (D-014). Der Atlas war erst für M2 geplant, also nach Renderer-Entscheidung und Pipeline-Arbeit.
+
+**Optionen:** (a) Atlas in M2 lassen; (b) Atlas-Mini-Spike an einem Häuserblock in M1, vor dem Renderer-Vergleich.
+
+**Entscheidung:** (b), als B-044 mit 10 h Zeitrahmen. Der Spike ist zugleich ein Kriterium im Renderer-Vergleich (B-030), weil der Atlas einen eigenen Shader braucht.
+
+**Folgen:** M1 wird um etwa 10 h größer, M2 entsprechend kleiner. Scheitert der Spike, wird D-014 vor M2 neu entschieden statt mittendrin.
+
+## D-021 — WIP-Limit und harte Zeitrahmen
+
+**Status:** entschieden · **Datum:** 2026-12-02
+
+**Kontext:** Hobbyzeit ist knapp und unregelmäßig. M2 enthält neun Aufgaben; parallel begonnen wird keine fertig (R-005).
+
+**Entscheidung:** Höchstens zwei Aufgaben gleichzeitig, davon höchstens ein Spike. Spikes haben einen Zeitrahmen im [Backlog](BACKLOG.md), der nicht verlängert wird. Aufwand wird in Hobby-Stunden geschätzt; bei mehr als 50 % Überschreitung gilt die Streichliste des Meilensteins.
+
+**Folgen:** Optionale Aufgaben in M2 (B-033, B-036, B-017) fallen zuerst weg.
+
+## D-022 — Backlog ist die einzige Aufgabenliste
+
+**Status:** entschieden · **Datum:** 2026-12-02
+
+**Kontext:** Roadmap, Backlog und Experimente führten dieselben Aufgaben in drei Varianten, die beim Überarbeiten auseinanderliefen.
+
+**Entscheidung:** Aufgaben stehen nur in [BACKLOG.md](BACKLOG.md). Die Roadmap nennt Ziel, Gate und IDs; die Experimente nennen Frage, Methode, Schwelle und IDs. `scripts/check_docs.py` prüft, dass alle genannten IDs existieren und alle relativen Links funktionieren.
+
+**Folgen:** Wer eine Aufgabe ändert, ändert nur den Backlog. CI führt das Prüfskript aus, sobald es CI gibt (B-010).
+
+## D-023 — Eine Georeferenz-Kette für alle Geometrien
+
+**Status:** vorgeschlagen, Bestätigung durch E-GEO · **Datum:** 2026-12-02
+
+**Kontext:** Berliner Geodaten liegen erwartbar in ETRS89 / UTM 33N (EPSG:25833) mit DHHN2016-Normalhöhen; der Renderer erwartet WGS84-Ellipsoidhöhen. Der Unterschied beträgt in Berlin rund 40 m. Mesh und LoD2 müssen auf wenige Dezimeter übereinanderliegen, sonst fallen Schatten neben die Gebäude (R-002).
+
+**Optionen:** (a) Höhe im Viewer per Hand verschieben, bis es passt; (b) Transformation dem Tiler überlassen; (c) eigene, dokumentierte PROJ-Kette in der Pipeline, für alle Quellen gleich.
+
+**Entscheidung:** (c). Eine Transformationskette mit dem GCG2016-Quasigeoid des BKG, PROJ-Version und Grid im Manifest, Prüfung an mindestens 5 Passpunkten (B-043). (a) widerspricht der Regel „niemals Höhen nach Augenmaß raten“; (b) bleibt als Vergleich erlaubt.
+
+**Folgen:** Jede neue Quelle durchläuft dieselbe Kette. Die Differenz ETRS89 gegen WGS84 (knapp 1 m) wird für externe Daten wie Geocoder und OSM getrennt behandelt.
+
 ## Offene Entscheidungen
 
 - ~~O-001: Darf das amtliche 2025er Mesh in einer frei zugänglichen App und einem CDN als Ableitung bereitgestellt werden?~~ Entfällt bis zur Veröffentlichung (D-012).
@@ -142,14 +200,16 @@ Alle Pipeline- und AI-Schritte laufen zuerst lokal auf Caspars Mac mini M4 (PyTo
 - ~~O-008: Welche Leitfragen tragen den MVP?~~ Entschieden in D-017.
 - ~~O-009: Lokale GPU oder Cloud-GPU?~~ Entschieden in D-018.
 - ~~O-011: Arbeitsspeicher des Mac mini M4?~~ 16 GB; Folgen in der [AI-Strategie](AI_STRATEGY.md) und in D-018.
-- O-010: Wird der Renderer nach dem Vergleich in M1 CesiumJS oder three.js mit WebGPU?
+- O-010: Wird der Renderer nach dem Vergleich in M1 CesiumJS oder three.js mit WebGPU? Entscheidungsregel steht in B-030.
 
 ## Pflegekonvention
 
-Bei einer neuen Entscheidung ergänzen:
+Neue Entscheidungen folgen einem verkürzten MADR-Format (Markdown Architectural Decision Records), wie ab D-019:
 
-- ID, Datum, Status (vorgeschlagen / entschieden / ersetzt);
-- Problem und relevante Daten;
-- Optionen mit Vor- und Nachteilen;
-- Entscheidung und Begründung;
-- Mess-/Lizensierungsfolgen und Rückfalloption.
+- ID, Datum, Status (vorgeschlagen / entschieden / ersetzt durch D-xxx);
+- **Kontext:** Problem und relevante Daten;
+- **Optionen:** mit Vor- und Nachteilen;
+- **Entscheidung:** mit Begründung;
+- **Folgen:** Messfolgen, Rückfalloption, betroffene Aufgaben.
+
+Eine geänderte Entscheidung wird nicht überschrieben: Der alte Eintrag bekommt „ersetzt durch …“ und bleibt lesbar.

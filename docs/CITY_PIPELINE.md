@@ -113,7 +113,7 @@ Das Fotomesh kann **eingebrannte** Beleuchtung enthalten. Zusätzliche dynamisch
 
 **Für Hero-Orte in M4 eingeplant, flächendeckend weiter zurückgestellt** (D-010, geändert).
 
-Seit April 2026 sind Gaussian Splats mit hierarchischen LODs im Cesium-/3D-Tiles-Umfeld verfügbar. Sie könnten Vegetation und fotorealistische Oberflächen lebendiger erscheinen lassen. Das ist zunächst nur eine **Hypothese für unser Material**.
+Seit April 2026 sind Gaussian Splats mit hierarchischen LODs im Cesium-/3D-Tiles-Umfeld verfügbar ([Cesium-Blog vom 27.04.2026](https://cesium.com/blog/2026/04/27/3d-gaussian-splats-lod/)). Format: glTF mit `KHR_gaussian_splatting` und `KHR_gaussian_splatting_compression_spz_2`; Cesium nennt Splats als Teil des vorgeschlagenen 3D Tiles 2.0, das Format ist also noch in Bewegung (R-011). Sie könnten Vegetation und fotorealistische Oberflächen lebendiger erscheinen lassen. Das ist zunächst nur eine **Hypothese für unser Material**.
 
 **Grund der Zurückstellung für die Fläche:** Splats speichern Erscheinungsbild aus Aufnahmen; freie Beleuchtung ist damit schwierig. Das Schatten-Argument fällt aber weg, weil Schatten aus LoD2 und Besonnungsatlanten kommen. Es wäre außerdem zu testen, ob die Datenmenge oder GPU-Last gegenüber unserem Mesh wirklich besser ist.
 
@@ -129,7 +129,8 @@ Später prüfen:
 
 ## Werkzeugkandidaten
 
-- GDAL/PROJ: Koordinaten und Geodaten.
+- GDAL/PROJ (pyproj, `projinfo`, `projsync`): Koordinaten, Höhenbezug und GCG2016-Grid (D-023).
+- `3d-tiles-validator` und `gltf-validator`: formale Prüfung jeder erzeugten Kachel (0 Fehler als Gate).
 - Assimp/Blender: OBJ untersuchen, Import/Export und Reparatur.
 - [meshoptimizer](https://github.com/zeux/meshoptimizer): Geometrieoptimierung, Kompression, LOD-Bausteine.
 - [glTF Transform](https://gltf-transform.dev/): glTF/GLB-Optimierung.

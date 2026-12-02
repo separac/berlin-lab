@@ -8,7 +8,8 @@ Berlin Lab: Berlin als interaktive 3D-Stadt im Browser (Desktop, Tablet, Smartph
 
 - Kommunikation und Dokumentation auf **Deutsch**; Code, Bezeichner und Commit-Präfixe auf Englisch.
 - Das Repository ist die **Single Source of Truth** (D-011). Neue Entscheidungen kommen als Eintrag in `docs/DECISIONS.md`, Aufgaben in `docs/BACKLOG.md`.
-- Vor größerer Arbeit `docs/ROADMAP.md`, `docs/BACKLOG.md` und `docs/AI_STRATEGY.md` lesen.
+- Vor größerer Arbeit `docs/ROADMAP.md`, `docs/BACKLOG.md`, `docs/RISKS.md` und `docs/AI_STRATEGY.md` lesen.
+- Aufgaben stehen nur im Backlog (D-022). Nach Änderungen an `docs/` `python3 scripts/check_docs.py` ausführen.
 
 ## Architektur in Kürze
 
@@ -29,6 +30,7 @@ Berlin Lab: Berlin als interaktive 3D-Stadt im Browser (Desktop, Tablet, Smartph
 8. Kein neuer Plattformdienst ohne konkreten Bedarf.
 9. **Kosten:** Zuerst lokal auf dem Mac mini M4 rechnen. Cloud-Ausgaben nur innerhalb der Deckel aus D-018 und immer in `benchmarks/costs.md` eintragen.
 10. **MVP-Fokus:** Sonne und Schatten (D-017); keine weiteren Layer vor dem MVP.
+11. **Gates und WIP:** Meilensteine schließen nur über die Zahlen ihres Gates (D-019); höchstens zwei Aufgaben gleichzeitig, Spike-Zeitrahmen sind hart (D-021).
 
 ## Geplante Struktur
 
