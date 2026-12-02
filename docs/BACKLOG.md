@@ -29,7 +29,7 @@
 - [ ] **B-007: ViewerAdapter und Kamera-Presets.** Freiflug/Orbit, Touch, Mindesthöhe für Explore; alle Renderer-Aufrufe nur im Adapter (R-006). Sonnenrichtung des Renderers kommt aus SolarCore. *Nach:* B-006, B-009.
 - [ ] **B-008: UI-Hülle.** Vollbild-3D, Zeitregler, Ladeanzeige. *Nach:* B-007.
 - [ ] **B-049: Zugriff vom echten iPhone und iPad.** Dev-Server im lokalen Netz oder privates Preview, Safari Web Inspector verbunden. *Ergebnis:* Viewer läuft auf beiden Geräten, Remote-Profiling funktioniert.
-- [ ] **B-004: Referenzgeräte und Referenzflug.** Geräte festlegen (O-004), Playwright-Flug mit festen Kamerapunkten; Frame-Zeiten (p50, p95, p99), Bytes, Zeit bis zur ersten nutzbaren Szene. *Nach:* B-028, B-007, B-049. *Ergebnis:* `benchmarks/m0-baseline.json` für drei Geräte.
+- [ ] **B-004: Referenzgeräte und Referenzflug.** Geräte laut D-024 (iPhone 16 Pro, iPad Air M3, Mac mini M4), Playwright-Flug mit festen Kamerapunkten; Frame-Zeiten (p50, p95, p99), Bytes, Zeit bis zur ersten nutzbaren Szene. *Nach:* B-028, B-007, B-049. *Ergebnis:* `benchmarks/m0-baseline.json` für drei Geräte.
 - [ ] **B-029: Mini-Spike Delighting.** Fünf Texturen mit bekannten Schatten, kleine Modellvarianten zuerst, PyTorch MPS. *Nach:* B-003. *Ergebnis:* Schattenrest-Quotient und Speicherbedarf (E-AI-1). *Zeitrahmen:* 8 h.
 - [ ] **B-042: Kostenrahmen einrichten.** `benchmarks/costs.md`, Monatslimit Claude-API, Prepaid ohne Auto-Aufladen.
 - [x] **B-045: Prüfskript für die Doku.** `scripts/check_docs.py` prüft IDs und relative Links.

@@ -188,12 +188,22 @@ Alle Pipeline- und AI-Schritte laufen zuerst lokal auf Caspars Mac mini M4 (PyTo
 
 **Folgen:** Jede neue Quelle durchläuft dieselbe Kette. Die Differenz ETRS89 gegen WGS84 (knapp 1 m) wird für externe Daten wie Geocoder und OSM getrennt behandelt.
 
+## D-024 — Referenzgeräte
+
+**Status:** entschieden · **Datum:** 2026-12-02
+
+**Kontext:** Die Gates (D-019) brauchen konkrete Geräte, sonst sind Frame-Zeit-Schwellen nicht prüfbar (O-004).
+
+**Entscheidung:** Referenzgeräte sind ab iPhone 16 Pro und das iPad Air M3, jeweils mit Safari. Als Desktop gilt vorläufig der Mac mini M4 mit 16 GB (Safari und Chrome), bis Caspar ein anderes Gerät nennt.
+
+**Folgen:** „iPhone“ in einem Gate heißt iPhone 16 Pro. Das iPhone 16 Pro hat ein 120-Hz-Display; die Gates gelten trotzdem für 60 FPS (16,7 ms), 120 Hz wird nur protokolliert. Ältere Geräte bekommen eine dokumentierte reduzierte Qualität (D-004).
+
 ## Offene Entscheidungen
 
 - ~~O-001: Darf das amtliche 2025er Mesh in einer frei zugänglichen App und einem CDN als Ableitung bereitgestellt werden?~~ Entfällt bis zur Veröffentlichung (D-012).
 - O-002: Welcher Tiler erzeugt die beste gültige 3D-Tiles-Hierarchie aus den Ausgangsdaten?
 - O-003: Welche Texturkompression und LOD-Stufen bringen die beste Qualität pro Byte?
-- O-004: Welche konkreten Desktop-/Tablet-/Telefonmodelle werden verbindliche Testgeräte?
+- ~~O-004: Welche konkreten Desktop-/Tablet-/Telefonmodelle werden verbindliche Testgeräte?~~ Entschieden in D-024.
 - O-005: Welche PostGIS-/Hosting-Kosten entstehen bei echten Zugriffsmustern?
 - O-006: Wann ist die App bereit, öffentlich statt privat entwickelt zu werden?
 - O-007: Wie genau muss unsere Schattenanalyse für welche Aussage sein?
