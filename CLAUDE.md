@@ -27,6 +27,8 @@ Berlin Lab: Berlin als interaktive 3D-Stadt im Browser (Desktop, Tablet, Smartph
 6. **Reproduzierbarkeit:** Jede erzeugte Variante hat ein Manifest mit Eingangsprüfsumme, Toolversionen, Modellversionen und Parametern.
 7. **Geheimnisse:** API-Schlüssel (z. B. für die Claude-API) nur in Worker-Secrets oder `.env`, nie im Client oder im Git.
 8. Kein neuer Plattformdienst ohne konkreten Bedarf.
+9. **Kosten:** Zuerst lokal auf dem Mac mini M4 rechnen. Cloud-Ausgaben nur innerhalb der Deckel aus D-018 und immer in `benchmarks/costs.md` eintragen.
+10. **MVP-Fokus:** Sonne und Schatten (D-017); keine weiteren Layer vor dem MVP.
 
 ## Geplante Struktur
 

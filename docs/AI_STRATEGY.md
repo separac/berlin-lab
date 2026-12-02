@@ -48,7 +48,7 @@ Die technischen Angaben beruhen auf dem Wissensstand Mitte 2026 und werden im je
 
 ### Leitfragen
 
-Jedes Feature wird daran gemessen, ob es eine dieser Fragen besser beantwortet. Für den MVP werden zwei bis drei ausgewählt (O-008).
+Jedes Feature wird daran gemessen, ob es eine dieser Fragen besser beantwortet. **MVP-Fokus (D-017): Leitfragen 1 und 2, also Sonne und Schatten.** Die übrigen folgen nach dem MVP.
 
 1. Wann hat dieser Balkon, dieses Fenster oder dieses Dach direkte Sonne, über den Tag und über das Jahr?
 2. Wo finde ich jetzt oder zu einer gewählten Zeit einen sonnigen oder schattigen Platz draußen, etwa am Wasser oder im Park?
@@ -69,8 +69,35 @@ Jedes Feature wird daran gemessen, ob es eine dieser Fragen besser beantwortet. 
 
 **Glaubwürdigkeit:** Der Agent rechnet nicht selbst. Er ruft Werkzeuge auf und zitiert deren Ergebnis. Die Trennung „berechnet“ gegen „erzählt“ aus D-006 bleibt erhalten.
 
-## Infrastruktur für AI-Schritte
+## Infrastruktur und Kosten (D-018)
 
-- Offline-Schritte in Python (PyTorch, Open3D, GDAL), reproduzierbar mit Modellversion und Parametern im Manifest.
-- GPU: lokal, falls vorhanden, sonst Cloud-GPU nach Bedarf (offen, siehe O-009).
-- Agent: Claude-API über einen Worker; API-Schlüssel nie im Client.
+**Grundsatz:** Alles läuft zuerst lokal auf Caspars Mac mini M4. Cloud-GPUs kommen nur für einzelne Schritte dazu, die lokal nicht laufen oder untragbar langsam sind, und nur über Prepaid-Guthaben mit hartem Deckel.
+
+Offline-Schritte in Python (PyTorch mit MPS-Backend, Open3D, GDAL), reproduzierbar mit Modellversion und Parametern im Manifest. Der Testausschnitt ist klein (eine bis vier Kacheln), deshalb ist lange Laufzeit über Nacht akzeptabel.
+
+### Wo welcher Schritt läuft
+
+| Schritt | Mac mini M4 | Einschätzung |
+| --- | --- | --- |
+| Inspektion, Konvertierung, 3D Tiles, KTX2, Meshopt | Ja | CPU-Arbeit, unkritisch |
+| Segmentierung (SAM-Familie) | Ja, über PyTorch MPS | Langsamer als NVIDIA, für wenige Kacheln ausreichend |
+| Delighting (Diffusions-Modelle) | Wahrscheinlich ja, langsam | Viele Modelle sind auf CUDA ausgelegt; Mini-Spike in M0 klärt, ob MPS reicht. Sonst einzelne Läufe in der Cloud |
+| Materialschätzung | Wie Delighting | Wie Delighting |
+| Baumkronen aus Laserscan (Open3D, PDAL) | Ja | CPU, unkritisch |
+| Besonnungsatlas (Raytracing) | Ja | CPU-Raytracing (z. B. Embree) oder Metal; für einen Ausschnitt in Minuten bis Stunden |
+| FLIP, LPIPS, Saliency | Ja | Klein |
+| Gaussian Splats für Hero-Orte (M4) | Ja, mit Brush oder OpenSplat (Metal) | gsplat braucht CUDA; die Mac-Werkzeuge sind langsamer, aber ausreichend |
+
+### Kostenrahmen (Schätzung, vor Nutzung prüfen)
+
+| Posten | Erwartung | Deckel |
+| --- | --- | --- |
+| Lokale Rechenzeit (Strom Mac mini) | wenige Euro pro Monat | – |
+| Cloud-GPU, nur bei Bedarf (z. B. RunPod oder Vast.ai, Consumer-GPU stundenweise, grob 0,30 bis 0,80 € pro Stunde) | 0 bis 20 € bis Ende M2 | 50 € Prepaid-Guthaben, kein Auto-Aufladen |
+| Claude-API für den Stadt-Agenten (Entwicklung) | wenige Euro pro Monat | 20 € Monatslimit in der Anthropic Console |
+| Cloudflare Workers, R2, Hosting | im Free Tier erwartet | Benachrichtigung bei jeder Abrechnung |
+| Cesium ion (falls genutzt) | Free Tier für persönliche Nutzung | – |
+
+**Gesamtziel: unter 100 € bis zum Ende von M3.** Jede Cloud-Ausgabe wird in `benchmarks/costs.md` mit Datum, Zweck und Betrag eingetragen. Wird ein Deckel erreicht, stoppt die Arbeit an diesem Schritt, bis Caspar neu entscheidet.
+
+Offen: Arbeitsspeicher des Mac mini (16, 24 oder 32 GB) bestimmt, welche Modellgrößen lokal laufen.

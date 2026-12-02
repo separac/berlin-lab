@@ -29,7 +29,7 @@ Es ist ein **Hobby- und Portfolio-Projekt**. Wir optimieren deshalb zuerst auf E
 
 ## Leitfragen
 
-Berlin Lab ist nützlich, wenn es konkrete Fragen schneller beantwortet als eine Karten-App. Die fünf Leitfragen stehen in der [AI-Strategie](AI_STRATEGY.md); zwei bis drei davon tragen den MVP (O-008). Jedes Feature wird daran gemessen.
+Berlin Lab ist nützlich, wenn es konkrete Fragen schneller beantwortet als eine Karten-App. Die fünf Leitfragen stehen in der [AI-Strategie](AI_STRATEGY.md); der MVP konzentriert sich auf Sonne und Schatten (Leitfragen 1 und 2, D-017). Jedes Feature wird daran gemessen.
 
 ## Vorgesehene Nutzungsmodi
 
@@ -92,6 +92,10 @@ Dies ist noch **kein bewiesener technischer Vorsprung**, sondern ein bewusst gew
 **Enthalten (M0):** Ein kleines echtes Berliner Gebiet, Browser-Viewer, responsive Steuerung, Freiflug/Orbit, Sonnenzeitregler, erste Performance-Telemetrie und technische Dokumentation.
 
 **Nicht enthalten:** Ganz Berlin in höchster Qualität, Nutzerkonten, Bezahlmodell, präzise Balkonsonnenstunden, vollständiges Wettermodell, Bau-/PV-Gutachten, historische 3D-Rekonstruktion, flächendeckende Gaussian Splats, native Apps.
+
+## Persönliches MVP-Ziel
+
+Der MVP klärt, ob sich mit modernen AI-Werkzeugen eine intelligente Kombination von Methoden zu einem echten Wow-Erlebnis für Sonne und Schatten in Berlin bauen lässt, als günstiges Experiment (unter 100 € bis Ende M3, D-018).
 
 ## Erfolgskriterien für den Showcase
 

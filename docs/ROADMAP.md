@@ -35,6 +35,8 @@ Es ist ein Hobbyprojekt. Wir planen in **nachprüfbaren Meilensteinen**. Jede Ph
 
 **Gate:** Renderer entschieden, optimierte Variante schlägt die Referenz bei gleicher Optik.
 
+**Kosten:** Pipeline läuft lokal auf dem Mac mini M4 (D-018).
+
 ## M2 — AI-Kern
 
 **Ziel:** Das Fotomesh reagiert auf die Uhrzeit, und Besonnung ist berechnet statt geschätzt.
@@ -48,14 +50,15 @@ Es ist ein Hobbyprojekt. Wir planen in **nachprüfbaren Meilensteinen**. Jede Ph
 
 **Gate:** Fotomesh reagiert glaubwürdig auf die Uhrzeit, Atlas an Testgebäuden plausibel.
 
+**Kosten:** Cloud-GPU nur falls Delighting lokal nicht läuft, Deckel 50 € (D-018).
+
 ## M3 — Stadt-Agent und Leitfragen
 
-**Ziel:** Zwei bis drei Leitfragen (O-008) sind vollständig beantwortbar.
+**Ziel:** Die MVP-Leitfragen 1 und 2 (Sonne und Schatten, D-017) sind vollständig beantwortbar und erzeugen einen Wow-Moment.
 
 - [ ] Stadt-Agent: Claude mit Tools für Geocoding, Besonnung, Layer, Kameraflug, Zeitregler (E-AI-5).
 - [ ] Klick-Steckbrief für Gebäude.
 - [ ] Fenster- und Balkon-Besonnung, Sonnenplatz-Suche.
-- [ ] Erste Zusatzlayer: Hitze und Grün.
 - [ ] Quelle, Datenstand und Genauigkeit in jeder Antwort.
 
 **Gate:** Ein Testnutzer beantwortet eine Leitfrage ohne Erklärung.
@@ -75,6 +78,7 @@ Es ist ein Hobbyprojekt. Wir planen in **nachprüfbaren Meilensteinen**. Jede Ph
 
 ## Später
 
+- [ ] Weitere Leitfragen und Layer: Hitze, Grün, Gebäudegeschichte, Solarpotenzial.
 - [ ] Lärm, Starkregen, Radverkehr (SimRa).
 - [ ] Neuronales Upscaling auf dem Desktop.
 - [ ] Weitere Stadtgebiete, ganz Berlin.

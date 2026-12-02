@@ -15,7 +15,8 @@ IDs der ersten Fassung bleiben erhalten, wo die Aufgabe weiter besteht. Gestrich
 - [ ] **B-008: UI-Hülle.** Vollbild-3D, minimalistische Steuerung, Ladeanzeige.
 - [ ] **B-009: Sonnenstand-Modul.** Standort/Datum/Zeitzone → Azimut und Höhe; Tests für Sommer, Winter, Zeitumstellung.
 - [ ] **B-004: Referenzgeräte und Referenzflug.** Konkrete Modelle festlegen (O-004), Playwright-Flug, FPS/Bytes/Ladezeit als JSON.
-- [ ] **B-029: Mini-Spike Delighting.** Fünf Texturen, Vorher/Nachher-Vergleich.
+- [ ] **B-029: Mini-Spike Delighting.** Fünf Texturen, Vorher/Nachher-Vergleich, lokal auf dem Mac mini M4; klärt, ob PyTorch MPS reicht (D-018).
+- [ ] **B-042: Kostenrahmen einrichten.** Kostenlog `benchmarks/costs.md`, Monatslimit Claude-API, Prepaid statt Auto-Aufladen.
 
 ## M1 — Renderer und Pipeline
 
@@ -42,12 +43,11 @@ IDs der ersten Fassung bleiben erhalten, wo die Aufgabe weiter besteht. Gestrich
 
 ## M3 — Stadt-Agent und Leitfragen
 
-- [ ] **B-037: Leitfragen auswählen (O-008).** Zwei bis drei für den MVP.
+- [x] **B-037: Leitfragen auswählen.** Leitfragen 1 und 2, Sonne und Schatten (D-017).
 - [ ] **B-038: Stadt-Agent (E-AI-5).** Worker mit Claude-API, Tools für Geocoding, Besonnung, Layer, Kamera, Zeit.
 - [ ] **B-039: Klick-Steckbrief.** Gebäudedaten plus kurze Zusammenfassung.
 - [ ] **B-040: Fenster- und Balkon-Besonnung.**
 - [ ] **B-026: Sonnenstunden für gewählte Punkte.**
-- [ ] **B-020: Erste Zusatzlayer.** Hitze und Grün.
 - [ ] **B-022: Quellen- und Genauigkeitsanzeige im Produkt.**
 
 ## M4 — Showcase
@@ -62,6 +62,7 @@ IDs der ersten Fassung bleiben erhalten, wo die Aufgabe weiter besteht. Gestrich
 - ~~B-001: Nutzungsbedingungen prüfen~~ — entfällt, persönliches Projekt (D-012).
 - ~~B-014: Selektive KI-Texturen als eigene Variante D~~ — nur noch Nebentest für Hero-Orte (D-009).
 - B-021: Eigene Orts-/Adresssuche mit PostGIS — verschoben; der Agent nutzt einen öffentlichen Geocoder.
+- B-020: Zusatzlayer Hitze und Grün — nach dem MVP (D-017).
 
 ## Arbeitsregeln
 

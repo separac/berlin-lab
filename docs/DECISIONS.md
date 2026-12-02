@@ -112,6 +112,22 @@ Ein Agent beantwortet Fragen in natürlicher Sprache, indem er Werkzeuge aufruft
 
 Pipeline und AI-Schritte in Python (GDAL, Open3D, PyTorch); Node nur für glTF Transform. Rust nur bei einem gemessenen Engpass (D-007 bleibt gültig).
 
+## D-017 — MVP-Ziel: Machbarkeit und Wow-Erlebnis für Sonne und Schatten
+
+**Status:** entschieden · **Datum:** 2026-12-02
+
+Der MVP soll vor allem eine persönliche Frage beantworten: Gelingt es mit modernen AI-Werkzeugen, eine intelligente, innovative Kombination von Methoden zu einem echten Wow-Erlebnis zusammenzubringen? Erster und einziger Anwendungsfall im MVP ist **Sonnenstand und Schatten in Berlin**, also die Leitfragen 1 (Sonne an Fenster, Balkon, Dach) und 2 (sonniger oder schattiger Platz draußen). Weitere Leitfragen und Layer folgen danach.
+
+**Folge:** M2 (Delighting, Besonnungsatlas) und M3 (Agent für Sonnenfragen) haben Vorrang vor zusätzlichen Datenebenen.
+
+## D-018 — Lokal auf dem Mac mini M4, Cloud nur mit Prepaid-Deckel
+
+**Status:** entschieden · **Datum:** 2026-12-02
+
+Alle Pipeline- und AI-Schritte laufen zuerst lokal auf Caspars Mac mini M4 (PyTorch MPS, CPU-Raytracing, Metal-basierte Werkzeuge); lange Laufzeiten über Nacht sind akzeptabel. Cloud-GPUs nur für einzelne Schritte, die lokal nicht laufen, über Prepaid-Guthaben ohne Auto-Aufladen. Gesamtziel unter 100 € bis Ende M3, Einzeldeckel und Kostenlog in der [AI-Strategie](AI_STRATEGY.md). Wird ein Deckel erreicht, entscheidet Caspar neu.
+
+**Begründung:** Der Testausschnitt ist klein, das Projekt ist ein günstiges Experiment, und vorab sollen keine großen Beträge fließen.
+
 ## Offene Entscheidungen
 
 - ~~O-001: Darf das amtliche 2025er Mesh in einer frei zugänglichen App und einem CDN als Ableitung bereitgestellt werden?~~ Entfällt bis zur Veröffentlichung (D-012).
@@ -121,8 +137,9 @@ Pipeline und AI-Schritte in Python (GDAL, Open3D, PyTorch); Node nur für glTF T
 - O-005: Welche PostGIS-/Hosting-Kosten entstehen bei echten Zugriffsmustern?
 - O-006: Wann ist die App bereit, öffentlich statt privat entwickelt zu werden?
 - O-007: Wie genau muss unsere Schattenanalyse für welche Aussage sein?
-- O-008: Welche zwei bis drei Leitfragen aus der [AI-Strategie](AI_STRATEGY.md) tragen den MVP?
-- O-009: Lokale GPU für die Offline-AI-Schritte oder Cloud-GPU nach Bedarf?
+- ~~O-008: Welche Leitfragen tragen den MVP?~~ Entschieden in D-017.
+- ~~O-009: Lokale GPU oder Cloud-GPU?~~ Entschieden in D-018.
+- O-011: Mit wie viel Arbeitsspeicher ist der Mac mini M4 ausgestattet?
 - O-010: Wird der Renderer nach dem Vergleich in M1 CesiumJS oder three.js mit WebGPU?
 
 ## Pflegekonvention
