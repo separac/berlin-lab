@@ -1,6 +1,6 @@
 # City Pipeline: Daten kleiner, schöner und schneller machen
 
-**Stand:** 2026-12-02 · **Status:** Designhypothese und geplanter Versuch
+**Stand:** 2026-12-02 (überarbeitet) · **Status:** Designhypothese und geplanter Versuch
 
 ## Ziel
 
@@ -26,10 +26,13 @@ Aus Berliner Mesh-Ausgangsdaten ein **gestreamtes Stadtmodell** erzeugen, dessen
     OBJ + MTL + Bilder
          |
          v
-    1. Inspect: Dreiecke, Texture-Atlas, Metadaten, Lizenz
+    1. Inspect: Dreiecke, Texture-Atlas, Metadaten
          |
          v
     2. Repair/normalize: Georeferenz, Normals, Materialdaten
+         |
+         v
+    2b. AI: Segmentierung, Delighting, Materialien, Baumersatz
          |
          v
     3. Hierarchical LOD: Geometrie & räumliche Unterteilung
@@ -39,7 +42,7 @@ Aus Berliner Mesh-Ausgangsdaten ein **gestreamtes Stadtmodell** erzeugen, dessen
          +--> Original-/kompakte Texturen
          |       |
          |       +--> KTX2 ETC1S / UASTC + Zstd
-         |       +--> optional selektives KI-Upscaling
+         |       +--> Profil pro Segmentierungsklasse
          |
          v
     4. glTF/GLB + 3D-Tiles-Hierarchie
@@ -48,7 +51,7 @@ Aus Berliner Mesh-Ausgangsdaten ein **gestreamtes Stadtmodell** erzeugen, dessen
     5. Validieren, Benchmarking, Versionsmanifest
          |
          v
-    R2/CDN (nur rechtlich freigegebene Assets)
+    R2/CDN (privat, hinter Login)
          |
          v
     CesiumJS Browser-Viewer
@@ -78,13 +81,23 @@ Für jede Kachel messen: Archivgröße, entpackte Bytes, Dreiecke, Mesh-Objekte,
 - KI-Ergebnisse nicht als Vermessungsdaten interpretieren; Eingriff und Modellversion vermerken.
 - Bei KI-Texturen Artefakte, Nähte, erfundene Fenster und ggf. Textur-Atlas-Ränder kritisch prüfen.
 
+### 3b. AI-Schritte (Details in [AI-Strategie](AI_STRATEGY.md))
+
+- **Segmentierung:** Kachel aus vielen Blickwinkeln rendern, mit textgesteuertem Segmentierungsmodell labeln, Labels per Mehrheitsentscheid zurück aufs Mesh. Ergebnis: Klasse pro Dreieck.
+- **Delighting:** Texturen in Albedo und Schattierung zerlegen; Sonnenrichtung zum Flugzeitpunkt und LoD2-Schattenmasken dienen als Stütze und Prüfung.
+- **Materialien:** Normal- und Roughness-Karten pro Klasse (Glas, Wasser, Metall, Dachpappe).
+- **Bäume:** Photogrammetrie-Bäume entfernen, durch Instanzen oder Splats ersetzen; Kronen aus Laserscan und Baumkataster.
+- **Saliency:** Wichtigkeit pro Kachel und Fläche für die Verteilung von Texturauflösung und LOD.
+- Modellversion und Parameter jedes AI-Schritts kommen ins Manifest.
+
 ### 4. Klare Licht- und Schattenstrategie
 
 Das Fotomesh kann **eingebrannte** Beleuchtung enthalten. Zusätzliche dynamische Schatten wären dort möglicherweise optisch falsch.
 
 - Explore: fotorealistisches Mesh für die Erlebnisqualität.
 - Analyse: geometrisch geeignete LoD2-Oberflächen für die Sonnen-/Schattenberechnung.
-- Optionaler KI-Ansatz *Delighting* (bestehende Schatten aus Texturen entfernen) erst nach Qualitätsstudie.
+- *Delighting* macht das Fotomesh neu beleuchtbar (D-013); Mini-Spike in M0, Umsetzung in M2.
+- Besonnung für die Analyse offline als Atlas vorberechnen (D-014).
 - Sonnenstand aus Astronomie; nicht durch ein generatives Modell schätzen.
 
 ### 5. Streamen
@@ -98,11 +111,11 @@ Das Fotomesh kann **eingebrannte** Beleuchtung enthalten. Zusätzliche dynamisch
 
 ## Experimentelle Zukunft: Gaussian Splatting
 
-**Bewusst zurückgestellt, nicht verworfen.**
+**Für Hero-Orte in M4 eingeplant, flächendeckend weiter zurückgestellt** (D-010, geändert).
 
 Seit April 2026 sind Gaussian Splats mit hierarchischen LODs im Cesium-/3D-Tiles-Umfeld verfügbar. Sie könnten Vegetation und fotorealistische Oberflächen lebendiger erscheinen lassen. Das ist zunächst nur eine **Hypothese für unser Material**.
 
-**Grund der Zurückstellung:** Splats speichern Erscheinungsbild aus Aufnahmen; korrekte frei bewegliche Beleuchtung und Sonnen-/Schattenphysik sind damit nicht ohne Weiteres gewährleistet. Es wäre außerdem zu testen, ob die Datenmenge oder GPU-Last gegenüber unserem Mesh wirklich besser ist.
+**Grund der Zurückstellung für die Fläche:** Splats speichern Erscheinungsbild aus Aufnahmen; freie Beleuchtung ist damit schwierig. Das Schatten-Argument fällt aber weg, weil Schatten aus LoD2 und Besonnungsatlanten kommen. Es wäre außerdem zu testen, ob die Datenmenge oder GPU-Last gegenüber unserem Mesh wirklich besser ist.
 
 Später prüfen:
 
@@ -112,7 +125,7 @@ Später prüfen:
 4. Möglichkeit für hybrides Rendering: Mesh/LoD2 für Physik, Splats für visuelle Ergänzungen.
 5. Nur übernehmen, wenn echte Vorteile messbar sind.
 
-**Kein Standard-Splat-Rendering in MVP 1.**
+**Kein flächendeckendes Splat-Rendering im MVP; Hero-Orte aus eigenen Aufnahmen in M4.**
 
 ## Werkzeugkandidaten
 
@@ -121,15 +134,18 @@ Später prüfen:
 - [meshoptimizer](https://github.com/zeux/meshoptimizer): Geometrieoptimierung, Kompression, LOD-Bausteine.
 - [glTF Transform](https://gltf-transform.dev/): glTF/GLB-Optimierung.
 - [Khronos KTX-Software](https://github.com/KhronosGroup/KTX-Software): Texturkonvertierung.
-- Cesium ion / Reality Tiler: Referenzkette für 3D Tiles; Nutzungsbedingungen und Hochladen amtlicher Daten zuvor prüfen.
+- Cesium ion / Reality Tiler: Referenzkette für 3D Tiles.
 - Lokale 3D-Tiler: gegen Cesium-Ergebnis vergleichen, keine eigene Engine bauen, bevor ein echter Bedarf besteht.
-- Real-ESRGAN / Upscayl: optionaler Offline-Test zur Texturaufwertung.
+- Segmentierungsmodelle der SAM-Familie, Diffusions-Modelle für Intrinsic Images, PyTorch, Open3D.
+- NVIDIA FLIP und LPIPS: Bildqualitätsmetriken.
+- gsplat / Brush, SPZ: Gaussian Splats für Hero-Orte.
+- Real-ESRGAN oder neuere Super-Resolution: nur Nebentest für Hero-Orte.
 
 ## Reproduzierbarkeit
 
 Jede erzeugte Variante erhält:
 
-- Eingangsdatei und Prüfsumme, Lizenz-Manifest;
+- Eingangsdatei und Prüfsumme, Quellen-Manifest;
 - Toolversionen, Optionen, Run-ID, Datum;
 - Anzahl Dreiecke, Materialanzahl, Texturgrößen;
 - Gesamtbytes, GPU-Speicher und Browser-Leistungswerte;

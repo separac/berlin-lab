@@ -16,9 +16,9 @@ Das Projekt ist bewusst **breiter als ein Sonnenstand-Tool**. Es ist eine experi
 1. **Performance zuerst:** 60 FPS auf definierten Zielgeräten als harte Entwicklungsanforderung, mit messbaren Budgets, adaptiver Qualität und transparenten Grenzen.
 2. **Schön und überprüfbar:** Fotorealistisches Erkunden und analytisch korrekte Schattenberechnung sind getrennte Aufgaben.
 3. **Nur benötigte Daten laden:** räumliches Streaming, mehrere Detailstufen, komprimierte Texturen und sorgfältige Speicherbudgets.
-4. **Offen für neue Technologien:** KI-Upscaling, Gaussian Splatting und andere Darstellungen lassen sich experimentell ergänzen, ohne den Kern zu ersetzen.
+4. **AI als Kern, nicht als Zusatz:** Delighting, Segmentierung, vorberechnete Besonnung und ein Stadt-Agent tragen Optik, Performance und Nutzwert (siehe [AI-Strategie](docs/AI_STRATEGY.md)). Teures wird offline gerechnet, der Browser schlägt nur nach.
 5. **Klein anfangen:** erst eine reale Berliner Testkachel vermessen, dann eine reproduzierbare Pipeline und einen Browser-Viewer bauen.
-6. **Datenherkunft respektieren:** Nutzungsbedingungen, Quellennachweise, Messgenauigkeit und mögliche KI-Halluzinationen offen dokumentieren.
+6. **Berechnet und erzählt trennen:** Datenquelle, Messgenauigkeit und AI-Eingriffe werden offen gekennzeichnet.
 
 ## Geplanter erster nutzbarer Prototyp
 
@@ -26,18 +26,20 @@ Das Projekt ist bewusst **breiter als ein Sonnenstand-Tool**. Es ist eine experi
 - Virtueller Rundflug über ein kleines Berliner Testgebiet, voraussichtlich Museumsinsel / Mitte.
 - Freie Kamera, 360°-Ansicht und wenige attraktive Kamerapositionen.
 - Datum- und Uhrzeitregler; berechneter Sonnenstand.
-- Zwei Darstellungszwecke: **Explore** (schönes Fotomesh) und **Analyse** (geeignete Geometrie für Schatten).
+- Zwei Darstellungszwecke: **Explore** (schönes Fotomesh, per AI-Delighting neu beleuchtbar) und **Analyse** (LoD2 plus Baumkronen für Schatten und Besonnung).
 - Performance-Messung mit echten Geräten und ein Vergleich der Datenoptimierung.
+- Danach: Stadt-Agent, der Leitfragen wie „Wo sitze ich Samstag um 17 Uhr in der Sonne am Wasser?“ beantwortet.
 
-Keine Zusage, dass das amtliche 2025er Fotomesh bereits bezogen, lizenziert oder umgewandelt wurde. **Das sind noch offene Schritte.**
+Das 2025er Fotomesh ist noch nicht heruntergeladen oder umgewandelt.
 
 ## Dokumentation
 
 | Datei | Inhalt |
 | --- | --- |
 | [Vision und Scope](docs/VISION_AND_SCOPE.md) | Ziele, Nutzer, Modi, Nicht-Ziele |
+| [AI-Strategie](docs/AI_STRATEGY.md) | AI-Hebel für Optik, Performance und Nutzwert; Leitfragen |
 | [Technische Architektur](docs/ARCHITECTURE.md) | Komponenten, Datenfluss, Hosting und Schnittstellen |
-| [Datenquellen & Lizenzen](docs/DATA_SOURCES_AND_LICENSING.md) | Berliner Daten, Rechte, Genauigkeit, Herkunft |
+| [Datenquellen](docs/DATA_SOURCES_AND_LICENSING.md) | Berliner Daten, Genauigkeit, Herkunft |
 | [City Pipeline](docs/CITY_PIPELINE.md) | Vom OBJ-Mesh zu komprimierten 3D Tiles; KI-Experimente |
 | [Performance](docs/PERFORMANCE.md) | 60-FPS-Ziel, Geräte, Budgets, Messmethoden |
 | [Experimente](docs/EXPERIMENTS.md) | Erste technische Nachweise und A/B/C/D-Vergleich |
@@ -47,8 +49,8 @@ Keine Zusage, dass das amtliche 2025er Fotomesh bereits bezogen, lizenziert oder
 
 ## Vorgehen
 
-**Aktueller Schritt:** Datenzugang und Lizenz zum Berliner Fotomesh prüfen. Danach eine Testkachel untersuchen und die Verarbeitung gegen eine unveränderte Referenz messen. Der Viewer folgt auf Basis dieser Ergebnisse.
+**Aktueller Schritt:** M0, ein vertikaler Schnitt in etwa zwei Wochen: Testkacheln Museumsinsel plus LoD2 im Viewer, Sonnenregler und ein gemessener Referenzflug. Details in [Roadmap](docs/ROADMAP.md) und [Backlog](docs/BACKLOG.md).
 
-**Nicht im Repo speichern:** amtliche Rohdaten, große Texturen oder generierte Kacheln, solange Rechte und Vertriebsbedingungen nicht geklärt sind. Geplant sind nur Quellcode, Konfiguration, Messwerte, Dokumentation und zulässige kleine Testassets.
+**Nicht im Repo speichern:** Rohdaten, große Texturen oder generierte Kacheln (wegen der Größe, siehe `.gitignore`). Im Repo liegen Quellcode, Konfiguration, Messwerte, Dokumentation und kleine Testassets.
 
-Die Repo-Sichtbarkeit ist derzeit **private**. Eine spätere Veröffentlichung wird gesondert entschieden.
+Berlin Lab ist ein persönliches Projekt; Lizenzen sind kein Gate (D-012). Die Repo-Sichtbarkeit ist **private**, eine spätere Veröffentlichung wird gesondert entschieden.

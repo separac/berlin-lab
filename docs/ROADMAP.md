@@ -1,96 +1,88 @@
 # Roadmap
 
-**Stand:** 2026-12-02 · **Status:** Reihenfolge festgelegt, Termine bewusst offen
+**Stand:** 2026-12-02 (überarbeitet) · **Status:** Reihenfolge festgelegt, Termine bewusst offen
 
 ## Warum keine festen Daten?
 
-Es ist ein Hobbyprojekt. Wir planen in **nachprüfbaren Meilensteinen**, nicht mit künstlichen Lieferterminen. Jede Phase endet mit einer sichtbaren, messbaren Funktion oder einer belastbaren technischen Entscheidung.
+Es ist ein Hobbyprojekt. Wir planen in **nachprüfbaren Meilensteinen**. Jede Phase endet an einem Gate: einer sichtbaren, messbaren Funktion oder einer belastbaren technischen Entscheidung.
 
-## M0 — Projektwissen und Rechte
+**Änderung gegenüber der ersten Fassung:** Die Rechteprüfung als Startphase entfällt (D-012). Die Roadmap beginnt mit einem lauffähigen Ausschnitt, und die AI-Arbeit ist eine eigene Phase statt einer Parkliste (siehe [AI-Strategie](AI_STRATEGY.md)).
 
-**Ziel:** Repo als Single Source of Truth; rechtlich sichere Testdatenbasis.
+## M0 — Vertikaler Schnitt (ca. 2 Wochen)
 
-- [x] Projektdokumentation im Repository beginnen.
-- [ ] Nutzungsrechte zum Berliner Mesh 2025 prüfen.
-- [ ] Eine kleine Testkachel beschaffen oder zulässiges Ersatzmaterial finden.
-- [ ] Quellenmanifest, Raumbezug, Datenstand und Rohdatenqualität erfassen.
+**Ziel:** Ein echter Berliner Ausschnitt läuft im Browser und ist gemessen.
 
-**Abnahme:** Quelle, Lizenzstatus, Grenzen und Beispielgebiet schriftlich festgehalten.
+- [x] Projektdokumentation im Repository.
+- [ ] Repo-Grundgerüst: `.gitignore`, Vite, React, TypeScript, CesiumJS, CLAUDE.md.
+- [ ] Eine bis vier Fotomesh-Kacheln Museumsinsel plus LoD2 herunterladen; Inspektionsskript (Python).
+- [ ] Schnelle Konvertierung zu 3D Tiles; Fotomesh und LoD2 deckungsgleich im Viewer.
+- [ ] Freie Kamera, Orbit, Touch; Sonnenstand-Modul mit Zeitregler, Schatten zunächst über die Shadow Map des Renderers.
+- [ ] Playwright-Referenzflug mit FPS-, Byte- und Ladezeitmessung; Werte als JSON in `benchmarks/`.
+- [ ] Mini-Spike: Delighting an fünf Texturen.
 
-## M1 — Funktionsfähiger Viewer
+**Gate:** Referenzflug läuft auf allen Zielgeräten, Baseline steht im Repo.
 
-**Ziel:** Berlin Lab läuft im Browser und bietet einen brauchbaren Rundflug.
+## M1 — Renderer und Pipeline
 
-- [ ] React + TypeScript + Vite + CesiumJS aufsetzen.
-- [ ] Ein Testmodell georeferenziert darstellen.
-- [ ] Maus-, Tastatur- und Touch-Steuerung definieren.
-- [ ] Frei fliegen, drehen, zoomen, Ort/Kameraposition wählen.
-- [ ] Responsive Oberfläche und erste definierte Kamerafahrt.
-- [ ] Lokale Entwicklung, CI und Test-Deployment einrichten.
+**Ziel:** Technische Basis entscheiden und die Pipeline reproduzierbar machen.
 
-**Abnahme:** Ein neuer Besucher kann mit Desktop und Tablet/Smartphone das Gebiet erkunden.
+- [ ] Zwei-Tage-Vergleich CesiumJS gegen three.js mit WebGPU und 3DTilesRendererJS; danach D-005 final.
+- [ ] Python-Pipeline: Import, Reprojektion, echte 3D-Tiles-LOD-Hierarchie.
+- [ ] Meshopt als Default, KTX2 ETC1S gegen UASTC.
+- [ ] Automatische Qualitätsmessung mit FLIP und LPIPS gegen die Referenz.
+- [ ] Dynamische Auflösung mit Hysterese, JS-Bundle-Budget.
+- [ ] Lokales und privates Test-Deployment (Cloudflare, hinter Login), CI.
 
-## M2 — City Pipeline und Performance-Baseline
+**Gate:** Renderer entschieden, optimierte Variante schlägt die Referenz bei gleicher Optik.
 
-**Ziel:** Echte Daten effizient streamen, Qualität und Leistung nachweisen.
+**Kosten:** Pipeline läuft lokal auf dem Mac mini M4 (D-018).
 
-- [ ] Messwerte der Originalkachel erheben.
-- [ ] OBJ → glTF → 3D Tiles mit echtem LOD testen.
-- [ ] Meshopt vs. Draco sowie KTX2 ETC1S vs. UASTC vergleichen.
-- [ ] A/B/C/D-Vergleich inklusive selektivem KI-Upscaling.
-- [ ] R2/CDN-Auslieferung nur mit erlaubten Daten.
-- [ ] Leistungsbudget für Desktop und mobile Geräte festlegen.
-- [ ] Frame-Zeiten, Nachladen, Speicher, sichtbares Popping messen.
+## M2 — AI-Kern
 
-**Abnahme:** Reproduzierbarer Benchmark; nachvollziehbare Pipeline und mindestens ein flüssiger Referenzflug.
+**Ziel:** Das Fotomesh reagiert auf die Uhrzeit, und Besonnung ist berechnet statt geschätzt.
 
-## M3 — Sun & Shadow Explorer
+- [ ] Semantische Mesh-Segmentierung (E-AI-2).
+- [ ] Delighting und Materialschätzung (E-AI-1).
+- [ ] Baumkronen aus Laserscan und Baumkataster; Photogrammetrie-Bäume ersetzen.
+- [ ] Besonnungsatlas offline über LoD2 plus Bäume, im Shader ausgewertet (E-AI-4).
+- [ ] Perzeptuelle Byte-Verteilung über Saliency und Segmentierung (E-AI-3).
+- [ ] Explore- und Analyseansicht klar gekennzeichnet.
 
-**Ziel:** Erster technisch eigenständiger, erklärbarer Analysefall.
+**Gate:** Fotomesh reagiert glaubwürdig auf die Uhrzeit, Atlas an Testgebäuden plausibel.
 
-- [ ] Sonnenstand nach Datum, Uhrzeit und Standort berechnen.
-- [ ] Zeitregler und Tagesverlauf animieren.
-- [ ] LoD2-Geometrie georeferenziert integrieren.
-- [ ] Explore- und Analyseansicht klar unterscheiden.
-- [ ] Schatten an Testgeometrien plausibilisieren.
-- [ ] Darstellungs- und Genauigkeitsgrenzen erläutern.
+**Kosten:** Cloud-GPU nur falls Delighting lokal nicht läuft, Deckel 50 € (D-018).
 
-**Abnahme:** Zeitänderung zeigt eine reproduzierbare und geprüfte Schattenentwicklung.
+## M3 — Stadt-Agent und Leitfragen
 
-## M4 — Berlin Layers und Nutzwert
+**Ziel:** Die MVP-Leitfragen 1 und 2 (Sonne und Schatten, D-017) sind vollständig beantwortbar und erzeugen einen Wow-Moment.
 
-**Ziel:** Stadtinformationen über das 3D-Modell legen.
+- [ ] Stadt-Agent: Claude mit Tools für Geocoding, Besonnung, Layer, Kameraflug, Zeitregler (E-AI-5).
+- [ ] Klick-Steckbrief für Gebäude.
+- [ ] Fenster- und Balkon-Besonnung, Sonnenplatz-Suche.
+- [ ] Quelle, Datenstand und Genauigkeit in jeder Antwort.
 
-- [ ] Adress- und Ortssuche.
-- [ ] Erster thematischer Layer: Solar oder Baumbestand.
-- [ ] Zweiter Layer: Lärm oder Klima.
-- [ ] Metadaten: Stand, Einheit, Quelle, räumliche Genauigkeit.
-- [ ] Optional gespeicherter Standort und Zeitvergleiche.
+**Gate:** Ein Testnutzer beantwortet eine Leitfrage ohne Erklärung.
 
-**Abnahme:** Eine konkrete Ortsfrage lässt sich mit sichtbaren, korrekt gekennzeichneten Daten besser beantworten.
+## M4 — Showcase
 
-## M5 — Showcase und Veröffentlichung
+**Ziel:** Vorführbare Demo und erklärbare Fallstudie.
 
-**Ziel:** Öffentliche Demo und klar erklärbare Fallstudie.
+- [ ] Gaussian Splats für 3 bis 5 Hero-Orte.
+- [ ] Geführter Erzähl-Flug.
+- [ ] Zeitreise 1928 mit Änderungserkennung.
+- [ ] Browser- und Mobiltests, Domain.
+- [ ] Demo-Video, Fallstudie mit Messwerten.
+- [ ] Veröffentlichung separat entscheiden (O-006).
 
-- [ ] Domain und Hosting festlegen.
-- [ ] Lizenzrechte und Attribution final prüfen.
-- [ ] Browser- und Mobiltests.
-- [ ] Dokumentation von Qualität, Kosten, Grenzen und technischen Entscheidungen.
-- [ ] Kurzes Demo-Video, Screenshots und Projektbeschreibung.
-- [ ] Öffentliche Repository-Sichtbarkeit separat entscheiden.
+**Gate:** Ein externer Besucher kann den Showcase ohne persönliche Erklärung nutzen.
 
-**Abnahme:** Ein externer Besucher kann den Showcase ohne persönliche Erklärung nutzen.
+## Später
 
-## Spätere Experimente (bewusst außerhalb MVP)
-
-- [ ] Gaussian-Splat-Rendering oder hybride Mesh/Splat-Darstellung.
-- [ ] KI-basiertes Entfernen eingebrannter Schatten (Delighting).
-- [ ] Historische Bilder und Zeitleisten.
-- [ ] Direktsonnenstunden für gewählte Punkte.
-- [ ] Baumkronenmodellierung, Wärme, Lärm und weitere Open-Data-Layer.
-- [ ] Weitere Geräteprofile, Bildverbesserung und neue Kompressionsverfahren.
+- [ ] Weitere Leitfragen und Layer: Hitze, Grün, Gebäudegeschichte, Solarpotenzial.
+- [ ] Lärm, Starkregen, Radverkehr (SimRa).
+- [ ] Neuronales Upscaling auf dem Desktop.
+- [ ] Weitere Stadtgebiete, ganz Berlin.
 
 ## Reihenfolgeregel
 
-**Kein großer Feature-Ausbau vor einer funktionierenden, gemessenen Streamingbasis.** Bei 3D-Daten hat ein flüssiger kleiner Test mehr Aussagekraft als eine langsame Demo von ganz Berlin.
+**Kein großer Feature-Ausbau vor einer funktionierenden, gemessenen Streamingbasis.** Ein flüssiger kleiner Ausschnitt sagt mehr als eine langsame Demo von ganz Berlin.

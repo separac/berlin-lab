@@ -1,6 +1,6 @@
 # Performance-Strategie und Qualitätsbudgets
 
-**Stand:** 2026-12-02 · **Status:** Ziele vor erster Messung
+**Stand:** 2026-12-02 (überarbeitet) · **Status:** Ziele vor erster Messung
 
 ## Nordstern
 
@@ -20,6 +20,7 @@
 | Erste nutzbare mobile Szene | ≤ 8 s | Nur vorläufiges Ziel bei definiertem Mobilnetzprofil |
 | Keine langen Standbilder beim Kameraschwenk | Pflicht | Kacheln dürfen asynchron nachladen |
 | Speicherverbrauch | Innerhalb stabiler Gerätebudgets | Erst nach Profiling absolute MB-Grenzen festlegen |
+| JS-Bundle | Budget festlegen (B-031) | Renderer allein ist mehrere MB; ohne Budget sind die Ladeziele nicht haltbar |
 
 **Keine dieser Zahlen ist bisher gemessen.** 60 FPS lassen sich nicht für jede Hardware, Netzsituation und jede Kameraansicht garantieren. Ein erreichbares festes Testprofil ist ehrlicher als ein pauschales Produktversprechen.
 
@@ -45,6 +46,8 @@
 - Netzwerkprofile: gutes Breitband, gedrosseltes Mobilnetz, wiederholter Abruf mit warmem Cache.
 - Gerät, OS, Browser, Bildschirmauflösung und thermischen Zustand festhalten.
 
+**Mobile Risiken:** Safari auf iOS beendet Tabs bei zu hohem Grafikspeicher; im Stromsparmodus sind dort nur 30 FPS möglich; 120-Hz-Displays verändern das Frame-Budget. Beides wird im Messprotokoll festgehalten.
+
 Es sind **Geräteklassen**, keine verifizierte Testmatrix. Die endgültigen Referenzgeräte legen wir nach den ersten Prototypen fest.
 
 ## Adaptive Qualität
@@ -54,8 +57,10 @@ Es sind **Geräteklassen**, keine verifizierte Testmatrix. Die endgültigen Refe
 | LOD-Schärfe | Hoch | Mittel–hoch | Dynamisch |
 | Renderauflösung | 1,0× | Bis 1,0× | Dynamisch, bei Bedarf reduziert |
 | Texturen | Hoch, Budget beachten | Hoch/mittel | Mittel/kompakt |
-| Schatten | Im Analysemodus nach Messung | Abhängig vom Gerät | Abhängig vom Gerät |
+| Schatten | Atlas plus optionale Live-Schatten | Atlas | Atlas (keine Live-Shadow-Maps) |
 | Nachladen | Blickrichtung + Kamerabewegung | Gleiches Prinzip | Gleiches Prinzip, striktes Budget |
+
+Die interne Auflösung wird dynamisch geregelt und mit temporalem Upsampling (TAA) ausgeglichen; neuronales Upscaling pro Frame ist auf Mobilgeräten nicht vorgesehen.
 
 Die automatische Steuerung sollte auf **gemessene Frame-Zeiten** reagieren, nicht allein auf „Mobilgerät oder Desktop“. Auflösung und LOD sollen sich nicht sichtbar sekündlich aufschaukeln; wir brauchen Hysterese.
 
@@ -67,7 +72,7 @@ Die automatische Steuerung sollte auf **gemessene Frame-Zeiten** reagieren, nich
 4. **Rendering:** Sichtbarkeit, Schatten, interne Auflösung, Antialiasing.
 5. **Nachladen:** Priorisierung, Vorladen, Caching, saubere Abbruchlogik.
 6. **Interaktion:** geringe JS-Arbeit pro Frame und keine blockierenden React-Neurenderings.
-7. **Offline-KI:** Qualitätsverbesserung nur bei nachweisbarem Mehrwert.
+7. **Offline-AI:** Besonnungsatlanten, perzeptuelle Byte-Verteilung und segmentierungsbasierte Kompression verlagern Arbeit aus dem Browser in die Pipeline (siehe [AI-Strategie](AI_STRATEGY.md)).
 
 ## Harte Entwicklungsregeln
 
@@ -84,7 +89,7 @@ Die automatische Steuerung sollte auf **gemessene Frame-Zeiten** reagieren, nich
 - Browser Performance Panel, GPU-/Rendering-Profiler (wo verfügbar).
 - Playwright für feste Startzustände, Kamerasteuerung und Screenshots.
 - Instrumentierung für Ladebeginn, erste Stadtszene und geladene Kachelbytes.
-- Vergleich der Bilder bei identischer Kamera und Beleuchtung; automatisierte Bildmetriken **plus Sichtprüfung**.
+- Vergleich der Bilder bei identischer Kamera und Beleuchtung; automatisierte Bildmetriken (NVIDIA FLIP, LPIPS) **plus Sichtprüfung**.
 - Optional browserübergreifende Performance-Tests in CI; Hardware-GPU-Messungen benötigen echte Geräte.
 
 ## Definition von „schnell“
