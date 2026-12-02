@@ -50,7 +50,15 @@
 
 **Mobile Risiken:** Safari auf iOS beendet Tabs bei zu hohem Grafikspeicher; im Stromsparmodus sind dort nur 30 FPS möglich; 120-Hz-Displays verändern das Frame-Budget. Beides wird im Messprotokoll festgehalten.
 
-Es sind **Geräteklassen**, keine verifizierte Testmatrix. Die endgültigen Referenzgeräte legen wir nach den ersten Prototypen fest.
+**Referenzgeräte (D-024):**
+
+| Klasse | Gerät | Hinweis |
+| --- | --- | --- |
+| Smartphone | iPhone 16 Pro, Safari | ProMotion bis 120 Hz; Gates gelten für 60 FPS, das Frame-Budget bleibt 16,7 ms |
+| Tablet | iPad Air M3, Safari | 60-Hz-Display |
+| Desktop | Mac mini M4, 16 GB, Safari und Chrome (vorläufig) | Monitorauflösung und Bildwiederholrate im Protokoll festhalten |
+
+Das sind Mindestgeräte. Android/Chrome bleibt eine spätere Gegenprobe ohne Gate.
 
 ## Adaptive Qualität
 

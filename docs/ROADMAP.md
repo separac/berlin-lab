@@ -8,7 +8,7 @@ Die Roadmap nennt pro Meilenstein **Ziel, Gate, Abbruch- oder Rückfallregel, Au
 
 **Gates (D-019):** Jedes Gate ist so formuliert, dass eine fremde Person ohne Rückfrage „bestanden“ oder „nicht bestanden“ sagen kann. Die Zahlen sind **Startwerte**. Nach der ersten Baseline (Ende M0) dürfen sie einmal begründet angepasst werden, danach nur noch über einen Eintrag in DECISIONS.md.
 
-**Referenzgeräte:** Die Gates beziehen sich auf die Geräte aus O-004. Bis sie festgelegt sind, gilt „bestes verfügbares Desktop-Gerät, ein iPhone, ein iPad“.
+**Referenzgeräte (D-024):** iPhone 16 Pro, iPad Air M3 und vorläufig der Mac mini M4 mit 16 GB als Desktop. „iPhone“ in einem Gate heißt iPhone 16 Pro. Das sind Mindestgeräte: Neuere Modelle müssen die Gates ebenfalls erfüllen, ältere bekommen eine dokumentierte reduzierte Qualität.
 
 **Aufwand:** Schätzung in Hobby-Stunden, nicht in Kalenderwochen. Bei mehr als 50 % Überschreitung wird die Streichliste des Meilensteins angewendet, bevor weitergearbeitet wird (D-021).
 
