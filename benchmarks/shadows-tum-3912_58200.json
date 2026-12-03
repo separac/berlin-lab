@@ -1,0 +1,49 @@
+{
+  "schema": "berlin-lab/experiment@1",
+  "created": "2026-12-03",
+  "task": "B-051",
+  "decision": "D-026",
+  "question": "What do cast shadows (Cesium shadow map, photomesh as caster) cost relative to the same flight without them?",
+  "setup": {
+    "tile": "tum-3912_58200/desktop (4096 px textures, meshopt, 246137 triangles)",
+    "renderer": "CesiumJS 1.148, headless Chromium with SwiftShader (CPU) in the cloud container",
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "shadowMapSize": 2048,
+    "cascades": 4,
+    "wallClock": "2026-06-21T13:00 Europe/Berlin",
+    "gitCommit": "a3b645e"
+  },
+  "results": {
+    "shadows_off": {
+      "count": 150,
+      "p50": 366.60000000000036,
+      "p95": 416.7000000000007,
+      "p99": 466.7000000000007,
+      "max": 499.8999999999978,
+      "over100ms": 150,
+      "medianFps": 2.727768685215491
+    },
+    "shadows_on": {
+      "count": 88,
+      "p50": 633.2000000000007,
+      "p95": 699.9000000000015,
+      "p99": 766.6000000000058,
+      "max": 766.6000000000058,
+      "over100ms": 88,
+      "medianFps": 1.5792798483891328
+    }
+  },
+  "ratio_p50": 1.73,
+  "verdict": "Relative only. SwiftShader renders on the CPU, so absolute frame times say nothing about a GPU; the shadow pass roughly doubles the geometry work (here x1.73 at p50). The gate number comes from the iPhone 16 Pro flight (B-051, D-024), still open.",
+  "sunCheck": {
+    "solarCore": {
+      "azimuth": 176.1271947018571,
+      "elevation": 60.87533197571982,
+      "apparentElevation": 60.884707071602186
+    },
+    "lightVsSolarCoreDeg": 0
+  }
+}
