@@ -20,8 +20,12 @@ export interface AppConfig {
  * ?tiles=mesh:/data/mesh/tileset.json,lod2:/data/lod2/tileset.json
  * &autorun=1 &label=iphone16pro &basemap=0 &focus=1
  */
-export function readConfig(search: string = window.location.search): AppConfig {
-  const q = new URLSearchParams(search);
+export function readConfig(
+  search: string = window.location.search,
+  fallback: string = import.meta.env.VITE_DEFAULT_QUERY ?? "",
+): AppConfig {
+  // Hosts that drop the query string (artifacts) get a query baked in at build time.
+  const q = new URLSearchParams(search || fallback);
   const tilesets = (q.get("tiles") ?? "")
     .split(",")
     .map((s) => s.trim())

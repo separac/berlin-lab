@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite --host",
     "build": "tsc --noEmit && vite build",
+    "build:artifact": "BL_BASE=./ VITE_DEFAULT_QUERY='?tiles=tum:tiles/tum-3912_58200/mobile/tileset.json&focus=1&basemap=0' vite build --outDir dist-artifact",
     "preview": "vite preview --host",
     "typecheck": "tsc --noEmit",
     "flight": "playwright test --trace off",

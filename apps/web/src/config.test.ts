@@ -11,6 +11,12 @@ describe("readConfig", () => {
   });
 
   it("defaults focus to off", () => {
-    expect(readConfig("").focus).toBe(false);
+    expect(readConfig("", "").focus).toBe(false);
+  });
+
+  it("uses the baked-in query only when the URL has none", () => {
+    const baked = "?tiles=tum:tiles/tum/tileset.json&focus=1";
+    expect(readConfig("", baked).tilesets[0].url).toBe("tiles/tum/tileset.json");
+    expect(readConfig("?basemap=0", baked).tilesets).toEqual([]);
   });
 });
