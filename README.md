@@ -30,7 +30,7 @@ Das Projekt ist bewusst **breiter als ein Sonnenstand-Tool**. Es ist eine experi
 - Performance-Messung mit echten Geräten und ein Vergleich der Datenoptimierung.
 - Danach: Stadt-Agent, der Leitfragen wie „Wo sitze ich Samstag um 17 Uhr in der Sonne am Wasser?“ beantwortet.
 
-Eine erste Fotomesh-Kachel (Museumsinsel, TUM-Spiegel des Berliner Meshs) ist umgewandelt und läuft im Viewer (B-050); das 2025er Fotomesh aus dem Portal steht noch aus.
+Eine erste Fotomesh-Kachel (Museumsinsel, TUM-Spiegel des Berliner Meshs) ist umgewandelt und läuft im Viewer (B-050); das 2025er Fotomesh aus dem Portal steht noch aus. Darauf laufen Sonnenlicht und Schlagschatten für frei wählbares Datum und Uhrzeit, mit Tagesablauf-Animation (B-051, D-026).
 
 ## Dokumentation
 
@@ -87,6 +87,10 @@ ln -s ~/berlin-lab-data/tiles apps/web/public/tiles && npm run dev
 ```
 
 Dann `http://localhost:5173/?tiles=tum:/tiles/tum-3912_58200/desktop/tileset.json&focus=1` öffnen, auf dem iPhone `http://<mac-name>.local:5173/?tiles=tum:/tiles/tum-3912_58200/mobile/tileset.json&focus=1`; für die Messung `&autorun=1&label=iphone16pro-safari-tum` anhängen. `--meshopt` braucht `npm ci`. Die Kachel liegt in absoluten UTM-Koordinaten, `--offset` entfällt.
+
+Sonne und Schatten (B-051): Datum, Uhrzeit und ▶ (Tagesablauf) im Panel; `&shadows=0` schaltet die Schlagschatten aus, `&shadowmap=512|1024|2048|4096` setzt die Größe der Schattenkarte (Standard 1024 auf Touch-Geräten, sonst 2048).
+
+Artefakt-Build für claude.ai: `npm run build:artifact` in `apps/web` erzeugt `dist-artifact/` mit relativen Pfaden und der Mobile-Kachel als Standard-Query.
 
 **Bekannte Grenzen des Gerüsts:** LoD2 liegt als CityGML vor und hat noch keinen Konverter; `bl-convert` kann vorerst nur OBJ. Die Kacheln haben noch keine LOD-Hierarchie (B-011). Ohne Internet zeigt der Viewer einen einfarbigen Globus, mit `?basemap=0` lässt sich das erzwingen.
 

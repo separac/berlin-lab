@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { fromWallClock } from "@berlin-lab/solar-core";
+import { fromWallClock, type SunPosition } from "@berlin-lab/solar-core";
 import { readConfig } from "./config";
+import type { Keyframe } from "./flight/referenceFlight";
 import { runReferenceFlight, type FlightResult } from "./flight/runFlight";
 import { meetsFrameGate } from "./perf/frameStats";
 import { ViewerAdapter } from "./viewer/ViewerAdapter";
+import { sunLook } from "./viewer/sunLook";
 
 declare global {
   interface Window {
@@ -15,6 +17,7 @@ declare global {
       setWallClock: (iso: string) => void;
       sunCheck: () => ReturnType<ViewerAdapter["sunCheck"]>;
       sceneReady: () => boolean;
+      setView: (k: Keyframe) => void;
     };
   }
 }
@@ -22,24 +25,46 @@ declare global {
 const config = readConfig();
 const T0 = performance.now();
 
-function todayAt(hour: number) {
-  const d = new Date();
-  return { year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate(), hour, minute: 0 };
+/** Date as YYYY-MM-DD in local time (the browser is assumed to be in or near Berlin). */
+function isoDay(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
+
+function instant(day: string, minutes: number): Date {
+  const [year, month, d] = day.split("-").map(Number);
+  const m = Math.round(minutes);
+  return fromWallClock({ year, month, day: d, hour: Math.floor(m / 60) % 24, minute: m % 60 });
+}
+
+const DAY_PRESETS: { label: string; day: () => string }[] = [
+  { label: "Heute", day: () => isoDay(new Date()) },
+  { label: "21. Juni", day: () => `${new Date().getFullYear()}-06-21` },
+  { label: "21. Dez.", day: () => `${new Date().getFullYear()}-12-21` },
+];
+
+/** Simulated minutes per real second while the day animation runs. */
+const PLAY_SPEED = 90;
 
 export function App() {
   const container = useRef<HTMLDivElement>(null);
   const adapterRef = useRef<ViewerAdapter | null>(null);
+  const [day, setDay] = useState(() => isoDay(new Date()));
   const [minutes, setMinutes] = useState(12 * 60);
+  const [playing, setPlaying] = useState(false);
+  const [shadows, setShadows] = useState(config.shadows);
+  const [sun, setSun] = useState<SunPosition | null>(null);
   const [status, setStatus] = useState("lädt …");
   const [result, setResult] = useState<FlightResult | null>(null);
 
   // The viewer lives outside React state; React only owns the controls (CLAUDE.md rule 1).
   useEffect(() => {
     if (!container.current) return;
-    const adapter = new ViewerAdapter(container.current, { basemap: config.basemap });
+    const adapter = new ViewerAdapter(container.current, {
+      basemap: config.basemap,
+      shadowMapSize: config.shadowMapSize,
+    });
     adapterRef.current = adapter;
-    adapter.setTime(fromWallClock(todayAt(12)));
+    adapter.setShadows(config.shadows);
 
     let firstUsable: number | null = null;
     const off = adapter.onPostRender(() => {
@@ -62,14 +87,18 @@ export function App() {
       ready: false,
       firstUsableSceneMs: null,
       runFlight,
+      // Goes through React state so the panel shows the same time as the scene.
       setWallClock: (iso) => {
         const [date, time = "12:00"] = iso.split("T");
-        const [year, month, day] = date.split("-").map(Number);
         const [hour, minute] = time.split(":").map(Number);
-        adapter.setTime(fromWallClock({ year, month, day, hour, minute }));
+        setPlaying(false);
+        setDay(date);
+        setMinutes(hour * 60 + minute);
+        adapter.setTime(instant(date, hour * 60 + minute));
       },
       sunCheck: () => adapter.sunCheck(),
       sceneReady: () => adapter.sceneReady(),
+      setView: (k) => adapter.setView(k),
     };
 
     Promise.all(config.tilesets.map((t) => adapter.addTileset(t, T0)))
@@ -97,33 +126,90 @@ export function App() {
   );
   useEffect(() => () => void (downloadUrl && URL.revokeObjectURL(downloadUrl)), [downloadUrl]);
 
-  const onTime = (m: number) => {
-    setMinutes(m);
-    adapterRef.current?.setTime(fromWallClock({ ...todayAt(Math.floor(m / 60)), minute: m % 60 }));
-  };
+  // Sun follows date and time; the renderer is updated directly, React only shows the numbers.
+  useEffect(() => {
+    const adapter = adapterRef.current;
+    if (!adapter) return;
+    setSun(adapter.setTime(instant(day, minutes)));
+  }, [day, minutes]);
 
-  const hh = String(Math.floor(minutes / 60)).padStart(2, "0");
-  const mm = String(minutes % 60).padStart(2, "0");
+  useEffect(() => adapterRef.current?.setShadows(shadows), [shadows]);
+
+  // Day animation: advance the clock with requestAnimationFrame, wrap at midnight.
+  useEffect(() => {
+    if (!playing) return;
+    let last = performance.now();
+    let id = requestAnimationFrame(function tick(now) {
+      const dt = (now - last) / 1000;
+      last = now;
+      setMinutes((m) => (m + dt * PLAY_SPEED) % (24 * 60));
+      id = requestAnimationFrame(tick);
+    });
+    return () => cancelAnimationFrame(id);
+  }, [playing]);
+
+  const shown = Math.round(minutes);
+  const hh = String(Math.floor(shown / 60) % 24).padStart(2, "0");
+  const mm = String(shown % 60).padStart(2, "0");
 
   return (
     <>
       <div ref={container} className="viewer" />
       <div className="panel">
-        <label>
-          Uhrzeit (Berlin) {hh}:{mm}
-          <input
-            type="range"
-            min={0}
-            max={24 * 60 - 15}
-            step={15}
-            value={minutes}
-            onChange={(e) => onTime(Number(e.target.value))}
-          />
-        </label>
-        <button type="button" onClick={() => void window.__berlinLab?.runFlight()}>
-          Referenzflug
-        </button>
-        <span className="status">{status}</span>
+        <div className="row">
+          <button
+            type="button"
+            className="play"
+            aria-label={playing ? "Tagesablauf anhalten" : "Tagesablauf abspielen"}
+            onClick={() => setPlaying((p) => !p)}
+          >
+            {playing ? "❚❚" : "▶"}
+          </button>
+          <label className="time">
+            <span>
+              <strong>
+                {hh}:{mm}
+              </strong>{" "}
+              Uhr
+              {sun && (
+                <span className="sun">
+                  {" "}
+                  · Sonne {sun.elevation.toFixed(1)}° hoch, Azimut {sun.azimuth.toFixed(0)}°
+                  {` · ${sunLook(sun.elevation).phase}`}
+                </span>
+              )}
+            </span>
+            <input
+              type="range"
+              min={0}
+              max={24 * 60 - 1}
+              step={1}
+              value={shown}
+              onChange={(e) => {
+                setPlaying(false);
+                setMinutes(Number(e.target.value));
+              }}
+            />
+          </label>
+        </div>
+        <div className="row">
+          <input type="date" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} />
+          {DAY_PRESETS.map((p) => (
+            <button key={p.label} type="button" className="chip" onClick={() => setDay(p.day())}>
+              {p.label}
+            </button>
+          ))}
+          <label className="toggle">
+            <input type="checkbox" checked={shadows} onChange={(e) => setShadows(e.target.checked)} />
+            Schatten
+          </label>
+        </div>
+        <div className="row small">
+          <button type="button" onClick={() => void window.__berlinLab?.runFlight()}>
+            Referenzflug
+          </button>
+          <span className="status">{status}</span>
+        </div>
         {result && (
           <details>
             <summary>

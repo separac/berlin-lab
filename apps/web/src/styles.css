@@ -17,22 +17,75 @@ body,
   left: max(12px, env(safe-area-inset-left));
   right: max(12px, env(safe-area-inset-right));
   bottom: max(12px, env(safe-area-inset-bottom));
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  align-items: center;
-  padding: 10px 14px;
-  border-radius: 12px;
-  background: rgba(11, 14, 20, 0.8);
-  font-size: 14px;
-}
-.panel label {
+  max-width: 720px;
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
-  flex: 1 1 220px;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: rgba(11, 14, 20, 0.82);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  font-size: 14px;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  align-items: center;
+}
+.row.small {
+  font-size: 12px;
+}
+.time {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.time strong {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.sun {
+  opacity: 0.8;
+  font-size: 12px;
 }
 .panel input[type="range"] {
   width: 100%;
+  height: 28px;
+  accent-color: #ffb547;
+}
+.panel button,
+.panel input[type="date"] {
+  font: inherit;
+  color: inherit;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 8px;
+  padding: 5px 10px;
+  min-height: 32px;
+}
+.panel button.play {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #ffb547;
+  color: #1a1206;
+  border: none;
+  font-size: 16px;
+  flex: none;
+}
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.toggle input {
+  width: 18px;
+  height: 18px;
+  accent-color: #ffb547;
 }
 .panel textarea {
   width: 100%;
@@ -41,7 +94,7 @@ body,
     monospace;
 }
 .status {
-  opacity: 0.8;
+  opacity: 0.7;
 }
 .panel a {
   color: #8ab4ff;

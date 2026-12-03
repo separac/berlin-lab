@@ -5,21 +5,27 @@
 import {
   Cartesian3,
   Cesium3DTileset,
+  Color,
+  CustomShader,
   DirectionalLight,
   HeadingPitchRange,
   ImageryLayer,
   JulianDate,
+  LightingModel,
   Math as CesiumMath,
   Matrix3,
   Matrix4,
   OpenStreetMapImageryProvider,
+  ShadowMode,
   Transforms,
+  UniformType,
   Viewer,
 } from "cesium";
 import "cesium/Build/Cesium/Widgets/widgets.css";
 import { sunDirectionENU, sunPosition, type SunPosition } from "@berlin-lab/solar-core";
 import type { TilesetSource } from "../config";
 import type { Keyframe } from "../flight/referenceFlight";
+import { sunLook, type SunLook } from "./sunLook";
 
 export const MUSEUMSINSEL = { latitude: 52.5192, longitude: 13.3989, elevation: 35 };
 
@@ -38,12 +44,45 @@ export interface SunCheck {
   lightVsSolarCoreDeg: number;
 }
 
+export interface ViewerOptions {
+  basemap: boolean;
+  /** Edge length of one shadow map cascade in pixels (Cesium packs four into one texture). */
+  shadowMapSize: number;
+}
+
+/**
+ * Sun shading for the photomesh. The mesh has no normals, so the face normal
+ * comes from screen-space derivatives of the eye-space position (flat shading,
+ * no extra vertex data). Cast shadows are added afterwards by Cesium's shadow map.
+ */
+const SUN_SHADER_GLSL = `
+void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
+  vec3 p = fsInput.attributes.positionEC;
+  vec3 n = normalize(cross(dFdx(p), dFdy(p)));
+  float ndl = max(dot(n, czm_lightDirectionEC), 0.0);
+  material.diffuse *= u_ambient + u_sun * ndl;
+}
+`;
+
 export class ViewerAdapter {
   private viewer: Viewer;
   private tilesets: { source: TilesetSource; tileset: Cesium3DTileset; loadedAtMs: number | null }[] = [];
   private sun: SunPosition | null = null;
+  private look: SunLook = sunLook(45);
+  private shadowsWanted = true;
+  private directScale = 1;
+  private light = new DirectionalLight({ direction: new Cartesian3(0, 0, -1) });
+  private enuRotation: Matrix3;
+  private sunShader = new CustomShader({
+    lightingModel: LightingModel.UNLIT,
+    uniforms: {
+      u_ambient: { type: UniformType.VEC3, value: new Cartesian3(1, 1, 1) },
+      u_sun: { type: UniformType.VEC3, value: new Cartesian3(0, 0, 0) },
+    },
+    fragmentShaderText: SUN_SHADER_GLSL,
+  });
 
-  constructor(container: HTMLElement, opts: { basemap: boolean }) {
+  constructor(container: HTMLElement, opts: ViewerOptions) {
     this.viewer = new Viewer(container, {
       baseLayer: opts.basemap
         ? new ImageryLayer(new OpenStreetMapImageryProvider({ url: "https://tile.openstreetmap.org/" }))
@@ -64,6 +103,21 @@ export class ViewerAdapter {
     const scene = this.viewer.scene;
     scene.screenSpaceCameraController.minimumZoomDistance = MIN_CAMERA_DISTANCE_M;
     scene.globe.enableLighting = true;
+    // The base map lies on the ellipsoid, metres below the mesh ground; shadows there would look detached.
+    scene.globe.shadows = ShadowMode.DISABLED;
+    // Without a base map (offline, artifact) a dark neutral ground reads better than Cesium's default blue.
+    if (!opts.basemap) scene.globe.baseColor = Color.fromCssColorString("#30343a");
+    scene.light = this.light;
+    const m4 = Transforms.eastNorthUpToFixedFrame(
+      Cartesian3.fromDegrees(MUSEUMSINSEL.longitude, MUSEUMSINSEL.latitude, MUSEUMSINSEL.elevation),
+    );
+    this.enuRotation = Matrix4.getMatrix3(m4, new Matrix3());
+    // One test tile is about 400 m across; a short shadow range keeps the cascades sharp.
+    const sm = scene.shadowMap;
+    sm.size = opts.shadowMapSize;
+    sm.maximumDistance = 2000;
+    sm.softShadows = false;
+    sm.normalOffset = true;
     this.viewer.clock.shouldAnimate = false;
     this.setView({
       t: 0,
@@ -78,6 +132,7 @@ export class ViewerAdapter {
   /** Load a 3D Tiles tileset; resolves when the tileset JSON is parsed, not when tiles are loaded. */
   async addTileset(source: TilesetSource, t0: number): Promise<void> {
     const tileset = await Cesium3DTileset.fromUrl(source.url, { maximumScreenSpaceError: 16 });
+    tileset.customShader = this.sunShader;
     this.viewer.scene.primitives.add(tileset);
     const entry = { source, tileset, loadedAtMs: null as number | null };
     tileset.initialTilesLoaded.addEventListener(() => {
@@ -113,6 +168,7 @@ export class ViewerAdapter {
   /**
    * Set the instant for lighting. The light direction comes from SolarCore, not
    * from Cesium's own sun model, so analysis and rendering use one source (E4).
+   * Cheap enough to call every frame while the day animation runs.
    */
   setTime(date: Date): SunPosition {
     const sun = sunPosition(date, MUSEUMSINSEL);
@@ -120,13 +176,35 @@ export class ViewerAdapter {
     this.viewer.clock.currentTime = JulianDate.fromDate(date);
     const toSun = this.enuToFixed(sunDirectionENU(sun));
     // A DirectionalLight's direction points from the light into the scene.
-    this.viewer.scene.light = new DirectionalLight({ direction: Cartesian3.negate(toSun, new Cartesian3()) });
-    this.viewer.scene.requestRender();
+    Cartesian3.negate(toSun, this.light.direction);
+    this.applyLook();
     return sun;
   }
 
+  /** Cast shadows on or off (the shading still follows the sun). */
   setShadows(enabled: boolean): void {
-    this.viewer.shadows = enabled;
+    this.shadowsWanted = enabled;
+    this.applyLook();
+  }
+
+  /** Weight of the direct sun term; delit textures carry no baked light and need more. */
+  setDirectScale(scale: number): void {
+    this.directScale = scale;
+    this.applyLook();
+  }
+
+  currentLook(): SunLook {
+    return this.look;
+  }
+
+  private applyLook(): void {
+    const look = sunLook(this.sun?.elevation ?? 45, this.directScale);
+    this.look = look;
+    this.sunShader.setUniform("u_ambient", new Cartesian3(...look.ambient));
+    this.sunShader.setUniform("u_sun", new Cartesian3(...look.sun));
+    this.viewer.shadows = this.shadowsWanted && look.shadows;
+    this.viewer.scene.shadowMap.darkness = look.shadowDarkness;
+    this.viewer.scene.requestRender();
   }
 
   /** Compare the active light with SolarCore (E4: at most 0.1 degrees). */
@@ -165,14 +243,11 @@ export class ViewerAdapter {
   }
 
   private enuToFixed(v: [number, number, number]): Cartesian3 {
-    const origin = Cartesian3.fromDegrees(
-      MUSEUMSINSEL.longitude,
-      MUSEUMSINSEL.latitude,
-      MUSEUMSINSEL.elevation,
+    const out = Matrix3.multiplyByVector(
+      this.enuRotation,
+      new Cartesian3(v[0], v[1], v[2]),
+      new Cartesian3(),
     );
-    const m4 = Transforms.eastNorthUpToFixedFrame(origin);
-    const rot = Matrix4.getMatrix3(m4, new Matrix3());
-    const out = Matrix3.multiplyByVector(rot, new Cartesian3(v[0], v[1], v[2]), new Cartesian3());
     return Cartesian3.normalize(out, out);
   }
 }

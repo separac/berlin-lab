@@ -5,6 +5,8 @@ import { viteStaticCopy } from "vite-plugin-static-copy";
 
 const cesiumSource = "../../node_modules/cesium/Build/Cesium";
 const cesiumBaseUrl = "cesium";
+// BL_BASE=./ builds a relocatable bundle (e.g. a claude.ai artifact) where every path is relative.
+const base = process.env.BL_BASE ?? "/";
 
 function gitCommit(): string {
   try {
@@ -15,9 +17,10 @@ function gitCommit(): string {
 }
 
 export default defineConfig({
+  base,
   define: {
     // Cesium loads workers and assets at runtime from this path.
-    CESIUM_BASE_URL: JSON.stringify(`/${cesiumBaseUrl}`),
+    CESIUM_BASE_URL: JSON.stringify(`${base}${cesiumBaseUrl}`),
     __GIT_COMMIT__: JSON.stringify(gitCommit()),
   },
   plugins: [

@@ -210,6 +210,18 @@ Alle Pipeline- und AI-Schritte laufen zuerst lokal auf Caspars Mac mini M4 (PyTo
 
 **Folgen:** Texturen werden pro Gerätevariante verkleinert (`--max-texture`, iPhone 2048, Desktop 4096), Geometrie mit Meshopt komprimiert (Vorgriff auf B-012). Der Höhenbezug ist aus den Koordinaten abgeleitet, nicht dokumentiert; Passpunkte (B-043) bestätigen ihn. Sobald das Portal wieder läuft, wird die Kachel mit dem Original verglichen. Vor einer öffentlichen Demo die Rechte der Texturen klären (laut Paper dl-de/by-2-0).
 
+## D-026 — Sonne und Schatten live auf dem Fotomesh
+
+**Status:** entschieden · **Datum:** 2026-12-03
+
+**Kontext:** Der Kern-Use-Case (D-017) soll früh sichtbar werden, LoD2 hat aber noch keinen Konverter (B-028) und Delighting (B-029) ist nicht gelaufen. Das Fotomesh hat keine Normalen und trägt das Licht des Bildflugs in der Textur.
+
+**Optionen:** (a) warten, bis LoD2 deckungsgleich vorliegt und Schatten nur daraus rechnen; (b) Schattenkarte von CesiumJS mit dem Fotomesh selbst als Schattenwerfer, Lichtrichtung aus SolarCore; (c) vorberechneter Besonnungsatlas (B-044).
+
+**Entscheidung:** (b) als Explore-Darstellung. Ein `CustomShader` schattiert das Mesh flach über Bildschirm-Ableitungen der Position (keine zusätzlichen Vertexdaten) und moduliert die Textur mit Himmels- und Sonnenlicht aus `sunLook`; die Schattenkarte legt Schlagschatten darüber. Auf Touch-Geräten 1024 px pro Kaskade, sonst 2048 px. Unter dem Horizont sind Schattenkarten aus.
+
+**Folgen:** Das ist eine Darstellung, keine geprüfte Analyse: Bäume und Fassaden aus der Photogrammetrie werfen ungenaue Schatten, und die eingebrannten Schatten des Bildflugs bleiben sichtbar (doppelte Schatten). Aussagen wie „hier ist um 17 Uhr Sonne“ kommen weiter aus LoD2 plus Kronen (B-018, B-035). Delighting (B-029) entfernt die eingebrannten Schatten; danach wird der Sonnen-Anteil im Shader stärker gewichtet (`setDirectScale`).
+
 ## Offene Entscheidungen
 
 - ~~O-001: Darf das amtliche 2025er Mesh in einer frei zugänglichen App und einem CDN als Ableitung bereitgestellt werden?~~ Entfällt bis zur Veröffentlichung (D-012).

@@ -14,14 +14,25 @@ export interface AppConfig {
   basemap: boolean;
   /** Point the camera at the first tileset once it is loaded instead of the Museumsinsel default. */
   focus: boolean;
+  /** Cast shadows from the sun (shadow map). */
+  shadows: boolean;
+  /** Shadow map cascade size in pixels; smaller on touch devices to save GPU memory. */
+  shadowMapSize: number;
 }
+
+const SHADOW_MAP_SIZES = [512, 1024, 2048, 4096];
 
 /**
  * ?tiles=mesh:/data/mesh/tileset.json,lod2:/data/lod2/tileset.json
- * &autorun=1 &label=iphone16pro &basemap=0 &focus=1
+ * &autorun=1 &label=iphone16pro &basemap=0 &focus=1 &shadows=0 &shadowmap=1024
  */
-export function readConfig(search: string = window.location.search): AppConfig {
-  const q = new URLSearchParams(search);
+export function readConfig(
+  search: string = window.location.search,
+  fallback: string = import.meta.env.VITE_DEFAULT_QUERY ?? "",
+  touch: boolean = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches,
+): AppConfig {
+  // Hosts that drop the query string (artifacts) get a query baked in at build time.
+  const q = new URLSearchParams(search || fallback);
   const tilesets = (q.get("tiles") ?? "")
     .split(",")
     .map((s) => s.trim())
@@ -39,5 +50,11 @@ export function readConfig(search: string = window.location.search): AppConfig {
     label: q.get("label") ?? "unlabelled",
     basemap: q.get("basemap") !== "0",
     focus: q.get("focus") === "1",
+    shadows: q.get("shadows") !== "0",
+    shadowMapSize: SHADOW_MAP_SIZES.includes(Number(q.get("shadowmap")))
+      ? Number(q.get("shadowmap"))
+      : touch
+        ? 1024
+        : 2048,
   };
 }
