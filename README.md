@@ -2,7 +2,7 @@
 
 **An open playground for exploring Berlin through 3D, open data, AI and interactive simulations.**
 
-> **Status:** Konzept und technische Planung · **Stand:** 2. Dezember 2026  
+> **Status:** M0 in Arbeit · **Stand:** 3. Dezember 2026  
 > **Source of truth:** Dieses GitHub-Repository. Frühere Chats dienen nur als Ausgangsmaterial; Entscheidungen und Fortschritt werden hier dokumentiert.
 
 ## Was ist Berlin Lab?
@@ -30,7 +30,7 @@ Das Projekt ist bewusst **breiter als ein Sonnenstand-Tool**. Es ist eine experi
 - Performance-Messung mit echten Geräten und ein Vergleich der Datenoptimierung.
 - Danach: Stadt-Agent, der Leitfragen wie „Wo sitze ich Samstag um 17 Uhr in der Sonne am Wasser?“ beantwortet.
 
-Das 2025er Fotomesh ist noch nicht heruntergeladen oder umgewandelt.
+Eine erste Fotomesh-Kachel (Museumsinsel, TUM-Spiegel des Berliner Meshs) ist umgewandelt und läuft im Viewer (B-050); das 2025er Fotomesh aus dem Portal steht noch aus.
 
 ## Dokumentation
 
@@ -75,6 +75,18 @@ bl-georef check                          # muss rund 40 m Geoidabstand zeigen, s
 5. Passpunkte als CSV (`id,source,e,n,h` mit `source` = mesh, lod2 oder official) erfassen und `bl-georef passpoints punkte.csv --out benchmarks/georef.json` laufen lassen (B-043, Gate M0 Punkt 1).
 6. Referenzflug auf dem Mac: `npx playwright install chromium`, dann im Ordner `apps/web`: `BL_LABEL=macmini-m4-chrome BL_TILES=mesh:/tiles/mesh/tileset.json BL_OUT=../../benchmarks/flights/macmini-m4-chrome.json npm run flight`.
 7. Referenzflug auf iPhone 16 Pro und iPad Air M3 (D-024): Mac und Gerät im selben WLAN, in Safari `http://<mac-name>.local:5173/?tiles=mesh:/tiles/mesh/tileset.json&autorun=1&label=iphone16pro-safari` öffnen, nach dem Flug „JSON herunterladen“ und die Datei nach `benchmarks/flights/` legen. Für Profiling auf dem Gerät Einstellungen › Apps › Safari › Erweitert › Web-Inspektor aktivieren und am Mac Safari › Entwickler nutzen (B-049).
+
+**Schnellstart mit der TUM-Kachel Museumsinsel (B-050, D-025):** echtes Fotomesh ohne Downloadportal.
+
+```bash
+bl-fetch-tum 3912_58200_-002 --data-dir ~/berlin-lab-data      # ca. 66 MB, trägt sich in data-manifest.json ein
+O=~/berlin-lab-data/raw/mesh/tum/3912_58200_-002/Mesh_3912_58200_-002.obj
+bl-convert $O --out ~/berlin-lab-data/tiles/tum-3912_58200/desktop --max-texture 4096 --meshopt   # ca. 10 MB
+bl-convert $O --out ~/berlin-lab-data/tiles/tum-3912_58200/mobile  --max-texture 2048 --meshopt   # ca. 7 MB
+ln -s ~/berlin-lab-data/tiles apps/web/public/tiles && npm run dev
+```
+
+Dann `http://localhost:5173/?tiles=tum:/tiles/tum-3912_58200/desktop/tileset.json&focus=1` öffnen, auf dem iPhone `http://<mac-name>.local:5173/?tiles=tum:/tiles/tum-3912_58200/mobile/tileset.json&focus=1`; für die Messung `&autorun=1&label=iphone16pro-safari-tum` anhängen. `--meshopt` braucht `npm ci`. Die Kachel liegt in absoluten UTM-Koordinaten, `--offset` entfällt.
 
 **Bekannte Grenzen des Gerüsts:** LoD2 liegt als CityGML vor und hat noch keinen Konverter; `bl-convert` kann vorerst nur OBJ. Die Kacheln haben noch keine LOD-Hierarchie (B-011). Ohne Internet zeigt der Viewer einen einfarbigen Globus, mit `?basemap=0` lässt sich das erzwingen.
 

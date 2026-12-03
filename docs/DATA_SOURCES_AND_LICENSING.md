@@ -12,6 +12,7 @@ Für jede Quelle erfassen wir im Manifest: Herausgeber, URL, Abrufdatum, Datenst
 | --- | --- | --- |
 | [3D-Meshmodell Berlin](https://daten.berlin.de/datensaetze/3d-meshmodell-berlin) | Fotorealistisches Explore-Modell | Amtliches Fotomesh aus Multiperspektiv-Bildflug 2025; Einzelkacheln als OBJ mit Texturen. Basis für Explore, Segmentierung und Delighting. |
 | [Berlin 3D Downloadportal](https://download-berlin3d.virtualcitymap.de/) | Download einzelner Kacheln | Kacheln im ZIP-Archiv, OBJ/Texturen. Am 2026-12-02 wegen Wartung nicht erreichbar (R-007); Zugang in M0 erneut testen. |
+| [TUM MovingDrone, Mesh-Kacheln](https://webshare.cvg.cit.tum.de/g/papers/Dhaouadi/MovingDrone/explorer.html#mesh/3912_58200_-002) | Erste Explore-Kachel (D-025) | Spiegel des Berliner VirtualCityMap-Meshs als OBJ/MTL/JPG pro Kachel, Download mit `bl-fetch-tum`. Kachel 3912_58200_-002 (Museumsinsel): 246.137 Dreiecke, Texturen bis 8192², rund 6 cm/px geschätzt, EPSG:25833 absolut, Höhen vermutlich DHHN2016. Laut Paper (Anhang B.5) dl-de/by-2-0. |
 | [LoD2-Gebäudemodell Berlin](https://daten.berlin.de/datensaetze/3d-gebaudemodelle-im-level-of-detail-2-lod-2-3c7c49af) | Vereinfachte, konsistente Gebäudegeometrie für Schatten | Landesweites Gebäudemodell der Senatsverwaltung für Stadtentwicklung, Bauen und Wohnen; dl-de-zero-2.0. Download über den [ATOM-Dienst](https://gdi.berlin.de/data/a_lod2/atom/). Laut Portal zuletzt aktualisiert am 22.04.2024, also älter als das Mesh 2025; Neubauten dazwischen beachten (E-GEO). Format und Höhenbezug stehen nicht auf der Portalseite und werden in B-003 bestimmt. |
 | [Berliner Umweltatlas / Solaranlagen](https://www.berlin.de/umweltatlas/energie/solaranlagen/) | Solarpotenzial-/Plausibilitätslayer | Rechenmodell und verfügbare Ausgabeschichten getrennt prüfen; keine ungeprüfte Übernahme exakter Stundenwerte. |
 | [Berliner Baumbestand](https://daten.berlin.de/datensaetze/baumbestand-berlin-wfs-48ad3a23) | Baumstandorte / später Vegetationsschatten | Standortdaten sind nicht automatisch vollständige Baumkronen oder 3D-Volumen. |
@@ -35,8 +36,8 @@ Weitere Kandidaten: Adressdaten und Gebäudegrundrisse aus dem Berliner Geoporta
 
 ## Was noch **nicht** belastbar bekannt ist
 
-- Texturgrößen und tatsächliche Detailauflösung der 2025er OBJ-Kacheln.
-- Anzahl der Dreiecke pro Kachel, Geometriefehler und Original-Dateigrößen.
+- Texturgrößen und tatsächliche Detailauflösung der 2025er OBJ-Kacheln aus dem Portal. Die TUM-Kopie einer Kachel hat Texturen bis 8192² und rund 6 cm/px (`benchmarks/baseline-tum-3912_58200.json`); ob sie dem Portal-Original entspricht, ist offen.
+- Geometriefehler und Original-Dateigrößen der Portal-Kacheln.
 - Effiziente Download- und Verarbeitungskette.
 - Vorhandene Schatten, Bildnähte und mögliche zusätzliche Metadaten je Kachel.
 

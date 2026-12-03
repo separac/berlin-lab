@@ -198,6 +198,18 @@ Alle Pipeline- und AI-Schritte laufen zuerst lokal auf Caspars Mac mini M4 (PyTo
 
 **Folgen:** „iPhone“ in einem Gate heißt iPhone 16 Pro. Das iPhone 16 Pro hat ein 120-Hz-Display; die Gates gelten trotzdem für 60 FPS (16,7 ms), 120 Hz wird nur protokolliert. Ältere Geräte bekommen eine dokumentierte reduzierte Qualität (D-004).
 
+## D-025 — TUM-MovingDrone-Kachel als erste Explore-Quelle
+
+**Status:** entschieden · **Datum:** 2026-12-03
+
+**Kontext:** Das Berliner Downloadportal war in Wartung (R-007), der erste fotorealistische Test sollte nicht darauf warten. Die TU München veröffentlicht im MovingDrone-Datensatz (arXiv:2606.25245) das Berliner VirtualCityMap-Mesh kachelweise als OBJ, MTL und JPG. Kachel 3912_58200_-002 deckt die Museumsinsel ab: 246.137 Dreiecke, sechs Texturen bis 8192², absolute Koordinaten in EPSG:25833, Höhen 30 bis 73 m (passt zu DHHN2016-Normalhöhen).
+
+**Optionen:** (a) auf das Portal warten; (b) Gaussian Splats aus Splataverse (rund 517 Mio. Splats für Mitte, HF-Login); (c) TUM-Kachel durch den bestehenden OBJ-Konverter.
+
+**Entscheidung:** (c). Gleiches Datenformat wie das Portal, also derselbe Pfad durch Pipeline und Viewer; (b) ist kein Startpunkt für 60 FPS auf dem iPhone. Rohdaten bleiben außerhalb von Git, `bl-fetch-tum` lädt sie reproduzierbar und trägt sie in `data-manifest.json` ein.
+
+**Folgen:** Texturen werden pro Gerätevariante verkleinert (`--max-texture`, iPhone 2048, Desktop 4096), Geometrie mit Meshopt komprimiert (Vorgriff auf B-012). Der Höhenbezug ist aus den Koordinaten abgeleitet, nicht dokumentiert; Passpunkte (B-043) bestätigen ihn. Sobald das Portal wieder läuft, wird die Kachel mit dem Original verglichen. Vor einer öffentlichen Demo die Rechte der Texturen klären (laut Paper dl-de/by-2-0).
+
 ## Offene Entscheidungen
 
 - ~~O-001: Darf das amtliche 2025er Mesh in einer frei zugänglichen App und einem CDN als Ableitung bereitgestellt werden?~~ Entfällt bis zur Veröffentlichung (D-012).

@@ -7,6 +7,8 @@ Messwerte und Berichte als JSON oder Markdown, auch von gescheiterten Versuchen 
 | `baseline.json` | Inventar der Rohkacheln (E1) | `bl-inspect` (B-003) |
 | `georef.json` | Versatz an Passpunkten (E-GEO) | `bl-georef passpoints` (B-043) |
 | `flights/<gerät>-<datum>.json` | Referenzflug: Frame-Zeiten, Bytes, erste Szene (E5) | Playwright oder `?autorun=1` (B-004) |
+| `baseline-tum-3912_58200.json` | Inventar der TUM-Kachel Museumsinsel (E1) | `bl-inspect` (B-050) |
+| `convert-tum-3912_58200.json` | Konvertierte Varianten: Bytes, GPU-Texturspeicher, Werkzeuge | `bl-convert` (B-050) |
 | `costs.md` | Cloud- und API-Ausgaben (D-018) | von Hand |
 
 Format eines Flug-Ergebnisses: Schema `berlin-lab/flight@1`, siehe `apps/web/src/flight/runFlight.ts`.

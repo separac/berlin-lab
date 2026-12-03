@@ -1,0 +1,70 @@
+{
+  "schema": "berlin-lab/convert-report@1",
+  "created": "2026-12-03",
+  "tile": "MovingDrone 3912_58200_-002 (Museumsinsel)",
+  "note": "GPU texture memory = sum(width*height*4) without mipmaps, uncompressed RGBA as WebGL uploads JPEG. Load times from headless Chromium with SwiftShader in the cloud, only a smoke test, not a device measurement.",
+  "variants": {
+    "full": {
+      "max_texture": null,
+      "meshopt": true,
+      "glb_bytes": 17111452,
+      "glb_bytes_before_meshopt": 29494892,
+      "triangles": 246137,
+      "gpu_texture_mb": 294.5,
+      "ballpark": false,
+      "transformation": "Inverse of UTM zone 33N + Inverse of ETRS89 to DHHN2016 height (1) + ETRS89 to WGS 84 (1) (with axis order normalized for visualization)",
+      "tools": {
+        "trimesh": "5.2.2",
+        "pyproj": "3.8.0",
+        "pillow": "13.0.0",
+        "gltf-transform": "4.5.1",
+        "proj": "9.8.1",
+        "numpy": "2.5.5"
+      },
+      "input_sha256": "801f85b8f67f3997dfdc2f9812b71db568d1fa374faac8b245280b67bc897c0e",
+      "content_sha256": "b8663031e60f80336296f4309e38c484977fed171f368382e2d2528ac905b3c9"
+    },
+    "desktop": {
+      "max_texture": 4096,
+      "meshopt": true,
+      "glb_bytes": 10162252,
+      "glb_bytes_before_meshopt": 22545704,
+      "triangles": 246137,
+      "gpu_texture_mb": 102.5,
+      "ballpark": false,
+      "transformation": "Inverse of UTM zone 33N + Inverse of ETRS89 to DHHN2016 height (1) + ETRS89 to WGS 84 (1) (with axis order normalized for visualization)",
+      "tools": {
+        "trimesh": "5.2.2",
+        "pyproj": "3.8.0",
+        "pillow": "13.0.0",
+        "gltf-transform": "4.5.1",
+        "proj": "9.8.1",
+        "numpy": "2.5.5"
+      },
+      "input_sha256": "801f85b8f67f3997dfdc2f9812b71db568d1fa374faac8b245280b67bc897c0e",
+      "content_sha256": "f116d2a9ec0cc943f23354082cd284035bdee56eda6e14384c989b1011de946a",
+      "first_usable_scene_ms_swiftshader_1280x800": 16507
+    },
+    "mobile": {
+      "max_texture": 2048,
+      "meshopt": true,
+      "glb_bytes": 7081928,
+      "glb_bytes_before_meshopt": 19465392,
+      "triangles": 246137,
+      "gpu_texture_mb": 30.5,
+      "ballpark": false,
+      "transformation": "Inverse of UTM zone 33N + Inverse of ETRS89 to DHHN2016 height (1) + ETRS89 to WGS 84 (1) (with axis order normalized for visualization)",
+      "tools": {
+        "trimesh": "5.2.2",
+        "pyproj": "3.8.0",
+        "pillow": "13.0.0",
+        "gltf-transform": "4.5.1",
+        "proj": "9.8.1",
+        "numpy": "2.5.5"
+      },
+      "input_sha256": "801f85b8f67f3997dfdc2f9812b71db568d1fa374faac8b245280b67bc897c0e",
+      "content_sha256": "ebcea5294555d07f5ddf02af603f1d694dae30ff95d3d350a54dd9404204a2a2",
+      "first_usable_scene_ms_swiftshader_393x852": 9215
+    }
+  }
+}

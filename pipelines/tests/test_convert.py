@@ -24,9 +24,38 @@ def test_convert_cube_to_tileset(cube_dir, tmp_path):
     assert box[3] == pytest.approx(30, abs=1) and box[7] == pytest.approx(30, abs=1)
     assert box[11] == pytest.approx(10, abs=0.1)
     assert build["output"]["triangles"] == 12
-    assert build["ballpark"] is True
+    assert isinstance(build["ballpark"], bool)  # True in CI (no geoid grid), False on the Mac
     # Transform translation is the ECEF tile centre, about 6.36e6 m from the earth's centre.
     t = ts["root"]["transform"]
     assert 6.35e6 < np.linalg.norm(t[12:15]) < 6.40e6
     loaded = trimesh.load(tmp_path / "content.glb", force="scene")
     assert sum(len(g.faces) for g in loaded.geometry.values()) == 12
+
+
+def test_convert_downscales_textures(cube_dir, tmp_path):
+    trimesh = pytest.importorskip("trimesh")
+    build = convert(cube_dir / "tile_cube.obj", tmp_path, allow_ballpark=True, max_texture=16)
+    assert build["max_texture"] == 16
+    assert build["textures"], "fixture has textures"
+    for t in build["textures"]:
+        assert max(t["after"]) <= 16
+        assert max(t["before"]) >= max(t["after"])
+    loaded = trimesh.load(tmp_path / "content.glb", force="scene")
+    for g in loaded.geometry.values():
+        img = g.visual.material.baseColorTexture
+        assert max(img.size) <= 16
+        assert img.format == "JPEG"
+
+
+def test_convert_meshopt(cube_dir, tmp_path):
+    import shutil
+
+    from berlin_lab_pipeline import REPO_ROOT
+
+    if shutil.which("npx") is None or not (REPO_ROOT / "node_modules/.bin/gltf-transform").exists():
+        pytest.skip("glTF Transform not installed (npm ci)")
+    build = convert(cube_dir / "tile_cube.obj", tmp_path, allow_ballpark=True, meshopt=True)
+    assert build["meshopt"] is True
+    assert build["tools"]["gltf-transform"]
+    gltf_json = (tmp_path / "content.glb").read_bytes()[20:4000]
+    assert b"EXT_meshopt_compression" in gltf_json

@@ -46,7 +46,7 @@ graph LR
 
 **Ziel:** Eine echte Berliner Kachel läuft einmal durch die ganze Kette, von der ZIP-Datei bis zum gemessenen Flug auf einem echten iPhone. Erst danach wird optimiert.
 
-**Aufgaben:** B-006, B-002, B-003, B-005, B-043, B-028, B-007, B-008, B-009, B-049, B-004, B-029, B-042, B-045.
+**Aufgaben:** B-006, B-002, B-050, B-003, B-005, B-043, B-028, B-007, B-008, B-009, B-049, B-004, B-029, B-042, B-045.
 
 **Gate M0 (alle Punkte):**
 
