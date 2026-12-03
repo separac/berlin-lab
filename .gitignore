@@ -2,6 +2,8 @@
 data/
 raw/
 tiles/
+# Symlink to local tiles for the dev server (see README)
+apps/web/public/tiles
 output/
 *.zip
 *.obj

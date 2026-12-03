@@ -12,11 +12,13 @@ export interface AppConfig {
   label: string;
   /** Show the OpenStreetMap base layer (needs network). */
   basemap: boolean;
+  /** Point the camera at the first tileset once it is loaded instead of the Museumsinsel default. */
+  focus: boolean;
 }
 
 /**
  * ?tiles=mesh:/data/mesh/tileset.json,lod2:/data/lod2/tileset.json
- * &autorun=1 &label=iphone16pro &basemap=0
+ * &autorun=1 &label=iphone16pro &basemap=0 &focus=1
  */
 export function readConfig(search: string = window.location.search): AppConfig {
   const q = new URLSearchParams(search);
@@ -36,5 +38,6 @@ export function readConfig(search: string = window.location.search): AppConfig {
     autorun: q.get("autorun") === "1",
     label: q.get("label") ?? "unlabelled",
     basemap: q.get("basemap") !== "0",
+    focus: q.get("focus") === "1",
   };
 }

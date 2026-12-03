@@ -6,6 +6,7 @@ import {
   Cartesian3,
   Cesium3DTileset,
   DirectionalLight,
+  HeadingPitchRange,
   ImageryLayer,
   JulianDate,
   Math as CesiumMath,
@@ -83,6 +84,21 @@ export class ViewerAdapter {
       entry.loadedAtMs = performance.now() - t0;
     });
     this.tilesets.push(entry);
+  }
+
+  /** Look at the first tileset from the south-west, 30 degrees down, framing its bounding sphere. */
+  focusFirstTileset(): void {
+    const first = this.tilesets[0];
+    if (!first) return;
+    const r = first.tileset.boundingSphere.radius;
+    void this.viewer.zoomTo(
+      first.tileset,
+      new HeadingPitchRange(
+        CesiumMath.toRadians(45),
+        CesiumMath.toRadians(-30),
+        Math.max(r * 2.2, MIN_CAMERA_DISTANCE_M),
+      ),
+    );
   }
 
   loadedTilesets(): LoadedTileset[] {

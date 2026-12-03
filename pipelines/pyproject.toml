@@ -23,6 +23,7 @@ bl-inspect = "berlin_lab_pipeline.inspect_tile:main"
 bl-manifest = "berlin_lab_pipeline.manifest:main"
 bl-georef = "berlin_lab_pipeline.georef:main"
 bl-convert = "berlin_lab_pipeline.convert_obj:main"
+bl-fetch-tum = "berlin_lab_pipeline.fetch_tum:main"
 bl-solar-reference = "berlin_lab_pipeline.solar_reference:main"
 
 [tool.setuptools.packages.find]

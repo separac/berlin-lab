@@ -1,6 +1,6 @@
 # Backlog
 
-**Stand:** 2026-12-02 (zweite Überarbeitung) · **Status:** Einzige Aufgabenliste des Projekts (D-022), keine Implementierung begonnen
+**Stand:** 2026-12-03 · **Status:** Einzige Aufgabenliste des Projekts (D-022), keine Implementierung begonnen
 
 ## Lesart
 
@@ -20,7 +20,8 @@
 ## M0 — Durchstich
 
 - [x] **B-006: Repo-Grundgerüst.** Vite, React, TypeScript, CesiumJS (Version gepinnt), Formatierung, Tests. *Ergebnis:* `npm run dev` zeigt einen leeren Globus, `npm test` läuft. `.gitignore` und CLAUDE.md sind erledigt. *Stand 2026-12-02:* npm-Workspaces, CesiumJS 1.148.0 gepinnt, Vitest, ESLint, Prettier, Playwright 1.63.
-- [ ] **B-002: Testdaten beschaffen.** LoD2 über den ATOM-Dienst, eine bis vier Fotomesh-Kacheln Museumsinsel/Mitte aus dem Downloadportal. *Ergebnis:* Dateien lokal, Abrufdatum notiert. *Hinweis:* Portal war am 2026-12-02 in Wartung (R-007); LoD2 zuerst.
+- [ ] **B-002: Testdaten beschaffen.** LoD2 über den ATOM-Dienst, eine bis vier Fotomesh-Kacheln Museumsinsel/Mitte aus dem Downloadportal. *Ergebnis:* Dateien lokal, Abrufdatum notiert. *Hinweis:* Portal war am 2026-12-02 in Wartung (R-007); LoD2 zuerst. *Stand 2026-12-03:* Eine Mesh-Kachel Museumsinsel über den TUM-Spiegel geholt (B-050, D-025); LoD2 offen.
+- [ ] **B-050: Fotorealistischer Test mit TUM-Kachel.** MovingDrone-Kachel 3912_58200_-002 (Museumsinsel) mit `bl-fetch-tum` laden, mit `bl-convert --max-texture … --meshopt` in Varianten für Desktop und iPhone umwandeln, im Viewer mit `?focus=1` zeigen (D-025). *Ergebnis:* Kachel lädt fehlerfrei, Referenzflug auf dem iPhone 16 Pro gemessen. *Stand 2026-12-03:* Download, Konvertierung (Validator 0 Fehler) und Viewer-Einbindung fertig, siehe `benchmarks/convert-tum-3912_58200.json`; Flug auf dem iPhone offen.
 - [ ] **B-003: Inspektionsskript (Python).** Dateigrößen, Dreiecke, Materialien, Texturgrößen, Bodenauflösung der Textur in cm/px, Koordinatenbereich, vermutetes CRS. *Nach:* B-002. *Ergebnis:* `benchmarks/baseline.json`. *Stand:* Skript `bl-inspect` fertig und getestet; Lauf mit echten Daten offen.
 - [ ] **B-005: Quellen-Manifest.** Herausgeber, URL, Abrufdatum, Datenstand, CRS, Höhenbezug, Prüfsummen. *Nach:* B-002. *Ergebnis:* `data-manifest.json` im Repo, Rohdaten außerhalb. *Stand:* `bl-manifest add/verify` fertig; Einträge entstehen beim Download.
 - [ ] **B-043: Georeferenz-Kette und Passpunkte.** Transformation EPSG:25833 + DHHN2016 → Ellipsoidhöhen für den Renderer mit PROJ und GCG2016 (D-023); mindestens 5 Passpunkte aus amtlichen Koordinaten. *Nach:* B-003. *Ergebnis:* Versatz-Tabelle in `benchmarks/georef.json` (E-GEO). *Zeitrahmen:* 6 h. *Stand:* `bl-georef check/passpoints` fertig; bricht ab, wenn das GCG2016-Grid fehlt, statt still ohne Geoid zu rechnen. Grid und Passpunkte auf dem Mac offen.

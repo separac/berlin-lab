@@ -1,0 +1,96 @@
+{
+  "schema": "berlin-lab/baseline@1",
+  "created": "2026-12-03T11:30:35+00:00",
+  "tiles": [
+    {
+      "source": "Mesh_3912_58200_-002.obj",
+      "bytes": 38353541,
+      "objs": [
+        {
+          "path": "Mesh_3912_58200_-002.obj",
+          "bytes": 38353541,
+          "vertices": 126054,
+          "texcoords": 738411,
+          "normals": 0,
+          "faces": 246137,
+          "triangles": 246137,
+          "objects": 0,
+          "groups": 0,
+          "materials_used": 6,
+          "material_switches": 6,
+          "bbox_min": [
+            391242.4148828125,
+            5820013.654147949,
+            30.02911376953125
+          ],
+          "bbox_max": [
+            391626.3772851562,
+            5820397.042453613,
+            72.95242309570312
+          ],
+          "surface_area_m2": 285262.35,
+          "crs_guess": "likely EPSG:25833 (ETRS89 / UTM 33N), Berlin range",
+          "mtllibs": [
+            "Mesh_3912_58200_-002.mtl"
+          ],
+          "textures": [
+            {
+              "path": "Mesh_3912_58200_-002-0.jpg",
+              "bytes": 25697883,
+              "width": 8192,
+              "height": 8192,
+              "mode": "RGB"
+            },
+            {
+              "path": "Mesh_3912_58200_-002-1.jpg",
+              "bytes": 3115614,
+              "width": 4096,
+              "height": 2048,
+              "mode": "RGB"
+            },
+            {
+              "path": "Mesh_3912_58200_-002-2.jpg",
+              "bytes": 396019,
+              "width": 1024,
+              "height": 1024,
+              "mode": "RGB"
+            },
+            {
+              "path": "Mesh_3912_58200_-002-3.jpg",
+              "bytes": 191878,
+              "width": 1024,
+              "height": 512,
+              "mode": "RGB"
+            },
+            {
+              "path": "Mesh_3912_58200_-002-4.jpg",
+              "bytes": 20894,
+              "width": 256,
+              "height": 256,
+              "mode": "RGB"
+            },
+            {
+              "path": "Mesh_3912_58200_-002-5.jpg",
+              "bytes": 8342,
+              "width": 256,
+              "height": 256,
+              "mode": "RGB"
+            }
+          ],
+          "texture_pixels": 77201408,
+          "texture_cm_per_px_estimate": 6.08,
+          "warnings": []
+        }
+      ],
+      "images_total": 6,
+      "side_files": [],
+      "totals": {
+        "triangles": 246137,
+        "vertices": 126054,
+        "materials_used": 6,
+        "texture_pixels": 77201408,
+        "surface_area_m2": 285262.35
+      }
+    }
+  ]
+}

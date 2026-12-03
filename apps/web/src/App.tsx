@@ -75,6 +75,7 @@ export function App() {
     Promise.all(config.tilesets.map((t) => adapter.addTileset(t, T0)))
       .catch((e: unknown) => setStatus(`Tileset-Fehler: ${String(e)}`))
       .finally(() => {
+        if (config.focus && !config.autorun) adapter.focusFirstTileset();
         if (window.__berlinLab) window.__berlinLab.ready = true;
         if (config.autorun) void runFlight();
       });
