@@ -19,4 +19,12 @@ describe("readConfig", () => {
     expect(readConfig("", baked).tilesets[0].url).toBe("tiles/tum/tileset.json");
     expect(readConfig("?basemap=0", baked).tilesets).toEqual([]);
   });
+
+  it("picks a smaller shadow map on touch devices unless one is given", () => {
+    expect(readConfig("?x=1", "", false).shadowMapSize).toBe(2048);
+    expect(readConfig("?x=1", "", true).shadowMapSize).toBe(1024);
+    expect(readConfig("?shadowmap=4096", "", true).shadowMapSize).toBe(4096);
+    expect(readConfig("?shadowmap=999", "", false).shadowMapSize).toBe(2048);
+    expect(readConfig("?shadows=0", "").shadows).toBe(false);
+  });
 });
