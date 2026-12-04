@@ -17,6 +17,7 @@ dependencies = [
 [project.optional-dependencies]
 solar = ["pvlib>=0.11", "pandas>=2"]
 delight = ["scipy>=1.11", "embreex>=4"]
+detail = ["scipy>=1.11", "embreex>=4", "xatlas>=0.0.9"]
 lod2 = ["mapbox-earcut>=1.0"]
 dev = ["pytest>=8", "ruff>=0.5", "pvlib>=0.11", "pandas>=2", "scipy>=1.11", "mapbox-earcut>=1.0"]
 
@@ -33,6 +34,7 @@ bl-align-lod2 = "berlin_lab_pipeline.align_lod2:main"
 bl-mesh-to-splats = "berlin_lab_pipeline.mesh_to_splats:main"
 bl-lod2-heightmap = "berlin_lab_pipeline.lod2_heightmap:main"
 bl-trees = "berlin_lab_pipeline.trees:main"
+bl-detail = "berlin_lab_pipeline.detail_bake:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
