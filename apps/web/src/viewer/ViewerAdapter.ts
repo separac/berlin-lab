@@ -719,6 +719,19 @@ export class ViewerAdapter {
     });
   }
 
+  /** Current camera as a keyframe without time, e.g. to store a test view in the URL. */
+  getView(): Omit<Keyframe, "t"> {
+    const cam = this.viewer.camera;
+    const c = cam.positionCartographic;
+    return {
+      lon: CesiumMath.toDegrees(c.longitude),
+      lat: CesiumMath.toDegrees(c.latitude),
+      height: c.height,
+      heading: CesiumMath.toDegrees(cam.heading),
+      pitch: CesiumMath.toDegrees(cam.pitch),
+    };
+  }
+
   /** Register a callback for every rendered frame; returns an unsubscribe function. */
   onPostRender(cb: () => void): () => void {
     return this.viewer.scene.postRender.addEventListener(cb);

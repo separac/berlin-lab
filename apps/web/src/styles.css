@@ -178,3 +178,44 @@ body,
 .suncard .note summary {
   cursor: pointer;
 }
+.panel select {
+  font: inherit;
+  color: inherit;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 8px;
+  padding: 5px 8px;
+  min-height: 32px;
+  max-width: 100%;
+}
+.panel select option {
+  color: #111;
+}
+.ab {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.hint {
+  opacity: 0.75;
+}
+.expert {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.expert[open] {
+  padding-bottom: 4px;
+}
+.expert > summary {
+  cursor: pointer;
+  font-size: 13px;
+  opacity: 0.85;
+  padding: 2px 0;
+}
+.expert > .row {
+  margin-top: 6px;
+}
+.label.axis {
+  min-width: 92px;
+}

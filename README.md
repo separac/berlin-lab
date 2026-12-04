@@ -90,7 +90,7 @@ Dann `http://localhost:5173/?tiles=tum:/tiles/tum-3912_58200/desktop/tileset.jso
 
 Sonne und Schatten (B-051): Datum, Uhrzeit und ▶ (Tagesablauf) im Panel; `&shadows=0` schaltet die Schlagschatten aus, `&shadowmap=512|1024|2048|4096` setzt die Größe der Schattenkarte (Standard 1024 auf Touch-Geräten, sonst 2048).
 
-Eingebrannte Schatten entfernen (B-052, D-027): `pip install -e "pipelines[delight]"`, dann `bl-delight-geo $O --out ~/berlin-lab-data/raw/mesh/tum-delit/3912_58200_-002` (schätzt die Sonne zur Aufnahmezeit, rund 3 min, bis 9,4 GB Speicher) und die Ausgabe-OBJ wie oben mit `bl-convert` umwandeln. Im Viewer `&alt=delit:/tiles/…/tileset-delit.json` anhängen, dann erscheint der Schalter „Entschattet“.
+Eingebrannte Schatten entfernen (B-052, D-027): `pip install -e "pipelines[delight]"`, dann `bl-delight-geo $O --out ~/berlin-lab-data/raw/mesh/tum-delit/3912_58200_-002` (schätzt die Sonne zur Aufnahmezeit, rund 3 min, bis 9,4 GB Speicher) und die Ausgabe-OBJ wie oben mit `bl-convert` umwandeln. Im Viewer `&alt=delit:/tiles/…/tileset-delit.json` anhängen, dann erscheint die Textur „Entschattet“.
 
 LoD2-Gebäude als Schattenwerfer (B-018, D-028): Kacheln vom ATOM-Dienst holen (`https://gdi.berlin.de/data/a_lod2/atom/LoD2_391_5820.zip`, für den 150-m-Rand auch `LoD2_391_5819.zip`), entpacken, dann
 
@@ -100,7 +100,7 @@ bl-convert-lod2 LoD2_33_391_5820_1_BE.xml LoD2_33_391_5819_1_BE.xml --out ~/berl
 bl-align-lod2 $O LoD2_33_*.xml --out benchmarks/align-lod2-tum-3912_58200.json   # Versatz Mesh gegen LoD2
 ```
 
-Im Viewer `&lod2=lod2:/tiles/lod2-3912_58200/tileset.json` anhängen: Die Schatten kommen dann aus den LoD2-Gebäuden, „Schatten aus“ schaltet auf das Fotomesh zurück, „LoD2 zeigen“ zeigt die Analysegeometrie. `&lod2bias=1` setzt den Abstand, um den der unsichtbare Werfer von der Sonne weggeschoben wird.
+Im Viewer `&lod2=lod2:/tiles/lod2-3912_58200/tileset.json` anhängen: Die Schatten kommen dann aus den LoD2-Gebäuden; die Variante „Rohes Fotomesh“ oder der Vergleich „Schatten: LoD2 ↔ Fotomesh“ schaltet zurück, „Rechenmodell“ zeigt die Analysegeometrie. `&lod2bias=1` setzt den Abstand, um den der unsichtbare Werfer von der Sonne weggeschoben wird.
 
 Splat-Test (B-053, D-029): Splats für einen Ausschnitt aus der entschatteten Kachel und die LoD2-Dachhöhen für ihre Schatten:
 
@@ -130,7 +130,7 @@ bl-texture-upscale ~/berlin-lab-data/tiles/tum-3912_58200/lod/tileset-delit.json
   --name tileset-delit-ai --meshopt            # auf dem Mac mit --provider coreml
 ```
 
-Dann `&ai=ai:/tiles/tum-3912_58200/lod/tileset-delit-ai.json` anhängen; der Schalter „KI-geschärft (Test)“ zeigt die Variante mit Hinweis. Für das Artefakt wandelt `bl-artifact-tiles <tileset.json> --out <ziel>` die GLB-Kacheln in glTF-JSON mit eingebettetem Puffer um.
+Dann `&ai=ai:/tiles/tum-3912_58200/lod/tileset-delit-ai.json` anhängen; die Variante „KI-Test“ zeigt sie mit Hinweis. Für das Artefakt wandelt `bl-artifact-tiles <tileset.json> --out <ziel>` die GLB-Kacheln in glTF-JSON mit eingebettetem Puffer um.
 
 Bäume als Schattenwerfer und Sonnenzeiten pro Ort (B-034, B-026, D-031): Bäume aus dem Berliner Baumkataster (WFS, wird abgerufen) plus Kronen, die nur das Fotomesh zeigt, dazu die LoD2-Dachhöhen im Rahmen der Mesh-Kachel für die Punktabfrage. Absolute Pfade, weil Node aus dem Repo heraus entpackt:
 
@@ -145,6 +145,8 @@ bl-lod2-heightmap $D/lod2-3912_58200/tileset.json --target $D/tum-3912_58200/mob
 ```
 
 Im Viewer `&trees=/tiles/trees-3912_58200/trees.json&analysis=/tiles/trees-3912_58200/lod2-heights-mesh.json` anhängen. Im LoD2-Modus werfen dann auch die Bäume Schatten, „Laub“ folgt der Jahreszeit (Ende April bis Anfang November), und ein Tipp auf einen Ort zeigt, wann dort an diesem Tag Sonne ist.
+
+Varianten vergleichen (B-056, D-032): Oben stehen Uhrzeit und feste Testszenen, darunter benannte Varianten („Bester Stand“, „Rohes Fotomesh“, „Rechenmodell“, „Splats“, „KI-Test“) und ein Vergleich, der eine Einstellung gegen den besten Stand ändert; A und B wechseln per Knopf oder Taste V. „Einzeln einstellen“ enthält alle Einzelschalter, einen eigenen Vergleich, „Ansicht merken“ (Kamera in den Link) und den Referenzflug. Der Zustand steht im Hash der URL, z. B. `#a=lod2.mesh.delit.auto&b=mesh.mesh.delit.auto&t=2026-06-21T18:30`. Eine neue Variante ist eine Option in `apps/web/src/variants.ts`.
 
 Artefakt-Build für claude.ai: `npm run build:artifact` in `apps/web` erzeugt `dist-artifact/` mit relativen Pfaden und den Texturstufen (B-054) als Standard-Query.
 
