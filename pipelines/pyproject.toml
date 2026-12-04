@@ -17,6 +17,7 @@ dependencies = [
 [project.optional-dependencies]
 solar = ["pvlib>=0.11", "pandas>=2"]
 delight = ["scipy>=1.11", "embreex>=4"]
+detail = ["scipy>=1.11", "embreex>=4", "xatlas>=0.0.9"]
 lod2 = ["mapbox-earcut>=1.0"]
 texture-lod = ["scipy>=1.11"]
 upscale = ["onnx>=1.16", "onnxruntime>=1.18"]
@@ -39,6 +40,7 @@ bl-texture-lod = "berlin_lab_pipeline.texture_lod:main"
 bl-texture-upscale = "berlin_lab_pipeline.upscale:main"
 bl-artifact-tiles = "berlin_lab_pipeline.artifact_tiles:main"
 bl-trees = "berlin_lab_pipeline.trees:main"
+bl-detail = "berlin_lab_pipeline.detail_bake:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
