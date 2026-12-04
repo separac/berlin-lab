@@ -30,6 +30,10 @@ describe("readConfig", () => {
 
   it("parses an optional alternative tileset", () => {
     expect(readConfig("?x=1", "").alt).toBeNull();
+    expect(readConfig("?x=1", "").ai).toBeNull();
+    expect(readConfig("?ai=ai:tiles/t/tileset-delit-ai.json", "").ai?.url).toBe(
+      "tiles/t/tileset-delit-ai.json",
+    );
     expect(readConfig("?alt=delit:tiles/t/tileset-delit.json", "").alt).toEqual({
       label: "delit",
       url: "tiles/t/tileset-delit.json",
@@ -43,5 +47,12 @@ describe("readConfig", () => {
     expect(c.lod2Bias).toBe(0.5);
     expect(readConfig("?lod2bias=-2", "").lod2Bias).toBe(1);
     expect(readConfig("?x=1", "").lod2Bias).toBe(1);
+  });
+
+  it("uses a smaller tile cache on touch devices unless one is given", () => {
+    expect(readConfig("?x=1", "", false).tileCacheMb).toBe(512);
+    expect(readConfig("?x=1", "", true).tileCacheMb).toBe(192);
+    expect(readConfig("?tilecache=128", "", true).tileCacheMb).toBe(128);
+    expect(readConfig("?tilecache=5", "", false).tileCacheMb).toBe(512);
   });
 });

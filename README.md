@@ -113,7 +113,26 @@ bl-lod2-heightmap ~/berlin-lab-data/tiles/lod2-3912_58200/tileset.json --target 
 
 Im Viewer `&splats=splats:/tiles/splats-3912_58200/tileset-splats-mobile.json&heights=/tiles/splats-3912_58200/lod2-heights.json` anhängen; „Darstellung: Splats“ ersetzt das Mesh im Ausschnitt. Beide Schritte brauchen Node für das Entpacken der Meshopt-Kacheln (`scripts/gltf-decode.mjs`).
 
-Artefakt-Build für claude.ai: `npm run build:artifact` in `apps/web` erzeugt `dist-artifact/` mit relativen Pfaden und der Mobile-Kachel als Standard-Query.
+Scharfe Texturen beim Ranzoomen (B-054, D-030): `pip install -e "pipelines[texture-lod]"`, dann
+
+```bash
+bl-texture-lod $O --out ~/berlin-lab-data/tiles/tum-3912_58200/lod --meshopt                       # ca. 1,5 min, 45 MB
+bl-texture-lod <entschattete OBJ> --out ~/berlin-lab-data/tiles/tum-3912_58200/lod --name tileset-delit --meshopt
+```
+
+Im Viewer `?tiles=tum:/tiles/tum-3912_58200/lod/tileset.json&alt=delit:/tiles/tum-3912_58200/lod/tileset-delit.json&focus=1`. Vier Stufen (1, 4, 16, 64 Zellen), die feinste mit voller Fotoauflösung (10 cm pro Texel statt 40 cm in der iPhone-Variante); CesiumJS lädt sie nur für sichtbare Zellen in der Nähe. `&tilecache=MB` setzt das Speicherbudget (Standard 192 auf Touch-Geräten, sonst 512).
+
+KI-Schärfung als Test (B-055, E-AI-6): `pip install -e "pipelines[upscale]"`, Gewichte laden und die feinste Stufe hochrechnen:
+
+```bash
+curl -LO https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesr-general-x4v3.pth
+bl-texture-upscale ~/berlin-lab-data/tiles/tum-3912_58200/lod/tileset-delit.json --weights realesr-general-x4v3.pth \
+  --name tileset-delit-ai --meshopt            # auf dem Mac mit --provider coreml
+```
+
+Dann `&ai=ai:/tiles/tum-3912_58200/lod/tileset-delit-ai.json` anhängen; der Schalter „KI-geschärft (Test)“ zeigt die Variante mit Hinweis. Für das Artefakt wandelt `bl-artifact-tiles <tileset.json> --out <ziel>` die GLB-Kacheln in glTF-JSON mit eingebettetem Puffer um.
+
+Artefakt-Build für claude.ai: `npm run build:artifact` in `apps/web` erzeugt `dist-artifact/` mit relativen Pfaden und den Texturstufen (B-054) als Standard-Query.
 
 **Bekannte Grenzen des Gerüsts:** Die Kacheln haben noch keine LOD-Hierarchie (B-011). Ohne Internet zeigt der Viewer einen einfarbigen Globus, mit `?basemap=0` lässt sich das erzwingen.
 

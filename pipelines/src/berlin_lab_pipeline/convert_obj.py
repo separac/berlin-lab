@@ -122,19 +122,12 @@ def meshopt_compress(glb: Path) -> str:
     return version
 
 
-def write_tile(scene, out: Path, chain, offset=(0.0, 0.0, 0.0), meshopt: bool = False,
-               max_texture: int | None = None, generator: str = "convert_obj",
-               normals: bool = False) -> dict:
-    """Georeference a trimesh scene in EPSG:25833+7837 and write content.glb plus tileset.json.
+def georeference_geoms(geoms, chain, offset=(0.0, 0.0, 0.0), normals: bool = False):
+    """Replace vertices (EPSG:25833+7837) in place by local ENU coordinates, glTF Y-up.
 
-    Shared by the OBJ and CityGML converters. Vertices are replaced in place by
-    local ENU coordinates (glTF Y-up). ``normals`` writes the meshes' vertex
-    normals (rotated along); the photomesh has none and is shaded in the viewer.
-    Returns the parts of the build manifest that describe the output.
+    All geometries share one centre (middle of their source bounding box).
+    Returns (centre_ecef, R_enu_to_ecef, source_lo, source_hi, triangles).
     """
-    out.mkdir(parents=True, exist_ok=True)
-    # Source coordinates of all geometries, then one shared centre.
-    geoms = list(scene.geometry.values())
     src = [np.asarray(g.vertices, dtype=np.float64) + np.asarray(offset) for g in geoms]
     allv = np.vstack(src)
     lo, hi = allv.min(axis=0), allv.max(axis=0)
@@ -154,6 +147,41 @@ def write_tile(scene, out: Path, chain, offset=(0.0, 0.0, 0.0), meshopt: bool = 
             # Grid north and true north differ by under 2 degrees here; vertical stays vertical.
             g.vertex_normals = np.column_stack([n_src[:, 0], n_src[:, 2], -n_src[:, 1]])
         triangles += len(g.faces)
+    return centre, R, lo, hi, triangles
+
+
+def enu_box(vertex_arrays) -> tuple[list[float], float]:
+    """3D Tiles box (local Z-up ENU) around glTF Y-up vertex arrays, plus its diagonal."""
+    enu_all = np.vstack([np.column_stack([v[:, 0], -v[:, 2], v[:, 1]])
+                         for v in vertex_arrays])
+    bmin, bmax = enu_all.min(axis=0), enu_all.max(axis=0)
+    c = (bmin + bmax) / 2
+    half = (bmax - bmin) / 2
+    box = [*c, half[0], 0, 0, 0, half[1], 0, 0, 0, max(half[2], 0.01)]
+    return [float(x) for x in box], float(np.linalg.norm(bmax - bmin))
+
+
+def tile_transform(R: np.ndarray, centre: np.ndarray) -> list[float]:
+    """Column-major 4x4 root transform from local ENU to ECEF."""
+    transform = np.eye(4)
+    transform[:3, :3] = R
+    transform[:3, 3] = centre
+    return [float(x) for x in transform.T.flatten()]
+
+
+def write_tile(scene, out: Path, chain, offset=(0.0, 0.0, 0.0), meshopt: bool = False,
+               max_texture: int | None = None, generator: str = "convert_obj",
+               normals: bool = False) -> dict:
+    """Georeference a trimesh scene in EPSG:25833+7837 and write content.glb plus tileset.json.
+
+    Shared by the OBJ and CityGML converters. Vertices are replaced in place by
+    local ENU coordinates (glTF Y-up). ``normals`` writes the meshes' vertex
+    normals (rotated along); the photomesh has none and is shaded in the viewer.
+    Returns the parts of the build manifest that describe the output.
+    """
+    out.mkdir(parents=True, exist_ok=True)
+    geoms = list(scene.geometry.values())
+    centre, R, lo, hi, triangles = georeference_geoms(geoms, chain, offset, normals)
 
     textures = downscale_textures(geoms, max_texture) if max_texture else []
 
@@ -162,24 +190,15 @@ def write_tile(scene, out: Path, chain, offset=(0.0, 0.0, 0.0), meshopt: bool = 
     uncompressed_bytes = glb.stat().st_size
     gltf_transform = meshopt_compress(glb) if meshopt else None
 
-    # Bounding box in the tile's local Z-up ENU frame.
-    enu_all = np.vstack([np.column_stack([g.vertices[:, 0], -g.vertices[:, 2], g.vertices[:, 1]])
-                         for g in geoms])
-    bmin, bmax = enu_all.min(axis=0), enu_all.max(axis=0)
-    c = (bmin + bmax) / 2
-    half = (bmax - bmin) / 2
-    box = [*c, half[0], 0, 0, 0, half[1], 0, 0, 0, max(half[2], 0.01)]
-    transform = np.eye(4)
-    transform[:3, :3] = R
-    transform[:3, 3] = centre
-    diag = float(np.linalg.norm(bmax - bmin))
+    box, diag = enu_box([g.vertices for g in geoms])
+    transform = tile_transform(R, centre)
 
     tileset = {
         "asset": {"version": "1.1", "generator": f"berlin-lab-pipeline {generator}"},
         "geometricError": diag,
         "root": {
-            "transform": [float(x) for x in transform.T.flatten()],  # column-major
-            "boundingVolume": {"box": [float(x) for x in box]},
+            "transform": transform,
+            "boundingVolume": {"box": box},
             "geometricError": 0.0,
             "refine": "REPLACE",
             "content": {"uri": "content.glb"},

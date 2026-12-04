@@ -179,6 +179,16 @@ Nach funktionierender Mesh-Pipeline: 3 bis 5 Orte aus eigenen Aufnahmen als Spla
 
 **Aufgaben:** B-038, B-047.
 
+### E-AI-6 – KI-Hochskalierung der Fototexturen
+
+**Frage:** Wirken die Nahtexturen mit einem Super-Resolution-Modell glaubwürdig schärfer als das Original, ohne störende erfundene Details?
+
+**Methode:** Die Atlanten der feinsten Texturstufe (B-054) gehen durch Real-ESRGAN (realesr-general-x4v3), werden auf das Doppelte zurückgerechnet und ersetzen die Textur in einer Kopie der Kacheln. Vergleich an festen Kamerapunkten gegen dieselbe Ansicht mit Originalauflösung, dazu Laufzeit und Speicher.
+
+**Schwelle:** Kein Gate. Weiterverfolgen nur, wenn Caspar im Vorher/Nachher an mindestens zwei von drei Punkten die KI-Variante vorzieht und keine sichtbaren Nähte oder Fantasiemuster stören.
+
+**Aufgaben:** B-055.
+
 ## Standardformat für einen Versuch
 
     ID:

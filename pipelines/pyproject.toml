@@ -18,7 +18,10 @@ dependencies = [
 solar = ["pvlib>=0.11", "pandas>=2"]
 delight = ["scipy>=1.11", "embreex>=4"]
 lod2 = ["mapbox-earcut>=1.0"]
-dev = ["pytest>=8", "ruff>=0.5", "pvlib>=0.11", "pandas>=2", "scipy>=1.11", "mapbox-earcut>=1.0"]
+texture-lod = ["scipy>=1.11"]
+upscale = ["onnx>=1.16", "onnxruntime>=1.18"]
+dev = ["pytest>=8", "ruff>=0.5", "pvlib>=0.11", "pandas>=2", "scipy>=1.11", "mapbox-earcut>=1.0",
+       "onnx>=1.16", "onnxruntime>=1.18"]
 
 [project.scripts]
 bl-inspect = "berlin_lab_pipeline.inspect_tile:main"
@@ -32,6 +35,9 @@ bl-convert-lod2 = "berlin_lab_pipeline.convert_citygml:main"
 bl-align-lod2 = "berlin_lab_pipeline.align_lod2:main"
 bl-mesh-to-splats = "berlin_lab_pipeline.mesh_to_splats:main"
 bl-lod2-heightmap = "berlin_lab_pipeline.lod2_heightmap:main"
+bl-texture-lod = "berlin_lab_pipeline.texture_lod:main"
+bl-texture-upscale = "berlin_lab_pipeline.upscale:main"
+bl-artifact-tiles = "berlin_lab_pipeline.artifact_tiles:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
