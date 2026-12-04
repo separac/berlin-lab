@@ -3,6 +3,7 @@
  * Keeping every renderer call here keeps a later switch to three.js cheap (R-006, B-030).
  */
 import {
+  Cartesian2,
   Cartesian3,
   Cartesian4,
   Cesium3DTileset,
@@ -11,6 +12,7 @@ import {
   Color,
   CustomShader,
   DirectionalLight,
+  Entity,
   HeadingPitchRange,
   ImageryLayer,
   JulianDate,
@@ -21,6 +23,8 @@ import {
   OpenStreetMapImageryProvider,
   PixelDatatype,
   PixelFormat,
+  ScreenSpaceEventHandler,
+  ScreenSpaceEventType,
   ShadowMode,
   TextureMagnificationFilter,
   TextureMinificationFilter,
@@ -231,6 +235,13 @@ export class ViewerAdapter {
     fragmentShaderText: SPLAT_SHADER_GLSL,
   });
   private eyeToLocal = new Matrix4();
+  private trees: { deciduous: Cesium3DTileset | null; evergreen: Cesium3DTileset | null } | null = null;
+  private leaves = true;
+  /** Local ENU frame of the point analysis (the photomesh tileset), local-to-ECEF. */
+  private analysisFrame: Matrix4 | null = null;
+  private pickHandler: ScreenSpaceEventHandler | null = null;
+  private marker: { local: [number, number, number]; point: Entity; ray: Entity } | null = null;
+  private markerSunny = true;
   private lastShadowUpdate = -Infinity;
   private shadowTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -323,6 +334,112 @@ export class ViewerAdapter {
     const tileset = await this.loadTileset(source);
     this.lod2 = tileset;
     this.applyGeometry();
+  }
+
+  /**
+   * Load the tree crowns (bl-trees): broadleaf crowns and evergreen parts as two
+   * tilesets, so the broadleaf crowns can drop out of the shadows in winter.
+   * Like LoD2 they are invisible casters on the photomesh and visible in the LoD2 view.
+   */
+  async addTrees(urls: { deciduous?: string; evergreen?: string }): Promise<void> {
+    const load = (url?: string) => (url ? this.loadTileset({ label: "trees", url }) : Promise.resolve(null));
+    const [deciduous, evergreen] = await Promise.all([load(urls.deciduous), load(urls.evergreen)]);
+    this.trees = { deciduous, evergreen };
+    this.applyGeometry();
+  }
+
+  /** Broadleaf crowns carry leaves (cast shadows) or not (winter). */
+  setLeaves(on: boolean): void {
+    this.leaves = on;
+    this.applyGeometry();
+  }
+
+  /** Column-major local-to-ECEF matrix of the frame tapped points are reported in. */
+  setAnalysisFrame(transform: number[]): void {
+    this.analysisFrame = Matrix4.fromColumnMajorArray(transform);
+  }
+
+  /**
+   * Report taps on the scene as points in the analysis frame (east, north, up),
+   * null when the tap hit nothing. A drag does not count as a tap.
+   */
+  onPick(cb: (local: [number, number, number] | null) => void): () => void {
+    const scene = this.viewer.scene;
+    this.pickHandler?.destroy();
+    const handler = new ScreenSpaceEventHandler(scene.canvas);
+    handler.setInputAction((e: { position: Cartesian2 }) => {
+      if (!this.analysisFrame || !scene.pickPositionSupported) return cb(null);
+      const world = scene.pickPosition(e.position);
+      if (!world) return cb(null);
+      const inv = Matrix4.inverseTransformation(this.analysisFrame, new Matrix4());
+      const l = Matrix4.multiplyByPoint(inv, world, new Cartesian3());
+      cb([l.x, l.y, l.z]);
+    }, ScreenSpaceEventType.LEFT_CLICK);
+    this.pickHandler = handler;
+    return () => {
+      handler.destroy();
+      if (this.pickHandler === handler) this.pickHandler = null;
+    };
+  }
+
+  /**
+   * Mark the analysed point, with a short ray towards the sun: warm when the
+   * sun reaches the point, grey when something is in the way. null removes it.
+   */
+  setMarker(local: [number, number, number] | null): void {
+    if (this.marker) {
+      this.viewer.entities.remove(this.marker.point);
+      this.viewer.entities.remove(this.marker.ray);
+      this.marker = null;
+    }
+    if (local && this.analysisFrame) {
+      const pos = Matrix4.multiplyByPoint(this.analysisFrame, new Cartesian3(...local), new Cartesian3());
+      const point = this.viewer.entities.add({
+        position: pos,
+        point: {
+          pixelSize: 14,
+          color: Color.fromCssColorString("#ffb547"),
+          outlineColor: Color.BLACK,
+          outlineWidth: 2,
+          disableDepthTestDistance: Number.POSITIVE_INFINITY,
+        },
+      });
+      const ray = this.viewer.entities.add({
+        polyline: { positions: [pos, pos], width: 3, material: Color.fromCssColorString("#ffd38a") },
+      });
+      this.marker = { local, point, ray };
+      this.updateMarkerRay();
+    }
+    this.viewer.scene.requestRender();
+  }
+
+  setMarkerSunny(sunny: boolean): void {
+    if (sunny === this.markerSunny) return;
+    this.markerSunny = sunny;
+    this.updateMarkerRay();
+  }
+
+  private updateMarkerRay(): void {
+    const m = this.marker;
+    if (!m || !this.analysisFrame || !m.ray.polyline) return;
+    const up = (this.sun?.elevation ?? -1) > 0;
+    m.ray.show = up;
+    if (!up || !this.sun) return;
+    const d = sunDirectionENU(this.sun);
+    const len = 60;
+    const a = Matrix4.multiplyByPoint(this.analysisFrame, new Cartesian3(...m.local), new Cartesian3());
+    const b = Matrix4.multiplyByPoint(
+      this.analysisFrame,
+      new Cartesian3(m.local[0] + d[0] * len, m.local[1] + d[1] * len, m.local[2] + d[2] * len),
+      new Cartesian3(),
+    );
+    m.ray.polyline.positions = [a, b] as never;
+    m.ray.polyline.material = (
+      this.markerSunny
+        ? Color.fromCssColorString("#ffd38a")
+        : Color.fromCssColorString("#8a93a6").withAlpha(0.8)
+    ) as never;
+    this.viewer.scene.requestRender();
   }
 
   /**
@@ -459,6 +576,21 @@ export class ViewerAdapter {
         lod2.shadows = ShadowMode.CAST_ONLY;
       }
     }
+    if (this.trees) {
+      for (const [kind, t] of Object.entries(this.trees)) {
+        if (!t) continue;
+        const wanted = kind !== "deciduous" || this.leaves;
+        if (this.analysisView) {
+          t.show = wanted;
+          t.customShader = this.sunShader;
+          t.shadows = ShadowMode.ENABLED;
+        } else {
+          t.show = wanted && lod2Casts;
+          t.customShader = this.casterShader;
+          t.shadows = ShadowMode.CAST_ONLY;
+        }
+      }
+    }
     this.viewer.scene.requestRender();
   }
 
@@ -510,6 +642,7 @@ export class ViewerAdapter {
     // A DirectionalLight's direction points from the light into the scene.
     Cartesian3.negate(toSun, this.light.direction);
     this.applyLook();
+    this.updateMarkerRay();
     return sun;
   }
 
@@ -582,6 +715,7 @@ export class ViewerAdapter {
 
   destroy(): void {
     if (this.shadowTimer !== null) clearTimeout(this.shadowTimer);
+    this.pickHandler?.destroy();
     this.viewer.destroy();
   }
 

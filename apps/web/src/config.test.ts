@@ -10,6 +10,13 @@ describe("readConfig", () => {
     expect(c.autorun).toBe(false);
   });
 
+  it("reads tree and analysis sources", () => {
+    const c = readConfig("?trees=tiles/trees/trees.json&analysis=tiles/trees/h.json");
+    expect(c.trees).toBe("tiles/trees/trees.json");
+    expect(c.analysis).toBe("tiles/trees/h.json");
+    expect(readConfig("?x=1").trees).toBeNull();
+  });
+
   it("defaults focus to off", () => {
     expect(readConfig("", "").focus).toBe(false);
   });

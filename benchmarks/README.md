@@ -15,6 +15,7 @@ Messwerte und Berichte als JSON oder Markdown, auch von gescheiterten Versuchen 
 | `align-lod2-tum-3912_58200.json` | Deckungsgleichheit LoD2 und Fotomesh: Versatz von Dächern, Wänden, Boden (E-GEO) | `bl-align-lod2` (B-043) |
 | `lod2-shadows-tum-3912_58200.json` | LoD2 als unsichtbarer Schattenwerfer: Umwandlung, Flug im Vergleich zum Mesh als Werfer | `bl-convert-lod2`, Referenzflug (B-018) |
 | `splats-tum-3912_58200.json` | Splats aus dem entschatteten Mesh mit LoD2-Schatten: Größen, Höhenkarte, Bildzeiten Mesh gegen Splats (relativ) | `bl-mesh-to-splats`, `bl-lod2-heightmap` (B-053) |
+| `trees-tum-3912_58200.json` | Bäume aus Kataster und Fotomesh als Schattenwerfer, Punktabfrage Sonnenzeiten: Größen, Laufzeiten, Flug mit und ohne Bäume (relativ) | `bl-trees`, Referenzflug (B-034, B-026) |
 | `costs.md` | Cloud- und API-Ausgaben (D-018) | von Hand |
 
 Format eines Flug-Ergebnisses: Schema `berlin-lab/flight@1`, siehe `apps/web/src/flight/runFlight.ts`.
