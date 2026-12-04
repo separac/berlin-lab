@@ -18,8 +18,12 @@ export interface AppConfig {
   shadows: boolean;
   /** Shadow map cascade size in pixels; smaller on touch devices to save GPU memory. */
   shadowMapSize: number;
+  /** Tile cache budget in MB (Cesium coarsens detail levels above it); smaller on touch devices. */
+  tileCacheMb: number;
   /** Alternative to the first tileset, e.g. AI-delit textures (B-029); loaded on first use. */
   alt: TilesetSource | null;
+  /** AI-sharpened variant of the alternative (bl-texture-upscale, B-055), labelled as AI. */
+  ai: TilesetSource | null;
   /** LoD2 buildings: shadow caster for the photomesh and analysis geometry (B-018). */
   lod2: TilesetSource | null;
   /** How far the invisible LoD2 caster is pushed away from the sun, metres (self-shadowing). */
@@ -49,8 +53,8 @@ const SHADOW_MAP_SIZES = [512, 1024, 2048, 4096];
 
 /**
  * ?tiles=mesh:/data/mesh/tileset.json,lod2:/data/lod2/tileset.json
- * &autorun=1 &label=iphone16pro &basemap=0 &focus=1 &shadows=0 &shadowmap=1024
- * &alt=delit:/data/mesh/tileset-delit.json
+ * &autorun=1 &label=iphone16pro &basemap=0 &focus=1 &shadows=0 &shadowmap=1024 &tilecache=256
+ * &alt=delit:/data/mesh/tileset-delit.json &ai=ai:/data/mesh/tileset-delit-ai.json
  * &lod2=lod2:/data/lod2/tileset.json &lod2bias=1
  * &splats=splats:/data/splats/tileset-splats.json &heights=/data/splats/lod2-heights.json &splatbias=0.3
  * &trees=/data/trees/trees.json &analysis=/data/trees/lod2-heights-mesh.json
@@ -68,10 +72,12 @@ export function readConfig(
     .filter(Boolean)
     .map((entry, i) => parseSource(entry, `tileset${i + 1}`));
   const alt = q.get("alt")?.trim();
+  const ai = q.get("ai")?.trim();
   const lod2 = q.get("lod2")?.trim();
   const bias = Number(q.get("lod2bias"));
   const splats = q.get("splats")?.trim();
   const splatBias = Number(q.get("splatbias"));
+  const tileCache = Number(q.get("tilecache"));
   return {
     tilesets,
     autorun: q.get("autorun") === "1",
@@ -84,7 +90,10 @@ export function readConfig(
       : touch
         ? 1024
         : 2048,
+    tileCacheMb:
+      q.has("tilecache") && Number.isFinite(tileCache) && tileCache >= 32 ? tileCache : touch ? 192 : 512,
     alt: alt ? parseSource(alt, "alt") : null,
+    ai: ai ? parseSource(ai, "ai") : null,
     lod2: lod2 ? parseSource(lod2, "lod2") : null,
     lod2Bias: q.has("lod2bias") && Number.isFinite(bias) && bias >= 0 ? bias : 1,
     splats: splats ? parseSource(splats, "splats") : null,

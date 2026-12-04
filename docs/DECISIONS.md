@@ -258,6 +258,18 @@ Alle Pipeline- und AI-Schritte laufen zuerst lokal auf Caspars Mac mini M4 (PyTo
 
 **Folgen:** Schatten und Licht der Splats passen zum Mesh, ohne Schattenakne. Kein Gewinn an Fotorealismus, weil dieselbe Textur dahintersteht; die Splats wirken weicher. Pro Bild rund 5× (25 cm) bis 11× (15 cm) teurer als das Mesh in SwiftShader, Messung auf Geräten offen (`benchmarks/splats-tum-3912_58200.json`). Die Pipeline (SPZ, Normalen, Höhenkarten-Schatten) ist die Grundlage für echte Splats aus eigenen Aufnahmen (B-023). Bäume werfen weiter keine Schatten (B-034). Betroffen: B-053, B-023, D-010.
 
+## D-030 — Texturstufen pro Kachel, KI-Schärfung nur als gekennzeichneter Test
+
+**Status:** entschieden · **Datum:** 2026-12-04
+
+**Kontext:** Beim Ranzoomen wirken die Fototexturen matschig. Die Ursache liegt zum größten Teil bei uns: Die TUM-Kachel hat einen Fotoatlas von 8192 × 8192 px (rund 10 cm pro Texel), die iPhone-Variante zeigt ihn mit 2048 px (40 cm), die Desktop-Variante mit 4096 px (20 cm). Den vollen Atlas am Stück verträgt ein Telefon nicht (rund 256 MB GPU-Speicher). Der Atlas besteht aus rund 8200 kleinen UV-Inseln ohne räumliche Ordnung, ein Ausschnitt der Kachel braucht Inseln aus dem ganzen Bild.
+
+**Optionen:** (a) volle Auflösung nur dort nachladen, wo die Kamera nah ist (Quadtree mit eigenem Atlas pro Zelle); (b) KI-Hochskalierung der Fotos; (c) aufgelegte Detailtexturen (Stein, Putz); (d) KTX2-Kompression für mehr Pixel im selben Speicher (B-013).
+
+**Entscheidung:** (a) als Standard: `bl-texture-lod` teilt die Kachel in vier Stufen (1, 4, 16, 64 Zellen), schneidet für jede Zelle die Pixelrechtecke ihrer UV-Inseln 1:1 aus dem Original, packt sie in einen eigenen Atlas und verschiebt die UVs. Die feinste Stufe hat volle Auflösung ohne Umrechnung, gröbere Stufen sind verkleinert. Der geometrische Fehler einer Stufe ist ihre Texelgröße mal 16, also lädt CesiumJS die feine Stufe erst, wenn ein Texel größer als etwa ein Bildschirmpixel wird, und nur für sichtbare Zellen. Ein Speicherbudget (`&tilecache=`, 192 MB auf Touch-Geräten, sonst 512 MB) lässt CesiumJS selbst gröber werden, wenn es eng wird. (b) nur als Test (`bl-texture-upscale`, Real-ESRGAN über ONNX Runtime) mit eigenem Tileset, eigenem Schalter „KI-geschärft (Test)“ und Hinweis im Panel (CLAUDE.md Regel 4). (c) und (d) später.
+
+**Folgen:** In der Nahansicht sind Treppen, Banner und Fassadenkanten erkennbar, die auf dem iPhone bisher verschwammen. Das Tileset ist rund 45 MB groß statt 7 MB, geladen wird aber nur, was sichtbar ist. Die Geometrie liegt in jeder Stufe noch vollständig vor (keine Vereinfachung), das ist der nächste Hebel für Bytes. Auf dem iPhone ist der Speicher die Grenze, Messung offen. Betroffen: B-054, B-055, B-011, B-013, E-AI-6.
+
 ## D-031 — Bäume aus Kataster und Fotomesh, Sonnenzeiten pro Ort im Browser
 
 **Status:** entschieden · **Datum:** 2026-12-04

@@ -70,6 +70,8 @@ export interface ViewerOptions {
   basemap: boolean;
   /** Edge length of one shadow map cascade in pixels (Cesium packs four into one texture). */
   shadowMapSize: number;
+  /** Tile cache budget in MB; above it Cesium coarsens the detail levels on its own (B-054). */
+  tileCacheMb: number;
 }
 
 /**
@@ -193,6 +195,7 @@ export class ViewerAdapter {
   private altTilesets: Cesium3DTileset[] = [];
   private activeAlt: Cesium3DTileset | null = null;
   private lod2: Cesium3DTileset | null = null;
+  private readonly tileCacheBytes: number;
   private shadowSource: ShadowSource = "mesh";
   private analysisView = false;
   private lod2Bias = 1;
@@ -278,6 +281,7 @@ export class ViewerAdapter {
     // One test tile is about 400 m across; a short shadow range keeps the cascades sharp.
     const sm = scene.shadowMap;
     sm.size = opts.shadowMapSize;
+    this.tileCacheBytes = opts.tileCacheMb * 1024 * 1024;
     sm.maximumDistance = 2000;
     sm.softShadows = false;
     sm.normalOffset = true;
@@ -595,7 +599,12 @@ export class ViewerAdapter {
   }
 
   private async loadTileset(source: TilesetSource): Promise<Cesium3DTileset> {
-    const tileset = await Cesium3DTileset.fromUrl(source.url, { maximumScreenSpaceError: 16 });
+    // With texture levels (bl-texture-lod) the cache decides how much detail a device keeps.
+    const tileset = await Cesium3DTileset.fromUrl(source.url, {
+      maximumScreenSpaceError: 16,
+      cacheBytes: this.tileCacheBytes,
+      maximumCacheOverflowBytes: this.tileCacheBytes / 2,
+    });
     tileset.customShader = this.sunShader;
     this.viewer.scene.primitives.add(tileset);
     return tileset;
@@ -618,6 +627,13 @@ export class ViewerAdapter {
 
   loadedTilesets(): LoadedTileset[] {
     return this.tilesets.map((e) => ({ label: e.source.label, url: e.source.url, loadedAtMs: e.loadedAtMs }));
+  }
+
+  /** GPU and CPU memory of the loaded tiles per visible tileset in MB (texture levels, B-054). */
+  tileMemory(): { label: string; mb: number }[] {
+    return this.tilesets
+      .filter((e) => e.tileset.show)
+      .map((e) => ({ label: e.source.label, mb: Math.round(e.tileset.totalMemoryUsageInBytes / 1e5) / 10 }));
   }
 
   /** True once the globe and every tileset finished their initial load for the current view. */

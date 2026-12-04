@@ -29,6 +29,7 @@ declare global {
       sunCheck: () => ReturnType<ViewerAdapter["sunCheck"]>;
       sceneReady: () => boolean;
       setView: (k: Keyframe) => void;
+      tileMemory: () => ReturnType<ViewerAdapter["tileMemory"]>;
     };
   }
 }
@@ -85,6 +86,7 @@ export function App() {
   const [playing, setPlaying] = useState(false);
   const [shadows, setShadows] = useState(config.shadows);
   const [delit, setDelit] = useState(false);
+  const [aiSharp, setAiSharp] = useState(false);
   const [altLoading, setAltLoading] = useState(false);
   const [shadowSource, setShadowSource] = useState<ShadowSource>(config.lod2 ? "lod2" : "mesh");
   const [analysisView, setAnalysisView] = useState(false);
@@ -106,6 +108,7 @@ export function App() {
     const adapter = new ViewerAdapter(container.current, {
       basemap: config.basemap,
       shadowMapSize: config.shadowMapSize,
+      tileCacheMb: config.tileCacheMb,
     });
     adapterRef.current = adapter;
     adapter.setShadows(config.shadows);
@@ -156,6 +159,7 @@ export function App() {
       sunCheck: () => adapter.sunCheck(),
       sceneReady: () => adapter.sceneReady(),
       setView: (k) => adapter.setView(k),
+      tileMemory: () => adapter.tileMemory(),
     };
 
     if (config.lod2) {
@@ -263,17 +267,21 @@ export function App() {
   useEffect(() => adapterRef.current?.setAnalysisView(analysisView), [analysisView]);
   useEffect(() => adapterRef.current?.setSplatView(splatView), [splatView, splatsReady]);
 
-  const onDelit = (on: boolean) => {
+  // The AI-sharpened variant (B-055) is built from the delit textures, so it implies "Entschattet".
+  const showVariant = (nextDelit: boolean, nextAi: boolean) => {
     const adapter = adapterRef.current;
-    if (!adapter || !config.alt) return;
-    setDelit(on);
+    if (!adapter) return;
+    const source = nextAi ? config.ai : nextDelit ? config.alt : null;
+    setDelit(nextDelit || nextAi);
+    setAiSharp(nextAi);
     setAltLoading(true);
     adapter
-      .showAlternative(on ? config.alt : null)
-      .then(() => adapter.setDirectScale(on ? DELIT_DIRECT_SCALE : 1))
+      .showAlternative(source)
+      .then(() => adapter.setDirectScale(source ? DELIT_DIRECT_SCALE : 1))
       .catch((e: unknown) => {
         setStatus(`Variante nicht geladen: ${String(e)}`);
         setDelit(false);
+        setAiSharp(false);
       })
       .finally(() => setAltLoading(false));
   };
@@ -367,10 +375,24 @@ export function App() {
               <input
                 type="checkbox"
                 checked={delit}
-                disabled={altLoading}
-                onChange={(e) => onDelit(e.target.checked)}
+                disabled={altLoading || aiSharp}
+                onChange={(e) => showVariant(e.target.checked, false)}
               />
               Entschattet{altLoading ? " …" : ""}
+            </label>
+          )}
+          {config.ai && (
+            <label
+              className="toggle"
+              title="Test: Fototexturen der Nahstufe mit KI (Real-ESRGAN) doppelt so fein gerechnet; Details können erfunden sein"
+            >
+              <input
+                type="checkbox"
+                checked={aiSharp}
+                disabled={altLoading}
+                onChange={(e) => showVariant(delit, e.target.checked)}
+              />
+              KI-geschärft (Test)
             </label>
           )}
         </div>
@@ -454,6 +476,12 @@ export function App() {
           <div className="row small badge">
             Textur verändert: Schatten des Bildflugs (Mitte Juni bis Anfang Juli, ca. 15:40) per Raycast aus
             der Geometrie erkannt und aufgehellt. Darstellung, keine Messung.
+          </div>
+        )}
+        {aiSharp && (
+          <div className="row small badge">
+            KI-verändert: In der Nahstufe hat Real-ESRGAN die Fotos doppelt so fein gerechnet. Feine Muster
+            können erfunden sein. Test, keine Messung.
           </div>
         )}
         <div className="row small">
