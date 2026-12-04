@@ -10,6 +10,7 @@ Messwerte und Berichte als JSON oder Markdown, auch von gescheiterten Versuchen 
 | `baseline-tum-3912_58200.json` | Inventar der TUM-Kachel Museumsinsel (E1) | `bl-inspect` (B-050) |
 | `convert-tum-3912_58200.json` | Konvertierte Varianten: Bytes, GPU-Texturspeicher, Werkzeuge | `bl-convert` (B-050) |
 | `shadows-tum-3912_58200.json` | Kosten der Schlagschatten, Flug mit und ohne Schattenkarte (relativ, SwiftShader) | Referenzflug (B-051) |
+| `delight-spike-tum-3912_58200.json` | KI-Delighting mit Intrinsic auf dem Mac mini: Laufzeit, Speicher, Schattenrest (E-AI-1) | B-029 |
 | `costs.md` | Cloud- und API-Ausgaben (D-018) | von Hand |
 
 Format eines Flug-Ergebnisses: Schema `berlin-lab/flight@1`, siehe `apps/web/src/flight/runFlight.ts`.
