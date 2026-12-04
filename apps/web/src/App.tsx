@@ -227,21 +227,24 @@ export function App() {
             Schatten
           </label>
           {config.alt && (
-            <label className="toggle" title="Textur mit KI entschattet (Intrinsic, Careaga & Aksoy)">
+            <label
+              className="toggle"
+              title="Eingebrannte Schatten des Bildflugs aus der Geometrie berechnet und aufgehellt"
+            >
               <input
                 type="checkbox"
                 checked={delit}
                 disabled={altLoading}
                 onChange={(e) => onDelit(e.target.checked)}
               />
-              KI-entschattet{altLoading ? " …" : ""}
+              Entschattet{altLoading ? " …" : ""}
             </label>
           )}
         </div>
         {delit && (
           <div className="row small badge">
-            Textur KI-verändert: eingebrannte Schatten des Bildflugs mit dem Modell Intrinsic entfernt.
-            Darstellung, keine Messung.
+            Textur verändert: Schatten des Bildflugs (Mitte Juni bis Anfang Juli, ca. 15:40) per Raycast aus
+            der Geometrie erkannt und aufgehellt. Darstellung, keine Messung.
           </div>
         )}
         <div className="row small">

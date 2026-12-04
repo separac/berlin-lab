@@ -1,0 +1,128 @@
+{
+  "schema": "berlin-lab/experiment@1",
+  "created": "2026-12-04",
+  "task": "B-052",
+  "decision": "D-027",
+  "question": "Can the photomesh geometry find and remove the cast shadows baked into the texture, where the image model of B-029 failed?",
+  "setup": {
+    "input": "MovingDrone OBJ 3912_58200_-002 (textures up to 8192 px)",
+    "tool": "bl-delight-geo",
+    "machine": "cloud container, 4 vCPU, CPU only, Embree via embreex",
+    "sun_fit": "80k random texels of the largest texture; grid az 10 deg / el 5 deg, then 1 deg around the best; score = correlation of ray-cast shadow mask with log luminance"
+  },
+  "results": {
+    "sun_at_capture": {
+      "azimuth": 239.0,
+      "elevation": 49.0,
+      "correlation": -0.5137821348116828,
+      "coarse_best": [
+        240.0,
+        50.0
+      ],
+      "samples": 80000
+    },
+    "capture_time_estimate": "mid June to early July, about 15:40 CEST (SolarCore, error < 1 deg on 15 June and 1 July)",
+    "meridian_convergence_deg": -1.2699,
+    "textures": [
+      {
+        "texture": "Mesh_3912_58200_-002-5.jpg",
+        "size": [
+          256,
+          256
+        ],
+        "texels": 2867,
+        "shadow_fraction": 0.2089,
+        "global_gain_linear": [
+          2.473,
+          2.44,
+          1.1
+        ],
+        "seconds": 0.0
+      },
+      {
+        "texture": "Mesh_3912_58200_-002-4.jpg",
+        "size": [
+          256,
+          256
+        ],
+        "texels": 11404,
+        "shadow_fraction": 0.5053,
+        "global_gain_linear": [
+          4.0,
+          4.0,
+          2.96
+        ],
+        "seconds": 0.0
+      },
+      {
+        "texture": "Mesh_3912_58200_-002-3.jpg",
+        "size": [
+          1024,
+          512
+        ],
+        "texels": 114579,
+        "shadow_fraction": 0.4616,
+        "global_gain_linear": [
+          4.0,
+          3.882,
+          1.856
+        ],
+        "seconds": 0.2
+      },
+      {
+        "texture": "Mesh_3912_58200_-002-2.jpg",
+        "size": [
+          1024,
+          1024
+        ],
+        "texels": 254267,
+        "shadow_fraction": 0.4466,
+        "global_gain_linear": [
+          4.0,
+          4.0,
+          1.733
+        ],
+        "seconds": 0.6
+      },
+      {
+        "texture": "Mesh_3912_58200_-002-1.jpg",
+        "size": [
+          4096,
+          2048
+        ],
+        "texels": 2350254,
+        "shadow_fraction": 0.4476,
+        "global_gain_linear": [
+          3.644,
+          3.768,
+          1.546
+        ],
+        "seconds": 9.2
+      },
+      {
+        "texture": "Mesh_3912_58200_-002-0.jpg",
+        "size": [
+          8192,
+          8192
+        ],
+        "texels": 26416139,
+        "shadow_fraction": 0.4196,
+        "global_gain_linear": [
+          4.0,
+          4.0,
+          2.046
+        ],
+        "seconds": 144.7
+      }
+    ],
+    "total_seconds": 196.4,
+    "peak_rss_mb": 9393,
+    "tiles": {
+      "desktop_content_bytes": 10728468,
+      "mobile_content_bytes": 7254324
+    }
+  },
+  "cross_check": "An earlier fit on the converted desktop GLB (4096 px, separate code path) found the same direction (239 / 49, r = -0.537).",
+  "verdict": "Usable. Baked tree and building shadows from the survey afternoon mostly disappear; with the shadow map at the capture time the cast shadows reappear in the same places, which confirms the fit. Limits: shadows of trees are approximate because photogrammetric crowns are blobs; dark materials wrongly in the mask get brightened (gain capped at 4x linear); some speckle at crown edges. Peak memory 9.4 GB at 8192 px is tight on a 16 GB Mac; a --max-texture option would halve it.",
+  "images": "comparison outside git: project files delight/vergleich-21-juni-0900.jpg"
+}
