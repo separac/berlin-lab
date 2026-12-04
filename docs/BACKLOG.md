@@ -56,7 +56,7 @@
 - [ ] **B-032: Mesh-Segmentierung (E-AI-2).** Multi-View-Rendering, textgesteuerte Segmentierung, Rückprojektion.
 - [ ] **B-048: Handgelabelte Stichprobe.** Etwa 300 Dreiecke oder 20 Bildausschnitte pro Klasse aus einer Kachel als Prüfdaten für B-032. *Ergebnis:* `tests/fixtures/segmentation-sample.json`.
 - [ ] **B-024: Delighting (E-AI-1).** Albedo/Schattierung für eine ganze Kachel, gestützt durch Sonnenrichtung zum Flugzeitpunkt und LoD2-Schattenmasken. *Nach:* B-029, B-032. *Zeitrahmen:* 16 h plus höchstens ein Cloud-Lauf im Deckel.
-- [ ] **B-034: Baumkronen.** Laserscan-Verfügbarkeit und Jahrgang prüfen, Kronen ableiten, Photogrammetrie-Bäume ersetzen. Rückfall: Kronen aus Baumkataster mit Höhenklassen (R-008).
+- [ ] **B-034: Baumkronen.** Laserscan-Verfügbarkeit und Jahrgang prüfen, Kronen ableiten, Photogrammetrie-Bäume ersetzen. Rückfall: Kronen aus Baumkataster mit Höhenklassen (R-008). *Stand 2026-12-04:* Rückfall umgesetzt (D-031): `bl-trees` setzt 343 Kataster-Bäume als Ellipsoide und ergänzt 119 Kronen aus dem Fotomesh (Museumsgärten fehlen im Kataster); sie werfen im LoD2-Modus Schatten, Laubbäume nur in der Laubzeit (`benchmarks/trees-tum-3912_58200.json`). Offen: Laserscan prüfen, Kronenform aus Messdaten.
 - [ ] **B-018: LoD2 als Analysegeometrie.** Koordinatengenau zum Fotomesh, unsichtbar im Explore-Modus. *Nach:* B-043. *Stand 2026-12-04:* Im Viewer wirft LoD2 unsichtbar die Schatten auf das Mesh (D-028), Schalter „Schatten aus“ und Ansicht „LoD2 zeigen“; Referenzflug relativ gemessen. Offen: Messung auf dem iPhone, Baumkronen (B-034), Sonnenstunden aus LoD2 (B-044).
 - [ ] **B-035: Besonnungsatlas (E-AI-4).** Ganze Testkachel, LoD2 plus Kronen. *Nach:* B-044, B-034.
 - [ ] **B-019: Schatten-Plausibilität.** Analytische Testkörper und mindestens drei eigene datierte Fotos. *Nach:* B-035.
@@ -72,7 +72,7 @@
 - [ ] **B-047: Agent-Testset.** 20 Fragen mit erwartetem Ort, erwarteten Tool-Aufrufen und einer automatischen Prüfung, dass jede Zahl der Antwort aus einem Tool-Ergebnis stammt. *Ergebnis:* `tests/agent-eval.json` plus Skript.
 - [ ] **B-039: Klick-Steckbrief.** Gebäudedaten plus kurze Zusammenfassung.
 - [ ] **B-040: Fenster- und Balkon-Besonnung.** *Nach:* B-032, B-035.
-- [ ] **B-026: Sonnenstunden für gewählte Punkte.** *Nach:* B-035.
+- [ ] **B-026: Sonnenstunden für gewählte Punkte.** *Nach:* B-035. *Stand 2026-12-04:* Vorgezogen ohne Atlas (D-031): Tipp auf einen Ort zeigt für den gewählten Tag Sonnenstunden, sonnige Zeiträume und eine Tagesleiste mit Gebäude- und Baumschatten, gerechnet im Browser gegen LoD2-Dachhöhen und Kronen (rund 60 ms pro Tipp). Offen: Abgleich mit dem Atlas (B-035) und mit datierten Fotos (B-019), Geräte-Test.
 - [ ] **B-022: Quellen- und Genauigkeitsanzeige im Produkt.**
 
 ## M4 — Showcase

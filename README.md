@@ -132,6 +132,20 @@ bl-texture-upscale ~/berlin-lab-data/tiles/tum-3912_58200/lod/tileset-delit.json
 
 Dann `&ai=ai:/tiles/tum-3912_58200/lod/tileset-delit-ai.json` anhängen; der Schalter „KI-geschärft (Test)“ zeigt die Variante mit Hinweis. Für das Artefakt wandelt `bl-artifact-tiles <tileset.json> --out <ziel>` die GLB-Kacheln in glTF-JSON mit eingebettetem Puffer um.
 
+Bäume als Schattenwerfer und Sonnenzeiten pro Ort (B-034, B-026, D-031): Bäume aus dem Berliner Baumkataster (WFS, wird abgerufen) plus Kronen, die nur das Fotomesh zeigt, dazu die LoD2-Dachhöhen im Rahmen der Mesh-Kachel für die Punktabfrage. Absolute Pfade, weil Node aus dem Repo heraus entpackt:
+
+```bash
+D=~/berlin-lab-data/tiles
+bl-trees --lod2 LoD2_33_391_5820_1_BE.xml LoD2_33_391_5819_1_BE.xml \
+  --bbox 391242.4 5820013.6 391626.4 5820397.1 --margin 60 --save-geojson ~/berlin-lab-data/trees-wfs.json \
+  --target $D/tum-3912_58200/mobile/tileset.json --mesh $D/tum-3912_58200/mobile/tileset.json \
+  --out $D/trees-3912_58200 --meshopt
+bl-lod2-heightmap $D/lod2-3912_58200/tileset.json --target $D/tum-3912_58200/mobile/tileset.json \
+  --window -400 -388 405 367 --cell 1 --out $D/trees-3912_58200/lod2-heights-mesh.json
+```
+
+Im Viewer `&trees=/tiles/trees-3912_58200/trees.json&analysis=/tiles/trees-3912_58200/lod2-heights-mesh.json` anhängen. Im LoD2-Modus werfen dann auch die Bäume Schatten, „Laub“ folgt der Jahreszeit (Ende April bis Anfang November), und ein Tipp auf einen Ort zeigt, wann dort an diesem Tag Sonne ist.
+
 Artefakt-Build für claude.ai: `npm run build:artifact` in `apps/web` erzeugt `dist-artifact/` mit relativen Pfaden und den Texturstufen (B-054) als Standard-Query.
 
 **Bekannte Grenzen des Gerüsts:** Die Kacheln haben noch keine LOD-Hierarchie (B-011). Ohne Internet zeigt der Viewer einen einfarbigen Globus, mit `?basemap=0` lässt sich das erzwingen.

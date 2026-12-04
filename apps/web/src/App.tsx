@@ -1,10 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { fromWallClock, type SunPosition } from "@berlin-lab/solar-core";
+import { fromWallClock, sunPosition, type SunPosition } from "@berlin-lab/solar-core";
+import { SunCard } from "./analysis/SunCard";
+import {
+  dayTimeline,
+  decodeTrees,
+  groundUnderCrown,
+  inLeafSeason,
+  isSunny,
+  type Trees,
+  type TreesDoc,
+} from "./analysis/sunTimeline";
 import { readConfig } from "./config";
 import type { Keyframe } from "./flight/referenceFlight";
 import { runReferenceFlight, type FlightResult } from "./flight/runFlight";
 import { meetsFrameGate, summarize } from "./perf/frameStats";
-import { ViewerAdapter, type ShadowSource } from "./viewer/ViewerAdapter";
+import { decodeHeightGrid, type HeightGrid, type HeightGridDoc } from "./viewer/splatShadow";
+import { MUSEUMSINSEL, ViewerAdapter, type ShadowSource } from "./viewer/ViewerAdapter";
 import { sunLook } from "./viewer/sunLook";
 
 declare global {
@@ -35,6 +46,21 @@ function instant(day: string, minutes: number): Date {
   const [year, month, d] = day.split("-").map(Number);
   const m = Math.round(minutes);
   return fromWallClock({ year, month, day: d, hour: Math.floor(m / 60) % 24, minute: m % 60 });
+}
+
+/** "21. Juni" */
+function dayLabel(day: string): string {
+  const [y, m, d] = day.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("de-DE", { day: "numeric", month: "long" });
+}
+
+/** Height above the tapped surface the sun timeline is computed for, metres (seated person). */
+const POINT_HEIGHT_M = 1;
+
+async function fetchJson<T>(url: string): Promise<T> {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
+  return (await r.json()) as T;
 }
 
 const DAY_PRESETS: { label: string; day: () => string }[] = [
@@ -68,6 +94,10 @@ export function App() {
   const [splatView, setSplatView] = useState(false);
   const [splatsReady, setSplatsReady] = useState(false);
   const [sun, setSun] = useState<SunPosition | null>(null);
+  const [trees, setTrees] = useState<Trees | null>(null);
+  const [grid, setGrid] = useState<HeightGrid | null>(null);
+  const [leaves, setLeaves] = useState(true);
+  const [point, setPoint] = useState<[number, number, number] | null>(null);
   const [status, setStatus] = useState("lädt …");
   const [frameInfo, setFrameInfo] = useState("");
   const [result, setResult] = useState<FlightResult | null>(null);
@@ -140,6 +170,28 @@ export function App() {
         .catch((e: unknown) => setStatus(`LoD2 nicht geladen: ${String(e)}`));
     }
 
+    if (config.trees) {
+      const base = new URL(config.trees, window.location.href);
+      fetchJson<TreesDoc>(config.trees)
+        .then((doc) => {
+          const t = decodeTrees(doc);
+          adapter.setAnalysisFrame(t.transform);
+          setTrees(t);
+          const abs = (rel?: string) => (rel ? new URL(rel, base).href : undefined);
+          return adapter.addTrees({
+            deciduous: abs(t.tilesets.deciduous),
+            evergreen: abs(t.tilesets.evergreen),
+          });
+        })
+        .catch((e: unknown) => setStatus(`Bäume nicht geladen: ${String(e)}`));
+    }
+    if (config.analysis) {
+      fetchJson<HeightGridDoc>(config.analysis)
+        .then((doc) => setGrid(decodeHeightGrid(doc)))
+        .catch((e: unknown) => setStatus(`Höhenkarte nicht geladen: ${String(e)}`));
+    }
+    const offPick = adapter.onPick((local) => setPoint(local));
+
     if (config.splats) {
       adapter
         .addSplats(config.splats, config.heights, config.splatBias)
@@ -157,6 +209,7 @@ export function App() {
 
     return () => {
       off();
+      offPick();
       adapter.destroy();
       adapterRef.current = null;
       delete window.__berlinLab;
@@ -178,6 +231,36 @@ export function App() {
     if (!adapter) return;
     setSun(adapter.setTime(instant(day, minutes)));
   }, [day, minutes]);
+
+  // Broadleaf crowns follow the season of the chosen day; the checkbox overrides until the day changes.
+  useEffect(() => {
+    if (trees) setLeaves(inLeafSeason(day, trees.leafSeason));
+  }, [day, trees]);
+  useEffect(() => adapterRef.current?.setLeaves(leaves), [leaves]);
+  // A tap on a tree means "under this tree".
+  const spot = useMemo(
+    () => (point && trees ? groundUnderCrown(trees.crowns, point) : point),
+    [point, trees],
+  );
+  useEffect(() => adapterRef.current?.setMarker(spot), [spot]);
+
+  // Sun timeline of the tapped point: a few hundred rays, milliseconds, so it runs on tap.
+  const timeline = useMemo(() => {
+    if (!spot || (!grid && !trees)) return null;
+    const p: [number, number, number] = [spot[0], spot[1], spot[2] + POINT_HEIGHT_M];
+    // Apparent elevation: refraction lifts the low sun, and sunrise and sunset match the usual tables.
+    return dayTimeline({ grid, crowns: trees?.crowns ?? [], leaves }, p, (m) => {
+      const s = sunPosition(instant(day, m), MUSEUMSINSEL);
+      return { azimuth: s.azimuth, elevation: s.apparentElevation };
+    });
+  }, [spot, grid, trees, leaves, day]);
+  const nowSunny = timeline
+    ? isSunny(
+        timeline.samples[Math.min(timeline.samples.length - 1, Math.floor(minutes / timeline.stepMin))]
+          .exposure,
+      )
+    : true;
+  useEffect(() => adapterRef.current?.setMarkerSunny(nowSunny), [nowSunny]);
 
   useEffect(() => adapterRef.current?.setShadows(shadows), [shadows]);
   useEffect(() => adapterRef.current?.setShadowSource(shadowSource), [shadowSource]);
@@ -224,6 +307,19 @@ export function App() {
     <>
       <div ref={container} className="viewer" />
       <div className="panel">
+        {timeline && (
+          <SunCard
+            timeline={timeline}
+            dayLabel={dayLabel(day)}
+            minutes={minutes}
+            leaves={leaves}
+            onSeek={(m) => {
+              setPlaying(false);
+              setMinutes(Math.max(0, Math.min(24 * 60 - 1, m)));
+            }}
+            onClose={() => setPoint(null)}
+          />
+        )}
         <div className="row">
           <button
             type="button"
@@ -331,6 +427,20 @@ export function App() {
               />
               LoD2 zeigen
             </label>
+            {trees && (
+              <label
+                className="toggle"
+                title="Laubbäume tragen Laub (automatisch von Ende April bis Anfang November)"
+              >
+                <input type="checkbox" checked={leaves} onChange={(e) => setLeaves(e.target.checked)} />
+                Laub
+              </label>
+            )}
+          </div>
+        )}
+        {!timeline && (grid || trees) && (
+          <div className="row small badge">
+            Tipp: Auf einen Ort tippen zeigt, wann dort an diesem Tag Sonne ist.
           </div>
         )}
         {config.splats && (

@@ -38,6 +38,7 @@ bl-lod2-heightmap = "berlin_lab_pipeline.lod2_heightmap:main"
 bl-texture-lod = "berlin_lab_pipeline.texture_lod:main"
 bl-texture-upscale = "berlin_lab_pipeline.upscale:main"
 bl-artifact-tiles = "berlin_lab_pipeline.artifact_tiles:main"
+bl-trees = "berlin_lab_pipeline.trees:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
