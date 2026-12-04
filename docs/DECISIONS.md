@@ -282,6 +282,18 @@ Alle Pipeline- und AI-Schritte laufen zuerst lokal auf Caspars Mac mini M4 (PyTo
 
 **Folgen:** Bild und Zahlen stammen aus derselben Geometrie. Die Karte nennt Sonnenstunden, sonnige Zeiträume und die Ursache des Schattens (Baum, Gebäude, kahle Äste) und ist als berechnet gekennzeichnet. Grenzen: Kronenform und -ansatz sind geschätzt; kahle Laubbäume werfen gar keinen Schatten statt eines lichten; Gebäude weiter als etwa 350 m fehlen; Mesh-Kronen nur innerhalb der Mesh-Kachel. Rückfall für die Bäume: Laserscan-Kronen ersetzen die Ellipsoide, sobald B-034 einen brauchbaren Datensatz findet. Betroffen: B-034, B-026, B-018, R-008, `benchmarks/trees-tum-3912_58200.json`.
 
+## D-032 — Varianten als Achsen, Vergleich A/B statt Einzelschalter
+
+**Status:** entschieden · **Datum:** 2026-12-04
+
+**Kontext:** Mit PR 6 bis 12 kamen für jeden Test eigene Schalter dazu: Schatten an/aus, Schattenquelle LoD2/Fotomesh, „LoD2 zeigen“, Darstellung Mesh/Splats, „Entschattet“, „KI-geschärft (Test)“, Laub. Caspar fand es zu viele Knöpfe, um Varianten zu vergleichen und die besten zu bestätigen. Weitere Varianten (KI-Detailtexturen) kommen dazu.
+
+**Optionen:** (a) Schalter nur umsortieren; (b) Varianten als wenige Achsen mit sich ausschließenden Optionen, darüber benannte Varianten und Vergleiche; (c) geteilter Bildschirm mit zwei Varianten nebeneinander.
+
+**Entscheidung:** (b). Vier Achsen: Schatten aus (LoD2, Fotomesh, aus), Darstellung (Fotomesh, Splats, LoD2-Modell), Textur (Original, entschattet, KI-geschärft), Laub (nach Datum, an, aus). Darüber benannte Varianten („Bester Stand“ = LoD2-Schatten auf entschattetem Mesh, „Rohes Fotomesh“, „Rechenmodell“, „Splats“, „KI-Test“) und Vergleiche, die genau eine Achse gegen den besten Stand ändern; A und B wechseln per Knopf oder Taste V am selben Bildausschnitt. Feste Testszenen setzen Datum und Uhrzeit. Die Einzelschalter liegen eingeklappt unter „Einzeln einstellen“, dort startet auch ein eigener Vergleich. Varianten, Uhrzeit und eine gemerkte Kamera stehen im Hash der URL (`#a=lod2.mesh.delit.auto&b=…&t=…&cam=…`), die Datenquellen bleiben in der Query. Optionen ohne geladene Daten werden ausgeblendet. (c) verworfen: Schattenquelle und Texturen gelten für die ganze Szene, ein Split bräuchte zwei Renderer.
+
+**Folgen:** Ein Vergleich braucht zwei Klicks, das Umschalten ist nach dem ersten Laden sofort (Texturvarianten bleiben im Speicher). Eine neue Variante ist eine Option in `variants.ts` mit Datenquelle; Varianten, Vergleiche, Link und Expertenbereich übernehmen sie. `window.__berlinLab.setVariant()` erlaubt Screenshot-Reihen per Playwright. Der Standard ist jetzt die entschattete Textur, wenn sie geladen ist. Betroffen: B-056, B-018, B-052, B-053, B-055.
+
 ## Offene Entscheidungen
 
 - ~~O-001: Darf das amtliche 2025er Mesh in einer frei zugänglichen App und einem CDN als Ableitung bereitgestellt werden?~~ Entfällt bis zur Veröffentlichung (D-012).

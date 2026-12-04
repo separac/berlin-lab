@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fromWallClock, sunPosition, type SunPosition } from "@berlin-lab/solar-core";
 import { SunCard } from "./analysis/SunCard";
 import {
@@ -10,13 +10,33 @@ import {
   type Trees,
   type TreesDoc,
 } from "./analysis/sunTimeline";
-import { readConfig } from "./config";
+import { readConfig, type TilesetSource } from "./config";
 import type { Keyframe } from "./flight/referenceFlight";
 import { runReferenceFlight, type FlightResult } from "./flight/runFlight";
 import { meetsFrameGate, summarize } from "./perf/frameStats";
 import { decodeHeightGrid, type HeightGrid, type HeightGridDoc } from "./viewer/splatShadow";
-import { MUSEUMSINSEL, ViewerAdapter, type ShadowSource } from "./viewer/ViewerAdapter";
+import { MUSEUMSINSEL, ViewerAdapter } from "./viewer/ViewerAdapter";
 import { sunLook } from "./viewer/sunLook";
+import {
+  AXES,
+  BEST,
+  availableComparisons,
+  availableOptions,
+  availablePresets,
+  decodeState,
+  decodeVariant,
+  describe,
+  differingAxes,
+  encodeState,
+  normalize,
+  optionLabel,
+  sameVariant,
+  variantName,
+  type CameraView,
+  type Features,
+  type TextureOption,
+  type Variant,
+} from "./variants";
 
 declare global {
   interface Window {
@@ -30,12 +50,32 @@ declare global {
       sceneReady: () => boolean;
       setView: (k: Keyframe) => void;
       tileMemory: () => ReturnType<ViewerAdapter["tileMemory"]>;
+      /** Show one variant, e.g. "lod2.mesh.delit.auto" (axis order as in variants.ts). */
+      setVariant: (encoded: string) => void;
     };
   }
 }
 
 const config = readConfig();
 const T0 = performance.now();
+
+const FEATURES: Features = {
+  lod2: config.lod2 !== null,
+  splats: config.splats !== null,
+  alt: config.alt !== null,
+  ai: config.ai !== null,
+  trees: config.trees !== null,
+};
+
+/** Tileset behind each texture option; null is the first tileset itself. */
+const TEXTURE_SOURCE: Record<TextureOption, TilesetSource | null> = {
+  original: null,
+  delit: config.alt,
+  ai: config.ai,
+};
+
+const DEFAULT_VARIANT = normalize(config.shadows ? BEST : { ...BEST, shadow: "off" }, FEATURES);
+const INITIAL = decodeState(window.location.hash, DEFAULT_VARIANT);
 
 /** Date as YYYY-MM-DD in local time (the browser is assumed to be in or near Berlin). */
 function isoDay(d: Date): string {
@@ -54,6 +94,11 @@ function dayLabel(day: string): string {
   return new Date(y, m - 1, d).toLocaleDateString("de-DE", { day: "numeric", month: "long" });
 }
 
+function clock(minutes: number): string {
+  const m = Math.round(minutes);
+  return `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+}
+
 /** Height above the tapped surface the sun timeline is computed for, metres (seated person). */
 const POINT_HEIGHT_M = 1;
 
@@ -63,10 +108,15 @@ async function fetchJson<T>(url: string): Promise<T> {
   return (await r.json()) as T;
 }
 
-const DAY_PRESETS: { label: string; day: () => string }[] = [
+/**
+ * Fixed test scenes: the same date and time as the comparison pictures in the project,
+ * so variants are judged under the same light. "Heute" keeps the time.
+ */
+const SCENES: { label: string; day: () => string; minutes?: number }[] = [
   { label: "Heute", day: () => isoDay(new Date()) },
-  { label: "21. Juni", day: () => `${new Date().getFullYear()}-06-21` },
-  { label: "21. Dez.", day: () => `${new Date().getFullYear()}-12-21` },
+  { label: "21. Juni 9:00", day: () => `${new Date().getFullYear()}-06-21`, minutes: 9 * 60 },
+  { label: "21. Juni 18:30", day: () => `${new Date().getFullYear()}-06-21`, minutes: 18 * 60 + 30 },
+  { label: "21. Dez. 12:00", day: () => `${new Date().getFullYear()}-12-21`, minutes: 12 * 60 },
 ];
 
 /** Simulated minutes per real second while the day animation runs. */
@@ -78,29 +128,47 @@ const PLAY_SPEED = 90;
  */
 const DELIT_DIRECT_SCALE = 1.8;
 
+interface Compare {
+  a: Variant;
+  b: Variant | null;
+  show: "a" | "b";
+}
+
 export function App() {
   const container = useRef<HTMLDivElement>(null);
   const adapterRef = useRef<ViewerAdapter | null>(null);
-  const [day, setDay] = useState(() => isoDay(new Date()));
-  const [minutes, setMinutes] = useState(12 * 60);
+  const [day, setDay] = useState(() => INITIAL.time?.slice(0, 10) ?? isoDay(new Date()));
+  const [minutes, setMinutes] = useState(() => {
+    if (!INITIAL.time) return 12 * 60;
+    const [h, m] = INITIAL.time.slice(11).split(":").map(Number);
+    return h * 60 + m;
+  });
   const [playing, setPlaying] = useState(false);
-  const [shadows, setShadows] = useState(config.shadows);
-  const [delit, setDelit] = useState(false);
-  const [aiSharp, setAiSharp] = useState(false);
-  const [altLoading, setAltLoading] = useState(false);
-  const [shadowSource, setShadowSource] = useState<ShadowSource>(config.lod2 ? "lod2" : "mesh");
-  const [analysisView, setAnalysisView] = useState(false);
+  const [compare, setCompare] = useState<Compare>(() => ({
+    a: normalize(INITIAL.a, FEATURES),
+    b: INITIAL.b ? normalize(INITIAL.b, FEATURES) : null,
+    show: INITIAL.show,
+  }));
+  const [camera, setCamera] = useState<CameraView | null>(INITIAL.camera);
+  const [textureShown, setTextureShown] = useState<TextureOption>("original");
+  const [textureLoading, setTextureLoading] = useState(false);
+  // Counts tileset loads, so the texture variant is applied again once the viewer has its tilesets.
+  const [tilesReady, setTilesReady] = useState(0);
   const [lod2Ready, setLod2Ready] = useState(false);
-  const [splatView, setSplatView] = useState(false);
   const [splatsReady, setSplatsReady] = useState(false);
   const [sun, setSun] = useState<SunPosition | null>(null);
   const [trees, setTrees] = useState<Trees | null>(null);
   const [grid, setGrid] = useState<HeightGrid | null>(null);
-  const [leaves, setLeaves] = useState(true);
   const [point, setPoint] = useState<[number, number, number] | null>(null);
   const [status, setStatus] = useState("lädt …");
   const [frameInfo, setFrameInfo] = useState("");
   const [result, setResult] = useState<FlightResult | null>(null);
+
+  const active = compare.show === "b" && compare.b ? compare.b : compare.a;
+  const setActive = useCallback(
+    (v: Variant) => setCompare((c) => (c.show === "b" && c.b ? { ...c, b: v } : { ...c, a: v })),
+    [],
+  );
 
   // The viewer lives outside React state; React only owns the controls (CLAUDE.md rule 1).
   useEffect(() => {
@@ -114,7 +182,7 @@ export function App() {
     adapter.setShadows(config.shadows);
 
     let firstUsable: number | null = null;
-    // Live frame time (median of the last two seconds) to compare mesh and splats on a device.
+    // Live frame time (median of the last two seconds) to compare variants on a device.
     let lastFrame = performance.now();
     let frameTimes: number[] = [];
     let lastReport = lastFrame;
@@ -160,10 +228,11 @@ export function App() {
       sceneReady: () => adapter.sceneReady(),
       setView: (k) => adapter.setView(k),
       tileMemory: () => adapter.tileMemory(),
+      setVariant: (encoded) =>
+        setCompare({ a: normalize(decodeVariant(encoded, DEFAULT_VARIANT), FEATURES), b: null, show: "a" }),
     };
 
     if (config.lod2) {
-      adapter.setShadowSource("lod2");
       adapter
         .addLod2(config.lod2, config.lod2Bias)
         .then(() => setLod2Ready(true))
@@ -202,7 +271,10 @@ export function App() {
     Promise.all(config.tilesets.map((t) => adapter.addTileset(t, T0)))
       .catch((e: unknown) => setStatus(`Tileset-Fehler: ${String(e)}`))
       .finally(() => {
-        if (config.focus && !config.autorun) adapter.focusFirstTileset();
+        // A camera from the URL wins over the default view, so a shared link shows the same picture.
+        if (INITIAL.camera && !config.autorun) adapter.setView({ t: 0, ...INITIAL.camera });
+        else if (config.focus && !config.autorun) adapter.focusFirstTileset();
+        if (adapterRef.current === adapter) setTilesReady((n) => n + 1);
         if (window.__berlinLab) window.__berlinLab.ready = true;
         if (config.autorun) void runFlight();
       });
@@ -232,10 +304,9 @@ export function App() {
     setSun(adapter.setTime(instant(day, minutes)));
   }, [day, minutes]);
 
-  // Broadleaf crowns follow the season of the chosen day; the checkbox overrides until the day changes.
-  useEffect(() => {
-    if (trees) setLeaves(inLeafSeason(day, trees.leafSeason));
-  }, [day, trees]);
+  // Broadleaf crowns follow the season of the chosen day unless the variant fixes them.
+  const leaves =
+    active.leaves === "auto" ? (trees ? inLeafSeason(day, trees.leafSeason) : true) : active.leaves === "on";
   useEffect(() => adapterRef.current?.setLeaves(leaves), [leaves]);
   // A tap on a tree means "under this tree".
   const spot = useMemo(
@@ -262,29 +333,41 @@ export function App() {
     : true;
   useEffect(() => adapterRef.current?.setMarkerSunny(nowSunny), [nowSunny]);
 
-  useEffect(() => adapterRef.current?.setShadows(shadows), [shadows]);
-  useEffect(() => adapterRef.current?.setShadowSource(shadowSource), [shadowSource]);
-  useEffect(() => adapterRef.current?.setAnalysisView(analysisView), [analysisView]);
-  useEffect(() => adapterRef.current?.setSplatView(splatView), [splatView, splatsReady]);
-
-  // The AI-sharpened variant (B-055) is built from the delit textures, so it implies "Entschattet".
-  const showVariant = (nextDelit: boolean, nextAi: boolean) => {
+  // The active variant drives the renderer; one effect per axis.
+  useEffect(() => {
     const adapter = adapterRef.current;
     if (!adapter) return;
-    const source = nextAi ? config.ai : nextDelit ? config.alt : null;
-    setDelit(nextDelit || nextAi);
-    setAiSharp(nextAi);
-    setAltLoading(true);
+    adapter.setShadows(active.shadow !== "off");
+    adapter.setShadowSource(active.shadow === "mesh" ? "mesh" : "lod2");
+  }, [active.shadow]);
+  useEffect(() => {
+    adapterRef.current?.setAnalysisView(active.geometry === "lod2");
+    adapterRef.current?.setSplatView(active.geometry === "splats");
+  }, [active.geometry, splatsReady, lod2Ready]);
+
+  // Texture sets are loaded on first use and then kept, so flipping A/B is instant afterwards.
+  const textureRequest = useRef(0);
+  useEffect(() => {
+    const adapter = adapterRef.current;
+    if (!adapter || !tilesReady) return;
+    const wanted = active.texture;
+    const source = TEXTURE_SOURCE[wanted];
+    const id = ++textureRequest.current;
+    setTextureLoading(true);
     adapter
       .showAlternative(source)
-      .then(() => adapter.setDirectScale(source ? DELIT_DIRECT_SCALE : 1))
-      .catch((e: unknown) => {
-        setStatus(`Variante nicht geladen: ${String(e)}`);
-        setDelit(false);
-        setAiSharp(false);
+      .then(() => {
+        if (id !== textureRequest.current) return;
+        adapter.setDirectScale(source ? DELIT_DIRECT_SCALE : 1);
+        setTextureShown(wanted);
       })
-      .finally(() => setAltLoading(false));
-  };
+      .catch((e: unknown) => {
+        if (id === textureRequest.current) setStatus(`Textur nicht geladen: ${String(e)}`);
+      })
+      .finally(() => {
+        if (id === textureRequest.current) setTextureLoading(false);
+      });
+  }, [active.texture, tilesReady]);
 
   // Day animation: advance the clock with requestAnimationFrame, wrap at midnight.
   useEffect(() => {
@@ -299,9 +382,47 @@ export function App() {
     return () => cancelAnimationFrame(id);
   }, [playing]);
 
+  // The URL hash carries variants, time and a stored camera, so a link reproduces the view.
   const shown = Math.round(minutes);
-  const hh = String(Math.floor(shown / 60) % 24).padStart(2, "0");
-  const mm = String(shown % 60).padStart(2, "0");
+  useEffect(() => {
+    if (playing) return;
+    const hash = encodeState({ ...compare, time: `${day}T${clock(shown)}`, camera });
+    window.history.replaceState(null, "", `#${hash}`);
+  }, [compare, day, shown, camera, playing]);
+
+  // Key V flips between A and B (keys while typing in a field are left alone).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "SELECT" || t.tagName === "TEXTAREA")) return;
+      if (e.key === "v" || e.key === "V") {
+        setCompare((c) => (c.b ? { ...c, show: c.show === "a" ? "b" : "a" } : c));
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const presets = availablePresets(FEATURES);
+  const comparisons = availableComparisons(FEATURES);
+  const compareId = compare.b
+    ? (comparisons.find((c) => sameVariant(c.a, compare.a) && sameVariant(c.b, compare.b!))?.id ?? "custom")
+    : "";
+  const diff = compare.b ? differingAxes(compare.a, compare.b) : [];
+  const axesShown = AXES.map((axis) => ({ axis, options: availableOptions(axis, FEATURES) })).filter(
+    (x) => x.options.length > 1,
+  );
+  const notReady = (value: string) =>
+    (value === "lod2" && !lod2Ready) || (value === "splats" && !splatsReady);
+
+  const copyLink = () => {
+    const url = window.location.href;
+    navigator.clipboard
+      ?.writeText(url)
+      .then(() => setStatus("Link kopiert"))
+      .catch(() => setStatus("Link steht in der Adresszeile"));
+    if (!navigator.clipboard) setStatus("Link steht in der Adresszeile");
+  };
 
   return (
     <>
@@ -331,10 +452,7 @@ export function App() {
           </button>
           <label className="time">
             <span>
-              <strong>
-                {hh}:{mm}
-              </strong>{" "}
-              Uhr
+              <strong>{clock(shown)}</strong> Uhr
               {sun && (
                 <span className="sun">
                   {" "}
@@ -358,137 +476,204 @@ export function App() {
         </div>
         <div className="row">
           <input type="date" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} />
-          {DAY_PRESETS.map((p) => (
-            <button key={p.label} type="button" className="chip" onClick={() => setDay(p.day())}>
-              {p.label}
-            </button>
-          ))}
-          <label className="toggle">
-            <input type="checkbox" checked={shadows} onChange={(e) => setShadows(e.target.checked)} />
-            Schatten
-          </label>
-          {config.alt && (
-            <label
-              className="toggle"
-              title="Eingebrannte Schatten des Bildflugs aus der Geometrie berechnet und aufgehellt"
-            >
-              <input
-                type="checkbox"
-                checked={delit}
-                disabled={altLoading || aiSharp}
-                onChange={(e) => showVariant(e.target.checked, false)}
-              />
-              Entschattet{altLoading ? " …" : ""}
-            </label>
-          )}
-          {config.ai && (
-            <label
-              className="toggle"
-              title="Test: Fototexturen der Nahstufe mit KI (Real-ESRGAN) doppelt so fein gerechnet; Details können erfunden sein"
-            >
-              <input
-                type="checkbox"
-                checked={aiSharp}
-                disabled={altLoading}
-                onChange={(e) => showVariant(delit, e.target.checked)}
-              />
-              KI-geschärft (Test)
-            </label>
-          )}
-        </div>
-        {config.lod2 && (
-          <div className="row">
-            <span className="label">Schatten aus</span>
-            <button
-              type="button"
-              className={`chip${shadowSource === "lod2" ? " on" : ""}`}
-              aria-pressed={shadowSource === "lod2"}
-              disabled={!lod2Ready}
-              title="Amtliche LoD2-Gebäude werfen die Schatten (unsichtbar, geprüfte Geometrie)"
-              onClick={() => setShadowSource("lod2")}
-            >
-              LoD2-Gebäuden
-            </button>
-            <button
-              type="button"
-              className={`chip${shadowSource === "mesh" ? " on" : ""}`}
-              aria-pressed={shadowSource === "mesh"}
-              title="Das Fotomesh wirft die Schatten selbst, mit Bäumen, aber ungeprüft"
-              onClick={() => setShadowSource("mesh")}
-            >
-              Fotomesh
-            </button>
-            <label className="toggle" title="LoD2-Gebäude statt Fotomesh zeigen">
-              <input
-                type="checkbox"
-                checked={analysisView}
-                disabled={!lod2Ready}
-                onChange={(e) => setAnalysisView(e.target.checked)}
-              />
-              LoD2 zeigen
-            </label>
-            {trees && (
-              <label
-                className="toggle"
-                title="Laubbäume tragen Laub (automatisch von Ende April bis Anfang November)"
+          {SCENES.map((s) => {
+            const on = day === s.day() && (s.minutes === undefined || s.minutes === shown);
+            return (
+              <button
+                key={s.label}
+                type="button"
+                className={`chip${on ? " on" : ""}`}
+                aria-pressed={on}
+                onClick={() => {
+                  setDay(s.day());
+                  if (s.minutes !== undefined) {
+                    setPlaying(false);
+                    setMinutes(s.minutes);
+                  }
+                }}
               >
-                <input type="checkbox" checked={leaves} onChange={(e) => setLeaves(e.target.checked)} />
-                Laub
-              </label>
+                {s.label}
+              </button>
+            );
+          })}
+        </div>
+        {presets.length > 1 && (
+          <div className="row">
+            <span className="label">{compare.b ? `Variante ${compare.show.toUpperCase()}` : "Variante"}</span>
+            {presets.map((p) => {
+              const on = sameVariant(p.variant, active);
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  className={`chip${on ? " on" : ""}`}
+                  aria-pressed={on}
+                  title={p.title}
+                  onClick={() => setActive(p.variant)}
+                >
+                  {p.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
+        {comparisons.length > 0 && (
+          <div className="row">
+            <label className="label" htmlFor="compare">
+              Vergleich
+            </label>
+            <select
+              id="compare"
+              value={compareId}
+              onChange={(e) => {
+                const id = e.target.value;
+                if (id === "")
+                  setCompare((c) => ({ a: c.show === "b" && c.b ? c.b : c.a, b: null, show: "a" }));
+                const c = comparisons.find((x) => x.id === id);
+                if (c) setCompare({ a: c.a, b: c.b, show: "a" });
+              }}
+            >
+              <option value="">Keiner</option>
+              {comparisons.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.label}
+                </option>
+              ))}
+              {compareId === "custom" && <option value="custom">Eigener Vergleich</option>}
+            </select>
+            {compare.b && (
+              <div
+                className="ab"
+                role="group"
+                aria-label="Variante A oder B zeigen"
+                title="Taste V wechselt zwischen A und B"
+              >
+                {(["a", "b"] as const).map((slot) => {
+                  const v = slot === "a" ? compare.a : compare.b!;
+                  return (
+                    <button
+                      key={slot}
+                      type="button"
+                      className={`chip${compare.show === slot ? " on" : ""}`}
+                      aria-pressed={compare.show === slot}
+                      title={describe(v, FEATURES)}
+                      onClick={() => setCompare((c) => ({ ...c, show: slot }))}
+                    >
+                      <strong>{slot.toUpperCase()}</strong>{" "}
+                      {diff.length > 0 && diff.length <= 2
+                        ? diff.map((k) => optionLabel(k, v[k])).join(", ")
+                        : variantName(v, FEATURES)}
+                    </button>
+                  );
+                })}
+              </div>
             )}
           </div>
         )}
+        {compare.b && (diff.length === 0 || diff.length > 2) && (
+          <div className="row small hint">
+            {diff.length === 0
+              ? "A und B sind gleich: unter „Einzeln einstellen“ eine Einstellung ändern."
+              : `Unterschied: ${describe(compare.a, FEATURES, diff)} ↔ ${describe(compare.b, FEATURES, diff)}`}
+          </div>
+        )}
         {!timeline && (grid || trees) && (
-          <div className="row small badge">
+          <div className="row small hint">
             Tipp: Auf einen Ort tippen zeigt, wann dort an diesem Tag Sonne ist.
           </div>
         )}
-        {config.splats && (
-          <div className="row">
-            <span className="label">Darstellung</span>
-            <button
-              type="button"
-              className={`chip${!splatView ? " on" : ""}`}
-              aria-pressed={!splatView}
-              onClick={() => setSplatView(false)}
-            >
-              Mesh
-            </button>
-            <button
-              type="button"
-              className={`chip${splatView ? " on" : ""}`}
-              aria-pressed={splatView}
-              disabled={!splatsReady}
-              title="Gaussian Splats aus der entschatteten Textur, im Ausschnitt statt des Meshes"
-              onClick={() => setSplatView(true)}
-            >
-              Splats{splatsReady ? "" : " …"}
-            </button>
-          </div>
-        )}
-        {splatView && (
+        {active.geometry === "splats" && (
           <div className="row small badge">
             Splats im Ausschnitt aus dem Fotomesh abgeleitet (ein Fleck pro Texturstück, entschattete Textur);
             Schatten aus LoD2-Dächern per Höhenkarte. Technik-Test, kein Mehr an Fotorealismus.
           </div>
         )}
-        {delit && (
+        {active.geometry !== "lod2" && (textureShown === "delit" || textureShown === "ai") && (
           <div className="row small badge">
             Textur verändert: Schatten des Bildflugs (Mitte Juni bis Anfang Juli, ca. 15:40) per Raycast aus
             der Geometrie erkannt und aufgehellt. Darstellung, keine Messung.
           </div>
         )}
-        {aiSharp && (
+        {active.geometry !== "lod2" && textureShown === "ai" && (
           <div className="row small badge">
             KI-verändert: In der Nahstufe hat Real-ESRGAN die Fotos doppelt so fein gerechnet. Feine Muster
             können erfunden sein. Test, keine Messung.
           </div>
         )}
+        <details className="expert">
+          <summary>
+            Einzeln einstellen
+            {compare.b ? ` (Variante ${compare.show.toUpperCase()})` : ""}
+          </summary>
+          {axesShown.map(({ axis, options }) => (
+            <div className="row" key={axis.key}>
+              <span className="label axis">{axis.label}</span>
+              {options.map((o) => {
+                const on = active[axis.key] === o.value;
+                const loading = axis.key === "texture" && on && textureLoading;
+                return (
+                  <button
+                    key={o.value}
+                    type="button"
+                    className={`chip${on ? " on" : ""}`}
+                    aria-pressed={on}
+                    title={o.title}
+                    disabled={axis.key === "geometry" && notReady(o.value)}
+                    onClick={() => setActive({ ...active, [axis.key]: o.value })}
+                  >
+                    {o.label}
+                    {loading ? " …" : ""}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
+          <div className="row small">
+            {!compare.b ? (
+              <button
+                type="button"
+                title="Die aktuelle Variante als A und B übernehmen, dann B einzeln ändern"
+                onClick={() => setCompare((c) => ({ a: c.a, b: c.a, show: "b" }))}
+              >
+                Eigenen Vergleich starten
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() =>
+                  setCompare((c) => ({ a: c.show === "b" && c.b ? c.b : c.a, b: null, show: "a" }))
+                }
+              >
+                Vergleich beenden
+              </button>
+            )}
+            <button
+              type="button"
+              title="Kamera in den Link übernehmen, damit dieselbe Ansicht wieder geöffnet werden kann"
+              onClick={() => {
+                const a = adapterRef.current;
+                if (a) setCamera(a.getView());
+                setStatus("Ansicht im Link gespeichert");
+              }}
+            >
+              Ansicht merken
+            </button>
+            {camera && (
+              <button type="button" onClick={() => adapterRef.current?.setView({ t: 0, ...camera })}>
+                Zur gemerkten Ansicht
+              </button>
+            )}
+            <button type="button" onClick={copyLink}>
+              Link kopieren
+            </button>
+            <button type="button" onClick={() => void window.__berlinLab?.runFlight()}>
+              Referenzflug
+            </button>
+          </div>
+        </details>
         <div className="row small">
-          <button type="button" onClick={() => void window.__berlinLab?.runFlight()}>
-            Referenzflug
-          </button>
           <span className="status">
+            {textureLoading ? "Textur lädt … · " : ""}
             {status}
             {frameInfo && ` · ${frameInfo}`}
           </span>
