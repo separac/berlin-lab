@@ -90,6 +90,8 @@ Dann `http://localhost:5173/?tiles=tum:/tiles/tum-3912_58200/desktop/tileset.jso
 
 Sonne und Schatten (B-051): Datum, Uhrzeit und ▶ (Tagesablauf) im Panel; `&shadows=0` schaltet die Schlagschatten aus, `&shadowmap=512|1024|2048|4096` setzt die Größe der Schattenkarte (Standard 1024 auf Touch-Geräten, sonst 2048).
 
+Eingebrannte Schatten entfernen (B-052, D-027): `pip install -e "pipelines[delight]"`, dann `bl-delight-geo $O --out ~/berlin-lab-data/raw/mesh/tum-delit/3912_58200_-002` (schätzt die Sonne zur Aufnahmezeit, rund 3 min, bis 9,4 GB Speicher) und die Ausgabe-OBJ wie oben mit `bl-convert` umwandeln. Im Viewer `&alt=delit:/tiles/…/tileset-delit.json` anhängen, dann erscheint der Schalter „Entschattet“.
+
 Artefakt-Build für claude.ai: `npm run build:artifact` in `apps/web` erzeugt `dist-artifact/` mit relativen Pfaden und der Mobile-Kachel als Standard-Query.
 
 **Bekannte Grenzen des Gerüsts:** LoD2 liegt als CityGML vor und hat noch keinen Konverter; `bl-convert` kann vorerst nur OBJ. Die Kacheln haben noch keine LOD-Hierarchie (B-011). Ohne Internet zeigt der Viewer einen einfarbigen Globus, mit `?basemap=0` lässt sich das erzwingen.

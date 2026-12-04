@@ -222,6 +222,18 @@ Alle Pipeline- und AI-Schritte laufen zuerst lokal auf Caspars Mac mini M4 (PyTo
 
 **Folgen:** Das ist eine Darstellung, keine geprüfte Analyse: Bäume und Fassaden aus der Photogrammetrie werfen ungenaue Schatten, und die eingebrannten Schatten des Bildflugs bleiben sichtbar (doppelte Schatten). Aussagen wie „hier ist um 17 Uhr Sonne“ kommen weiter aus LoD2 plus Kronen (B-018, B-035). Delighting (B-029) entfernt die eingebrannten Schatten; danach wird der Sonnen-Anteil im Shader stärker gewichtet (`setDirectScale`).
 
+## D-027 — Eingebrannte Schatten über die Geometrie entfernen
+
+**Status:** entschieden · **Datum:** 2026-12-04
+
+**Kontext:** Live-Schatten (D-026) auf der Fototextur ergeben doppelte Schatten, weil die Schatten des Bildflugs eingebrannt sind. Das Bildmodell Intrinsic (B-029) hellte sie nur um 45 % auf: Der Texturatlas besteht aus kleinen Inseln ohne Bildzusammenhang.
+
+**Optionen:** (a) größeres oder anderes Bildmodell; (b) Delighting in den Original-Luftbildern vor dem Texturieren (Bilder liegen nicht vor); (c) Schattenmaske aus der eigenen Geometrie mit der Sonnenrichtung zur Aufnahmezeit.
+
+**Entscheidung:** (c), als Pipeline-Schritt `bl-delight-geo` vor `bl-convert`. Die Sonnenrichtung wird aus der Textur geschätzt: Die Richtung, deren Raycast-Schattenmaske am stärksten mit dunklen Texeln korreliert, ist die Sonne beim Flug (Museumsinsel: Azimut 239°, Höhe 49°). In der Maske wird pro Farbkanal mit dem lokalen Verhältnis hell/Schatten aufgehellt. Kein KI-Modell, aber eine veränderte Textur: Der Viewer zeigt sie nur auf Wunsch und kennzeichnet sie.
+
+**Folgen:** Schlagschatten von Gebäuden verschwinden weitgehend; Baumschatten sind so ungenau wie die Photogrammetrie-Kronen. Dunkle Materialien in der Maske werden mit aufgehellt (Verstärkung auf 4× begrenzt). Mit 8192er Texturen braucht der Schritt rund 9,4 GB Speicher. Die geschätzte Aufnahmezeit ist ein Nebenprodukt für die Plausibilitätsprüfung (B-019). Ein besseres Bildmodell kann später auf die Maske aufsetzen.
+
 ## Offene Entscheidungen
 
 - ~~O-001: Darf das amtliche 2025er Mesh in einer frei zugänglichen App und einem CDN als Ableitung bereitgestellt werden?~~ Entfällt bis zur Veröffentlichung (D-012).
