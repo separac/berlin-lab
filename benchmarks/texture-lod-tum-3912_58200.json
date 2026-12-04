@@ -1,0 +1,204 @@
+{
+  "schema": "berlin-lab/benchmark@1",
+  "id": "B-054/B-055 (E-AI-6)",
+  "date": "2026-12-04",
+  "hypothesis": "Nahansicht wird deutlich schärfer, wenn die volle Fotoauflösung pro sichtbarer Zelle nachgeladen wird; KI-Hochskalierung bringt darüber hinaus sichtbaren Gewinn.",
+  "data": "TUM MovingDrone 3912_58200_-002, Atlas 8192 x 8192 px plus fünf kleine",
+  "git_commit": "2f4310e",
+  "compute": "Cloud-Container (4 CPU-Kerne, keine GPU), keine Kosten",
+  "texel_cm": {
+    "mobile_2048": 40,
+    "desktop_4096": 20,
+    "texture_lod_leaves": 10.01,
+    "ai_leaves": 5.0
+  },
+  "texture_lod": {
+    "parameters": {
+      "levels": 4,
+      "leaf_scale": 1.0,
+      "pad": 4,
+      "jpeg_quality": 88,
+      "sse": 16,
+      "offset": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "levels": [
+      {
+        "level": 0,
+        "grid": 1,
+        "texture_scale": 0.125,
+        "texel_cm": 80.06,
+        "geometric_error": 12.809,
+        "tiles": 1,
+        "texture_px_max": 2048,
+        "texture_mpx_sum": 1.54,
+        "texture_mpx_mean": 1.54,
+        "bytes_sum": 5767864,
+        "bytes_max": 5767864
+      },
+      {
+        "level": 1,
+        "grid": 2,
+        "texture_scale": 0.25,
+        "texel_cm": 40.03,
+        "geometric_error": 6.405,
+        "tiles": 4,
+        "texture_px_max": 2048,
+        "texture_mpx_sum": 5.48,
+        "texture_mpx_mean": 1.37,
+        "bytes_sum": 7097108,
+        "bytes_max": 2282856
+      },
+      {
+        "level": 2,
+        "grid": 4,
+        "texture_scale": 0.5,
+        "texel_cm": 20.01,
+        "geometric_error": 3.202,
+        "tiles": 16,
+        "texture_px_max": 2048,
+        "texture_mpx_sum": 22.9,
+        "texture_mpx_mean": 1.43,
+        "bytes_sum": 10624552,
+        "bytes_max": 962188
+      },
+      {
+        "level": 3,
+        "grid": 8,
+        "texture_scale": 1.0,
+        "texel_cm": 10.01,
+        "geometric_error": 0.0,
+        "tiles": 64,
+        "texture_px_max": 2048,
+        "texture_mpx_sum": 100.18,
+        "texture_mpx_mean": 1.57,
+        "bytes_sum": 20740780,
+        "bytes_max": 500976
+      }
+    ],
+    "seconds": 89.3,
+    "output": {
+      "tileset": "tileset.json",
+      "content_dir": "tileset",
+      "bytes": 44230304
+    }
+  },
+  "texture_lod_delit": {
+    "levels": [
+      {
+        "level": 0,
+        "grid": 1,
+        "texture_scale": 0.125,
+        "texel_cm": 80.06,
+        "geometric_error": 12.809,
+        "tiles": 1,
+        "texture_px_max": 2048,
+        "texture_mpx_sum": 1.54,
+        "texture_mpx_mean": 1.54,
+        "bytes_sum": 5789872,
+        "bytes_max": 5789872
+      },
+      {
+        "level": 1,
+        "grid": 2,
+        "texture_scale": 0.25,
+        "texel_cm": 40.03,
+        "geometric_error": 6.405,
+        "tiles": 4,
+        "texture_px_max": 2048,
+        "texture_mpx_sum": 5.48,
+        "texture_mpx_mean": 1.37,
+        "bytes_sum": 7203876,
+        "bytes_max": 2316264
+      },
+      {
+        "level": 2,
+        "grid": 4,
+        "texture_scale": 0.5,
+        "texel_cm": 20.01,
+        "geometric_error": 3.202,
+        "tiles": 16,
+        "texture_px_max": 2048,
+        "texture_mpx_sum": 22.9,
+        "texture_mpx_mean": 1.43,
+        "bytes_sum": 11066992,
+        "bytes_max": 1008092
+      },
+      {
+        "level": 3,
+        "grid": 8,
+        "texture_scale": 1.0,
+        "texel_cm": 10.01,
+        "geometric_error": 0.0,
+        "tiles": 64,
+        "texture_px_max": 2048,
+        "texture_mpx_sum": 100.18,
+        "texture_mpx_mean": 1.57,
+        "bytes_sum": 22672128,
+        "bytes_max": 541536
+      }
+    ],
+    "seconds": 83.0,
+    "output": {
+      "tileset": "tileset-delit.json",
+      "content_dir": "tileset-delit",
+      "bytes": 46732868
+    }
+  },
+  "upscale": {
+    "model": {
+      "name": "realesr-general-x4v3 (Real-ESRGAN, SRVGGNetCompact)",
+      "file": "realesr-general-x4v3.pth",
+      "sha256": "8dc7edb9ac80ccdc30c3a5dca6616509367f05fbc184ad95b731f05bece96292"
+    },
+    "parameters": {
+      "factor": 2,
+      "jpeg_quality": 88,
+      "provider": "cpu",
+      "tile": 256,
+      "overlap": 16,
+      "limit": null
+    },
+    "leaves": 64,
+    "megapixels_in": 100.2,
+    "seconds": 1013.5,
+    "megapixels_per_second": 0.099,
+    "bytes": 46209844
+  },
+  "viewer": {
+    "device": "Playwright Chromium, SwiftShader, 1280 x 800, tilecache 512 MB, ohne Schatten",
+    "memory_mb_note": "Cesium totalMemoryUsageInBytes (Geometrie plus Texturen) nach dem Laden einer Ansicht in frischer Seite",
+    "overview_focus": {
+      "mobile": 43.8,
+      "desktop": 119.3,
+      "texture_lod": 101.4
+    },
+    "closeup_stairs": {
+      "mobile": 43.8,
+      "texture_lod": 522.6,
+      "texture_lod_ai": 638.6,
+      "texture_lod_tilecache_192": 261.1
+    },
+    "closeup_colonnade": {
+      "mobile": 43.8,
+      "texture_lod": 458.7,
+      "texture_lod_ai": 830.0,
+      "texture_lod_tilecache_192": 304.7
+    }
+  },
+  "visual_findings": [
+    "Treppe Alte Nationalgalerie: Stufen, Banner und Geländer erst mit Texturstufen erkennbar; iPhone-Variante verwischt sie.",
+    "Kolonnade an der Spree: Säulen und Kanten klar, Wasser unverändert.",
+    "KI-Variante: Kanten etwas knackiger und kontrastreicher, Flächen glatter (Rauschen weg); Gewinn klein gegenüber dem Sprung 40 -> 10 cm, bei rund doppeltem Speicher in der Nahansicht.",
+    "Entschattete Variante: Aufhellungsflecken der Schattenmaske (B-052) werden in voller Auflösung an Fassaden sichtbarer."
+  ],
+  "images": [
+    "/mnt/project-files/textures/vergleich-treppe.jpg",
+    "/mnt/project-files/textures/vergleich-kolonnade.jpg"
+  ],
+  "result": "Texturstufen: bestanden (visuell, Desktop). KI-Schärfung: offen, Urteil durch Caspar. iPhone-Speicher: offen.",
+  "next": "Messung auf iPhone 16 Pro mit tilecache 192; Geometrie der groben Stufen vereinfachen (B-011); KTX2 (B-013) für weniger GPU-Speicher."
+}
