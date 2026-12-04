@@ -20,6 +20,10 @@ export interface AppConfig {
   shadowMapSize: number;
   /** Alternative to the first tileset, e.g. AI-delit textures (B-029); loaded on first use. */
   alt: TilesetSource | null;
+  /** LoD2 buildings: shadow caster for the photomesh and analysis geometry (B-018). */
+  lod2: TilesetSource | null;
+  /** How far the invisible LoD2 caster is pushed away from the sun, metres (self-shadowing). */
+  lod2Bias: number;
 }
 
 /** "label:url" or a bare url; a scheme like https: is not a label. */
@@ -37,6 +41,7 @@ const SHADOW_MAP_SIZES = [512, 1024, 2048, 4096];
  * ?tiles=mesh:/data/mesh/tileset.json,lod2:/data/lod2/tileset.json
  * &autorun=1 &label=iphone16pro &basemap=0 &focus=1 &shadows=0 &shadowmap=1024
  * &alt=delit:/data/mesh/tileset-delit.json
+ * &lod2=lod2:/data/lod2/tileset.json &lod2bias=1
  */
 export function readConfig(
   search: string = window.location.search,
@@ -51,6 +56,8 @@ export function readConfig(
     .filter(Boolean)
     .map((entry, i) => parseSource(entry, `tileset${i + 1}`));
   const alt = q.get("alt")?.trim();
+  const lod2 = q.get("lod2")?.trim();
+  const bias = Number(q.get("lod2bias"));
   return {
     tilesets,
     autorun: q.get("autorun") === "1",
@@ -64,5 +71,7 @@ export function readConfig(
         ? 1024
         : 2048,
     alt: alt ? parseSource(alt, "alt") : null,
+    lod2: lod2 ? parseSource(lod2, "lod2") : null,
+    lod2Bias: q.has("lod2bias") && Number.isFinite(bias) && bias >= 0 ? bias : 1,
   };
 }

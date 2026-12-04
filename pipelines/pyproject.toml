@@ -17,7 +17,8 @@ dependencies = [
 [project.optional-dependencies]
 solar = ["pvlib>=0.11", "pandas>=2"]
 delight = ["scipy>=1.11", "embreex>=4"]
-dev = ["pytest>=8", "ruff>=0.5", "pvlib>=0.11", "pandas>=2", "scipy>=1.11"]
+lod2 = ["mapbox-earcut>=1.0"]
+dev = ["pytest>=8", "ruff>=0.5", "pvlib>=0.11", "pandas>=2", "scipy>=1.11", "mapbox-earcut>=1.0"]
 
 [project.scripts]
 bl-inspect = "berlin_lab_pipeline.inspect_tile:main"
@@ -27,6 +28,8 @@ bl-convert = "berlin_lab_pipeline.convert_obj:main"
 bl-fetch-tum = "berlin_lab_pipeline.fetch_tum:main"
 bl-solar-reference = "berlin_lab_pipeline.solar_reference:main"
 bl-delight-geo = "berlin_lab_pipeline.delight_geo:main"
+bl-convert-lod2 = "berlin_lab_pipeline.convert_citygml:main"
+bl-align-lod2 = "berlin_lab_pipeline.align_lod2:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

@@ -25,7 +25,7 @@ import "cesium/Build/Cesium/Widgets/widgets.css";
 import { sunDirectionENU, sunPosition, type SunPosition } from "@berlin-lab/solar-core";
 import type { TilesetSource } from "../config";
 import type { Keyframe } from "../flight/referenceFlight";
-import { sunLook, type SunLook } from "./sunLook";
+import { casterBias, sunLook, type SunLook } from "./sunLook";
 
 export const MUSEUMSINSEL = { latitude: 52.5192, longitude: 13.3989, elevation: 35 };
 
@@ -43,6 +43,9 @@ export interface SunCheck {
   /** Angle between scene.light direction and the SolarCore sun direction, degrees. */
   lightVsSolarCoreDeg: number;
 }
+
+/** Which geometry casts the shadows on the photomesh. */
+export type ShadowSource = "mesh" | "lod2";
 
 export interface ViewerOptions {
   basemap: boolean;
@@ -64,11 +67,43 @@ void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
 }
 `;
 
+/**
+ * LoD2 as an invisible shadow caster for the photomesh (B-018, D-028).
+ * Colour pass: every fragment is discarded. Cesium's shadow pass for opaque
+ * models only writes depth and never runs this fragment code, so the buildings
+ * still land in the shadow map. The vertex step pushes the caster u_bias metres
+ * away from the sun: the shadow volume stays the same, but mesh surfaces that
+ * lie inside the generalised LoD2 solids no longer shade themselves.
+ * The offset goes through eye space without normalising, because positionMC is
+ * quantised (meshopt) and one model unit is not one metre.
+ */
+const CASTER_VERTEX_GLSL = `
+void vertexMain(VertexInput vsInput, inout czm_modelVertexOutput vsOutput) {
+  vsOutput.positionMC -= (czm_inverseModelView * vec4(czm_lightDirectionEC * u_bias, 0.0)).xyz;
+}
+`;
+const CASTER_FRAGMENT_GLSL = `
+void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
+  discard;
+}
+`;
+
 export class ViewerAdapter {
   private viewer: Viewer;
   private tilesets: { source: TilesetSource; tileset: Cesium3DTileset; loadedAtMs: number | null }[] = [];
   private sun: SunPosition | null = null;
   private alternatives = new Map<string, Promise<Cesium3DTileset>>();
+  private altTilesets: Cesium3DTileset[] = [];
+  private activeAlt: Cesium3DTileset | null = null;
+  private lod2: Cesium3DTileset | null = null;
+  private shadowSource: ShadowSource = "mesh";
+  private analysisView = false;
+  private lod2Bias = 1;
+  private casterShader = new CustomShader({
+    uniforms: { u_bias: { type: UniformType.FLOAT, value: 1 } },
+    vertexShaderText: CASTER_VERTEX_GLSL,
+    fragmentShaderText: CASTER_FRAGMENT_GLSL,
+  });
   private look: SunLook = sunLook(45);
   private shadowsWanted = true;
   private directScale = 1;
@@ -138,6 +173,7 @@ export class ViewerAdapter {
       entry.loadedAtMs = performance.now() - t0;
     });
     this.tilesets.push(entry);
+    this.applyGeometry();
   }
 
   /**
@@ -151,17 +187,62 @@ export class ViewerAdapter {
     if (source) {
       let pending = this.alternatives.get(source.url);
       if (!pending) {
-        pending = this.loadTileset(source);
+        pending = this.loadTileset(source).then((t) => {
+          this.altTilesets.push(t);
+          return t;
+        });
         this.alternatives.set(source.url, pending);
       }
       alt = await pending;
     }
-    for (const pending of this.alternatives.values()) {
-      void pending.then((t) => {
-        t.show = t === alt;
-      });
+    this.activeAlt = alt ?? null;
+    this.applyGeometry();
+  }
+
+  /** Load the LoD2 tileset (analysis geometry); hidden until a mode needs it. */
+  async addLod2(source: TilesetSource, bias: number): Promise<void> {
+    this.lod2Bias = bias;
+    this.applyLook();
+    const tileset = await this.loadTileset(source);
+    this.lod2 = tileset;
+    this.applyGeometry();
+  }
+
+  /** Photomesh shadows from the mesh itself or from the (invisible) LoD2 buildings. */
+  setShadowSource(source: ShadowSource): void {
+    this.shadowSource = source;
+    this.applyGeometry();
+  }
+
+  /** Show LoD2 instead of the photomesh: the geometry that shadows and analysis rely on. */
+  setAnalysisView(on: boolean): void {
+    this.analysisView = on;
+    this.applyGeometry();
+  }
+
+  /** One place decides visibility, shaders and shadow roles of all tilesets. */
+  private applyGeometry(): void {
+    const meshes = [this.tilesets[0]?.tileset, ...this.altTilesets].filter(
+      (t): t is Cesium3DTileset => t !== undefined,
+    );
+    const shownMesh = this.activeAlt ?? this.tilesets[0]?.tileset;
+    const lod2 = this.lod2;
+    const lod2Casts = lod2 !== null && this.shadowSource === "lod2";
+    for (const t of meshes) {
+      t.show = !this.analysisView && t === shownMesh;
+      t.shadows = lod2Casts ? ShadowMode.RECEIVE_ONLY : ShadowMode.ENABLED;
     }
-    first.tileset.show = !alt;
+    if (lod2) {
+      if (this.analysisView) {
+        lod2.show = true;
+        lod2.customShader = this.sunShader;
+        lod2.shadows = ShadowMode.ENABLED;
+      } else {
+        lod2.show = lod2Casts;
+        lod2.customShader = this.casterShader;
+        lod2.shadows = ShadowMode.CAST_ONLY;
+      }
+    }
     this.viewer.scene.requestRender();
   }
 
@@ -238,6 +319,7 @@ export class ViewerAdapter {
     this.sunShader.setUniform("u_sun", new Cartesian3(...look.sun));
     this.viewer.shadows = this.shadowsWanted && look.shadows;
     this.viewer.scene.shadowMap.darkness = look.shadowDarkness;
+    this.casterShader.setUniform("u_bias", casterBias(this.lod2Bias, this.sun?.elevation ?? 45));
     this.viewer.scene.requestRender();
   }
 

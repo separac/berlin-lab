@@ -1,0 +1,67 @@
+{
+  "schema": "berlin-lab/align-lod2@1",
+  "created": "2026-12-04T10:49:47+00:00",
+  "mesh": "Mesh_3912_58200_-002.obj",
+  "lod2": [
+    "LoD2_33_391_5820_1_BE.xml",
+    "LoD2_33_391_5819_1_BE.xml"
+  ],
+  "crs": "EPSG:25833+7837",
+  "method": "ray casting from LoD2 surfaces into the photomesh, see align_lod2.py",
+  "engine": "embree",
+  "sample_spacing_m": 1.0,
+  "buildings_compared": 61,
+  "roof_dz_mesh_minus_lod2": {
+    "n": 35903,
+    "median_m": 0.087,
+    "mad_m": 0.218,
+    "p10_m": -0.56,
+    "p90_m": 1.162,
+    "abs_median_m": 0.223,
+    "share_within_0_5m": 0.685,
+    "share_within_1m": 0.826
+  },
+  "roof_flat_dz_mesh_minus_lod2": {
+    "n": 27065,
+    "median_m": 0.085,
+    "mad_m": 0.183,
+    "p10_m": -0.412,
+    "p90_m": 0.878,
+    "abs_median_m": 0.195,
+    "share_within_0_5m": 0.729,
+    "share_within_1m": 0.864
+  },
+  "ground_dz_mesh_minus_lod2_wall_foot": {
+    "n": 5205,
+    "median_m": 0.942,
+    "mad_m": 0.607,
+    "p10_m": 0.127,
+    "p90_m": 2.28,
+    "abs_median_m": 0.956,
+    "share_within_0_5m": 0.269,
+    "share_within_1m": 0.523
+  },
+  "wall_offset_mesh_outside_lod2": {
+    "n": 57755,
+    "median_m": 0.043,
+    "mad_m": 0.218,
+    "p10_m": -0.631,
+    "p90_m": 1.149,
+    "abs_median_m": 0.221,
+    "share_within_0_5m": 0.68,
+    "share_within_1m": 0.826
+  },
+  "wall_shift_fit": {
+    "dx_east_m": -0.076,
+    "dy_north_m": -0.041,
+    "outward_bias_m": 0.066,
+    "residual_abs_median_m": 0.217
+  },
+  "gate_m0_point1": {
+    "limit_m": 0.5,
+    "horizontal_shift_m": 0.086,
+    "vertical_flat_roof_median_m": 0.085,
+    "passed": true
+  },
+  "seconds": 14.2
+}

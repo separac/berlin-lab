@@ -1,6 +1,34 @@
 {
   "schema": "berlin-lab/data-manifest@1",
   "files": {
+    "raw/lod2/391_5819/LoD2_391_5819.zip": {
+      "source": "lod2",
+      "publisher": "Senatsverwaltung für Stadtentwicklung, Bauen und Wohnen Berlin",
+      "url": "https://gdi.berlin.de/data/a_lod2/atom/LoD2_391_5819.zip",
+      "retrieved": "2026-12-04",
+      "data_date": "2026-03",
+      "coverage": "1 km tile 391_5819 (EPSG:25833)",
+      "crs": "EPSG:25833",
+      "vertical": "DHHN2016",
+      "format": "CityGML 1.0 (ZIP)",
+      "license": "dl-de/zero-2-0",
+      "bytes": 4297280,
+      "sha256": "8936aadae40bdd1531c00cd2d726c8bc5214c8cf783eec0d0b72c8d5d3b8768f"
+    },
+    "raw/lod2/391_5820/LoD2_391_5820.zip": {
+      "source": "lod2",
+      "publisher": "Senatsverwaltung für Stadtentwicklung, Bauen und Wohnen Berlin",
+      "url": "https://gdi.berlin.de/data/a_lod2/atom/LoD2_391_5820.zip",
+      "retrieved": "2026-12-04",
+      "data_date": "2026-03",
+      "coverage": "1 km tile 391_5820 (EPSG:25833)",
+      "crs": "EPSG:25833",
+      "vertical": "DHHN2016",
+      "format": "CityGML 1.0 (ZIP)",
+      "license": "dl-de/zero-2-0",
+      "bytes": 6731543,
+      "sha256": "ed927ae9ab86d06815eaa9e95e4a7abf328a876e7e680986192314155e203a08"
+    },
     "raw/mesh/tum/3912_58200_-002/Mesh_3912_58200_-002-0.jpg": {
       "source": "mesh",
       "publisher": "TUM/ETH MovingDrone (Berlin VirtualCityMap mesh, virtualcitySYSTEMS)",

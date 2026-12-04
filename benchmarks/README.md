@@ -12,6 +12,8 @@ Messwerte und Berichte als JSON oder Markdown, auch von gescheiterten Versuchen 
 | `shadows-tum-3912_58200.json` | Kosten der Schlagschatten, Flug mit und ohne Schattenkarte (relativ, SwiftShader) | Referenzflug (B-051) |
 | `delight-spike-tum-3912_58200.json` | KI-Delighting mit Intrinsic auf dem Mac mini: Laufzeit, Speicher, Schattenrest (E-AI-1) | B-029 |
 | `delight-geo-tum-3912_58200.json` | Schatten des Bildflugs per Geometrie entfernt: Sonne zur Aufnahmezeit, Laufzeit, Speicher | `bl-delight-geo` (B-052) |
+| `align-lod2-tum-3912_58200.json` | Deckungsgleichheit LoD2 und Fotomesh: Versatz von Dächern, Wänden, Boden (E-GEO) | `bl-align-lod2` (B-043) |
+| `lod2-shadows-tum-3912_58200.json` | LoD2 als unsichtbarer Schattenwerfer: Umwandlung, Flug im Vergleich zum Mesh als Werfer | `bl-convert-lod2`, Referenzflug (B-018) |
 | `costs.md` | Cloud- und API-Ausgaben (D-018) | von Hand |
 
 Format eines Flug-Ergebnisses: Schema `berlin-lab/flight@1`, siehe `apps/web/src/flight/runFlight.ts`.
