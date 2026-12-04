@@ -484,7 +484,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     ap.add_argument("--name", default="splats")
     ap.add_argument(
-        "--embed", action="store_true", help="write glTF JSON (.json) with the buffer inline (artifact hosts)"
+        "--embed",
+        action="store_true",
+        help="write glTF JSON (.json) with the buffer inline (artifact hosts)",
     )
     ap.add_argument(
         "--tiles", type=int, default=1, help="split into a tiles x tiles grid of content files"
