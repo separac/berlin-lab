@@ -258,6 +258,18 @@ Alle Pipeline- und AI-Schritte laufen zuerst lokal auf Caspars Mac mini M4 (PyTo
 
 **Folgen:** Schatten und Licht der Splats passen zum Mesh, ohne Schattenakne. Kein Gewinn an Fotorealismus, weil dieselbe Textur dahintersteht; die Splats wirken weicher. Pro Bild rund 5× (25 cm) bis 11× (15 cm) teurer als das Mesh in SwiftShader, Messung auf Geräten offen (`benchmarks/splats-tum-3912_58200.json`). Die Pipeline (SPZ, Normalen, Höhenkarten-Schatten) ist die Grundlage für echte Splats aus eigenen Aufnahmen (B-023). Bäume werfen weiter keine Schatten (B-034). Betroffen: B-053, B-023, D-010.
 
+## D-031 — Bäume aus Kataster und Fotomesh, Sonnenzeiten pro Ort im Browser
+
+**Status:** entschieden · **Datum:** 2026-12-04
+
+**Kontext:** Im LoD2-Modus (D-028) warfen Bäume keine Schatten; auf Plätzen und in Parks fehlt damit der wichtigste Schatten. Caspar wollte außerdem den Wow-Moment: auf einen Ort tippen und sehen, wann dort an einem Tag Sonne ist. Der Laserscan für Baumkronen (B-034, R-008) ist noch nicht geprüft; der Besonnungsatlas (B-035) existiert noch nicht.
+
+**Optionen:** (a) Kronen aus dem Laserscan, Sonnenzeiten aus dem Atlas, also warten; (b) Baumkataster (Höhe, Kronendurchmesser, Art) als Ellipsoide, Lücken aus dem Fotomesh; Punktabfrage im Browser gegen dieselbe Geometrie; (c) Bäume nur aus dem Fotomesh segmentieren (KI, B-032).
+
+**Entscheidung:** (b). `bl-trees` holt Straßen- und Anlagenbäume per WFS, setzt Kronen als Ellipsoid von `max(2 m, 0,35 × Höhe)` bis zur Baumhöhe, Radius halber Kronendurchmesser, Boden aus den LoD2-Bodenflächen. Museums- und Privatgärten fehlen im Kataster; deshalb sucht der Schritt im Fotomesh grüne Oberflächen über dem Boden außerhalb von LoD2-Dächern, rastert ein Kronenhöhenmodell und setzt an dessen lokalen Maxima weitere Kronen (Spalte `from_mesh`). Laubbäume liegen in einem eigenen Tileset und fallen außerhalb der Laubzeit (20. April bis 5. November) aus den Schatten. Die Punktabfrage rechnet für jeden 5-Minuten-Schritt einen Strahl zur Sonne gegen die LoD2-Dachhöhen (1-m-Raster) und die Kronen-Ellipsoide; das sind einige hundert Strahlen und rund 60 ms pro Tipp, deshalb im Browser statt in der Pipeline. Die Fläche bleibt Sache des Atlas (B-044, B-035).
+
+**Folgen:** Bild und Zahlen stammen aus derselben Geometrie. Die Karte nennt Sonnenstunden, sonnige Zeiträume und die Ursache des Schattens (Baum, Gebäude, kahle Äste) und ist als berechnet gekennzeichnet. Grenzen: Kronenform und -ansatz sind geschätzt; kahle Laubbäume werfen gar keinen Schatten statt eines lichten; Gebäude weiter als etwa 350 m fehlen; Mesh-Kronen nur innerhalb der Mesh-Kachel. Rückfall für die Bäume: Laserscan-Kronen ersetzen die Ellipsoide, sobald B-034 einen brauchbaren Datensatz findet. Betroffen: B-034, B-026, B-018, R-008, `benchmarks/trees-tum-3912_58200.json`.
+
 ## Offene Entscheidungen
 
 - ~~O-001: Darf das amtliche 2025er Mesh in einer frei zugänglichen App und einem CDN als Ableitung bereitgestellt werden?~~ Entfällt bis zur Veröffentlichung (D-012).

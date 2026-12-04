@@ -30,6 +30,10 @@ export interface AppConfig {
   heights: string | null;
   /** Tolerance below the shadow height before a splat counts as shaded, metres. */
   splatBias: number;
+  /** Tree crowns from the tree register (bl-trees trees.json): shadow casters and analysis. */
+  trees: string | null;
+  /** LoD2 roof height map in the photomesh frame for the sun timeline of a tapped point. */
+  analysis: string | null;
 }
 
 /** "label:url" or a bare url; a scheme like https: is not a label. */
@@ -49,6 +53,7 @@ const SHADOW_MAP_SIZES = [512, 1024, 2048, 4096];
  * &alt=delit:/data/mesh/tileset-delit.json
  * &lod2=lod2:/data/lod2/tileset.json &lod2bias=1
  * &splats=splats:/data/splats/tileset-splats.json &heights=/data/splats/lod2-heights.json &splatbias=0.3
+ * &trees=/data/trees/trees.json &analysis=/data/trees/lod2-heights-mesh.json
  */
 export function readConfig(
   search: string = window.location.search,
@@ -85,5 +90,7 @@ export function readConfig(
     splats: splats ? parseSource(splats, "splats") : null,
     heights: q.get("heights")?.trim() || null,
     splatBias: q.has("splatbias") && Number.isFinite(splatBias) && splatBias >= 0 ? splatBias : 0.3,
+    trees: q.get("trees")?.trim() || null,
+    analysis: q.get("analysis")?.trim() || null,
   };
 }

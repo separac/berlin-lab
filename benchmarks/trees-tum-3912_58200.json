@@ -1,0 +1,53 @@
+{
+  "schema": "berlin-lab/experiment@1",
+  "created": "2026-12-04",
+  "task": ["B-034", "B-026"],
+  "decision": "D-031",
+  "question": "Can trees cast shadows in the LoD2 mode, and can a tap on a point show when it gets sun on a given day, from the same geometry?",
+  "data": {
+    "register": "Baumbestand Berlin, WFS https://gdi.berlin.de/services/wfs/baumbestand (anlagenbaeume 227, strassenbaeume 118 features in bbox + 60 m), fetched 2026-12-04",
+    "register_geojson_sha256": "35b2a97a10332f7509c4bf0f62ebf0187a92f84a6d30a15f57c725c01a94bc49",
+    "lod2": "LoD2_391_5820.zip, LoD2_391_5819.zip (see lod2-shadows-tum-3912_58200.json)",
+    "mesh": "tum-3912_58200/mobile (TUM MovingDrone tile, B-050)"
+  },
+  "pipeline": {
+    "command": "bl-trees --lod2 LoD2_33_391_5820_1_BE.xml LoD2_33_391_5819_1_BE.xml --bbox 391242.4 5820013.6 391626.4 5820397.1 --margin 60 --target tum-3912_58200/mobile/tileset.json --mesh tum-3912_58200/mobile/tileset.json --meshopt",
+    "seconds": 21,
+    "trees": {"register": 343, "from_mesh": 119, "total": 462, "conifer": 1},
+    "mesh_canopy": {"green_samples": 225221, "canopy_cells_1m": 14524, "peaks": 237, "crowns": 119, "dropped_near_register": 118},
+    "ground_m_dhhn2016": {"min": 31.02, "max": 35.93},
+    "tiles": {
+      "deciduous": {"triangles": 36880, "content_bytes": 615380, "uncompressed_bytes": 3099160},
+      "evergreen": {"triangles": 11168, "content_bytes": 154048, "uncompressed_bytes": 940292}
+    },
+    "trees_json_bytes": 21462,
+    "heightmap": {"command": "bl-lod2-heightmap --target tum-3912_58200/mobile/tileset.json --window -400 -388 405 367 --cell 1", "cells": "805 x 755", "bytes": 1621350, "seconds": 1.1},
+    "tools": {"trimesh": "5.2.2", "pyproj": "3.8.0", "numpy": "2.5.3", "proj": "9.8.1", "gltf-transform": "4.5.1"}
+  },
+  "model": {
+    "crown": "ellipsoid from max(2 m, 0.35 x height) to tree height, radius = crown diameter / 2",
+    "leaf_season": "broadleaf crowns cast only from 20 April to 5 November",
+    "mesh_crowns": "green texture (2g-r-b > 0.04) at least 3 m above LoD2 ground, outside LoD2 roofs (2 m buffer), local maxima of the canopy height model in a 5 m window; dropped near a register tree"
+  },
+  "point_query": {
+    "method": "one ray per 5-minute step towards the sun (apparent elevation) against the LoD2 roof height map and the crown ellipsoids, 1 m above the tapped surface",
+    "ms_per_tap_node_cloud": {"2026-06-21": 65.5, "2026-12-21": 59.8},
+    "daylight_check": {"2026-06-21": "16 h 50 min (04:45-21:35 at 5 min steps)", "2026-12-21": "7 h 40 min"},
+    "note": "Recomputed on tap, date or leaf change, not while the time slider moves"
+  },
+  "flight": {
+    "setup": "reference flight, CesiumJS 1.148, headless Chromium with SwiftShader (CPU), 1280x800, desktop tile, 2026-06-21 13:00, shadows from LoD2",
+    "frames_ms": {
+      "lod2": {"p50": 666.7, "p95": 899.9, "p99": 1166.6},
+      "lod2_with_trees": {"p50": 733.3, "p95": 983.3, "p99": 1233.3},
+      "lod2_repeat": {"p50": 600.1, "p95": 716.7, "p99": 950.0}
+    },
+    "reading": "Trees add about 48 000 caster triangles; in SwiftShader roughly +10 to +20 % per frame, within the run-to-run spread of the two LoD2 runs. Relative only; device measurements open."
+  },
+  "screenshots": "project files baeume/vergleich-21-juni-1830.png, baeume/sonnenzeiten-desktop.png, baeume/sonnenzeiten-iphone.png",
+  "limits": [
+    "Crown shape and base are estimated; bare broadleaf trees cast no shadow at all instead of a light one",
+    "Museum and private gardens only through mesh crowns, and only inside the mesh tile",
+    "Buildings farther than about 350 m from the tile centre are missing in the point query"
+  ]
+}
