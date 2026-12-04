@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sunLook } from "./sunLook";
+import { casterBias, sunLook } from "./sunLook";
 
 describe("sunLook", () => {
   it("turns shadows off and darkens the scene at night", () => {
@@ -35,5 +35,14 @@ describe("sunLook", () => {
 
   it("scales the direct term", () => {
     expect(sunLook(40, 2).sun[1]).toBeCloseTo(sunLook(40, 1).sun[1] * 2);
+  });
+});
+
+describe("casterBias", () => {
+  it("is the base value with the sun overhead and grows as the sun sinks", () => {
+    expect(casterBias(1, 90)).toBeCloseTo(1);
+    expect(casterBias(1, 30)).toBeCloseTo(2);
+    expect(casterBias(1, 5)).toBeCloseTo(4); // capped at 1 / 0.25
+    expect(casterBias(0, 20)).toBe(0);
   });
 });

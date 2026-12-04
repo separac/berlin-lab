@@ -122,15 +122,17 @@ def meshopt_compress(glb: Path) -> str:
     return version
 
 
-def convert(obj: Path, out: Path, offset=(0.0, 0.0, 0.0), allow_ballpark: bool = False,
-            max_texture: int | None = None, meshopt: bool = False) -> dict:
-    import pyproj
-    import trimesh
+def write_tile(scene, out: Path, chain, offset=(0.0, 0.0, 0.0), meshopt: bool = False,
+               max_texture: int | None = None, generator: str = "convert_obj",
+               normals: bool = False) -> dict:
+    """Georeference a trimesh scene in EPSG:25833+7837 and write content.glb plus tileset.json.
 
+    Shared by the OBJ and CityGML converters. Vertices are replaced in place by
+    local ENU coordinates (glTF Y-up). ``normals`` writes the meshes' vertex
+    normals (rotated along); the photomesh has none and is shaded in the viewer.
+    Returns the parts of the build manifest that describe the output.
+    """
     out.mkdir(parents=True, exist_ok=True)
-    chain = build_chain(allow_ballpark=allow_ballpark)
-    scene = trimesh.load(obj, force="scene", process=False)
-
     # Source coordinates of all geometries, then one shared centre.
     geoms = list(scene.geometry.values())
     src = [np.asarray(g.vertices, dtype=np.float64) + np.asarray(offset) for g in geoms]
@@ -143,16 +145,20 @@ def convert(obj: Path, out: Path, offset=(0.0, 0.0, 0.0), allow_ballpark: bool =
 
     triangles = 0
     for g, v in zip(geoms, src, strict=True):
+        n_src = np.asarray(g.vertex_normals, dtype=np.float64) if normals else None
         ex, ey, ez = chain.to_ecef.transform(v[:, 0], v[:, 1], v[:, 2])
         enu = (np.column_stack([ex, ey, ez]) - centre) @ R  # ECEF -> local ENU
         # glTF is Y-up; 3D Tiles rotates Y-up glTF to Z-up, so store (E, U, -N).
         g.vertices = np.column_stack([enu[:, 0], enu[:, 2], -enu[:, 1]])
+        if n_src is not None:
+            # Grid north and true north differ by under 2 degrees here; vertical stays vertical.
+            g.vertex_normals = np.column_stack([n_src[:, 0], n_src[:, 2], -n_src[:, 1]])
         triangles += len(g.faces)
 
     textures = downscale_textures(geoms, max_texture) if max_texture else []
 
     glb = out / "content.glb"
-    glb.write_bytes(scene.export(file_type="glb"))
+    glb.write_bytes(scene.export(file_type="glb", include_normals=normals))
     uncompressed_bytes = glb.stat().st_size
     gltf_transform = meshopt_compress(glb) if meshopt else None
 
@@ -169,7 +175,7 @@ def convert(obj: Path, out: Path, offset=(0.0, 0.0, 0.0), allow_ballpark: bool =
     diag = float(np.linalg.norm(bmax - bmin))
 
     tileset = {
-        "asset": {"version": "1.1", "generator": "berlin-lab-pipeline convert_obj"},
+        "asset": {"version": "1.1", "generator": f"berlin-lab-pipeline {generator}"},
         "geometricError": diag,
         "root": {
             "transform": [float(x) for x in transform.T.flatten()],  # column-major
@@ -180,6 +186,26 @@ def convert(obj: Path, out: Path, offset=(0.0, 0.0, 0.0), allow_ballpark: bool =
         },
     }
     (out / "tileset.json").write_text(json.dumps(tileset, indent=2) + "\n", encoding="utf-8")
+    return {
+        "textures": textures,
+        "gltf_transform": gltf_transform,
+        "output": {"tileset": "tileset.json", "content": "content.glb",
+                   "uncompressed_bytes": uncompressed_bytes,
+                   "content_bytes": glb.stat().st_size, "content_sha256": _sha256(glb),
+                   "triangles": triangles, "geometries": len(geoms)},
+        "centre_ecef": [float(x) for x in centre],
+        "source_bounds": [[float(x) for x in lo], [float(x) for x in hi]],
+    }
+
+
+def convert(obj: Path, out: Path, offset=(0.0, 0.0, 0.0), allow_ballpark: bool = False,
+            max_texture: int | None = None, meshopt: bool = False) -> dict:
+    import pyproj
+    import trimesh
+
+    chain = build_chain(allow_ballpark=allow_ballpark)
+    scene = trimesh.load(obj, force="scene", process=False)
+    tile = write_tile(scene, out, chain, offset, meshopt, max_texture)
 
     build = {
         "schema": "berlin-lab/build-manifest@1",
@@ -189,19 +215,16 @@ def convert(obj: Path, out: Path, offset=(0.0, 0.0, 0.0), allow_ballpark: bool =
         "input": {"file": obj.name, "sha256": _sha256(obj)},
         "offset": list(offset),
         "max_texture": max_texture,
-        "textures": textures,
+        "textures": tile["textures"],
         "crs": {"source": "EPSG:25833+7837", "target": "EPSG:4978 via local ENU"},
         "transformation": chain.description,
         "ballpark": chain.ballpark,
         "tools": {"trimesh": trimesh.__version__, "pyproj": pyproj.__version__,
-                  "pillow": _pillow_version(), "gltf-transform": gltf_transform,
+                  "pillow": _pillow_version(), "gltf-transform": tile["gltf_transform"],
                   "proj": pyproj.proj_version_str, "numpy": np.__version__},
         "meshopt": meshopt,
-        "output": {"tileset": "tileset.json", "content": "content.glb",
-                   "uncompressed_bytes": uncompressed_bytes,
-                   "content_bytes": glb.stat().st_size, "content_sha256": _sha256(glb),
-                   "triangles": triangles, "geometries": len(geoms)},
-        "centre_ecef": [float(x) for x in centre],
+        "output": tile["output"],
+        "centre_ecef": tile["centre_ecef"],
     }
     (out / "build-manifest.json").write_text(json.dumps(build, indent=2) + "\n", encoding="utf-8")
     return build

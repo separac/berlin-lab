@@ -102,3 +102,13 @@ body,
 .badge {
   color: #ffd38a;
 }
+.label {
+  opacity: 0.8;
+}
+.panel button.chip.on {
+  background: rgba(255, 181, 71, 0.25);
+  border-color: #ffb547;
+}
+.panel button:disabled {
+  opacity: 0.5;
+}

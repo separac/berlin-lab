@@ -4,7 +4,7 @@ import { readConfig } from "./config";
 import type { Keyframe } from "./flight/referenceFlight";
 import { runReferenceFlight, type FlightResult } from "./flight/runFlight";
 import { meetsFrameGate } from "./perf/frameStats";
-import { ViewerAdapter } from "./viewer/ViewerAdapter";
+import { ViewerAdapter, type ShadowSource } from "./viewer/ViewerAdapter";
 import { sunLook } from "./viewer/sunLook";
 
 declare global {
@@ -60,6 +60,9 @@ export function App() {
   const [shadows, setShadows] = useState(config.shadows);
   const [delit, setDelit] = useState(false);
   const [altLoading, setAltLoading] = useState(false);
+  const [shadowSource, setShadowSource] = useState<ShadowSource>(config.lod2 ? "lod2" : "mesh");
+  const [analysisView, setAnalysisView] = useState(false);
+  const [lod2Ready, setLod2Ready] = useState(false);
   const [sun, setSun] = useState<SunPosition | null>(null);
   const [status, setStatus] = useState("lädt …");
   const [result, setResult] = useState<FlightResult | null>(null);
@@ -109,6 +112,14 @@ export function App() {
       setView: (k) => adapter.setView(k),
     };
 
+    if (config.lod2) {
+      adapter.setShadowSource("lod2");
+      adapter
+        .addLod2(config.lod2, config.lod2Bias)
+        .then(() => setLod2Ready(true))
+        .catch((e: unknown) => setStatus(`LoD2 nicht geladen: ${String(e)}`));
+    }
+
     Promise.all(config.tilesets.map((t) => adapter.addTileset(t, T0)))
       .catch((e: unknown) => setStatus(`Tileset-Fehler: ${String(e)}`))
       .finally(() => {
@@ -142,6 +153,8 @@ export function App() {
   }, [day, minutes]);
 
   useEffect(() => adapterRef.current?.setShadows(shadows), [shadows]);
+  useEffect(() => adapterRef.current?.setShadowSource(shadowSource), [shadowSource]);
+  useEffect(() => adapterRef.current?.setAnalysisView(analysisView), [analysisView]);
 
   const onDelit = (on: boolean) => {
     const adapter = adapterRef.current;
@@ -241,6 +254,39 @@ export function App() {
             </label>
           )}
         </div>
+        {config.lod2 && (
+          <div className="row">
+            <span className="label">Schatten aus</span>
+            <button
+              type="button"
+              className={`chip${shadowSource === "lod2" ? " on" : ""}`}
+              aria-pressed={shadowSource === "lod2"}
+              disabled={!lod2Ready}
+              title="Amtliche LoD2-Gebäude werfen die Schatten (unsichtbar, geprüfte Geometrie)"
+              onClick={() => setShadowSource("lod2")}
+            >
+              LoD2-Gebäuden
+            </button>
+            <button
+              type="button"
+              className={`chip${shadowSource === "mesh" ? " on" : ""}`}
+              aria-pressed={shadowSource === "mesh"}
+              title="Das Fotomesh wirft die Schatten selbst, mit Bäumen, aber ungeprüft"
+              onClick={() => setShadowSource("mesh")}
+            >
+              Fotomesh
+            </button>
+            <label className="toggle" title="LoD2-Gebäude statt Fotomesh zeigen">
+              <input
+                type="checkbox"
+                checked={analysisView}
+                disabled={!lod2Ready}
+                onChange={(e) => setAnalysisView(e.target.checked)}
+              />
+              LoD2 zeigen
+            </label>
+          </div>
+        )}
         {delit && (
           <div className="row small badge">
             Textur verändert: Schatten des Bildflugs (Mitte Juni bis Anfang Juli, ca. 15:40) per Raycast aus

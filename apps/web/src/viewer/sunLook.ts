@@ -58,3 +58,12 @@ export function sunLook(elevation: number, directScale = 1): SunLook {
     elevation < -6 ? "Nacht" : elevation < 0 ? "Dämmerung" : elevation < 10 ? "Goldene Stunde" : "Tag";
   return { ambient, sun, shadowDarkness, shadows, phase };
 }
+
+/**
+ * The mesh lies up to about a metre inside the LoD2 solids (benchmarks/align-lod2-…);
+ * under a low sun the path through that layer gets longer, so the push grows with 1/sin(elevation).
+ */
+export function casterBias(baseMetres: number, sunElevationDeg: number): number {
+  const s = Math.sin((Math.max(sunElevationDeg, 0) * Math.PI) / 180);
+  return baseMetres / Math.max(s, 0.25);
+}

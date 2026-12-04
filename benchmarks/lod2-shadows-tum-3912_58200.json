@@ -1,0 +1,96 @@
+{
+  "schema": "berlin-lab/experiment@1",
+  "created": "2026-12-04",
+  "task": "B-018",
+  "decision": "D-028",
+  "question": "Can the official LoD2 buildings cast the shadows on the photomesh instead of the mesh itself, and what does that cost?",
+  "data": {
+    "lod2_source": "https://gdi.berlin.de/data/a_lod2/atom/ (LoD2_391_5820.zip, LoD2_391_5819.zip, data as of 2026-03)",
+    "lod2_zip_sha256": {
+      "LoD2_391_5820.zip": "ed927ae9ab86d06815eaa9e95e4a7abf328a876e7e680986192314155e203a08",
+      "LoD2_391_5819.zip": "8936aadae40bdd1531c00cd2d726c8bc5214c8cf783eec0d0b72c8d5d3b8768f"
+    },
+    "fetched": "2026-12-04"
+  },
+  "conversion": {
+    "command": "bl-convert-lod2 LoD2_33_391_5820_1_BE.xml LoD2_33_391_5819_1_BE.xml --bbox 391242.4 5820013.6 391626.4 5820397.1 --margin 150 --meshopt",
+    "seconds": 5,
+    "buildings": {
+      "in_file": 1823,
+      "converted": 239
+    },
+    "triangles_by_kind": {
+      "RoofSurface": 9157,
+      "WallSurface": 18959,
+      "GroundSurface": 7504
+    },
+    "content_bytes": 320228,
+    "uncompressed_bytes": 1832736,
+    "validator": {
+      "errors": 0,
+      "warnings": 0,
+      "infos": 1
+    },
+    "transformation": "Inverse of UTM zone 33N + Inverse of ETRS89 to DHHN2016 height (1) + ETRS89 to WGS 84 (1) (with axis order normalized for visualization)",
+    "ballpark": false,
+    "tools": {
+      "trimesh": "5.2.2",
+      "pyproj": "3.8.0",
+      "mapbox_earcut": "2.1.0",
+      "gltf-transform": "4.5.1",
+      "proj": "9.8.1",
+      "numpy": "2.5.3"
+    }
+  },
+  "alignment": "benchmarks/align-lod2-tum-3912_58200.json",
+  "viewer": {
+    "method": "LoD2 tileset with ShadowMode.CAST_ONLY and a CustomShader that discards every fragment in the colour pass (Cesium's opaque shadow pass does not run it) and pushes the caster away from the sun by casterBias(1 m, elevation); photomesh RECEIVE_ONLY",
+    "self_shadowing": "Without the push the mesh shades itself where it lies inside the generalised LoD2 solids (speckled roofs, striped bridge); with it these artefacts are gone in screenshots at 18:30 (24 degrees) and 12:00 on 21 Dec (15 degrees)",
+    "pitfall": "positionMC is quantised by meshopt, so a normalised model-space offset moved the caster hundreds of metres; the offset has to go through eye space without normalising"
+  },
+  "setup": {
+    "renderer": "CesiumJS 1.148, headless Chromium with SwiftShader (CPU) in the cloud container",
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "wallClock": "2026-06-21T13:00 Europe/Berlin",
+    "tile": "tum-3912_58200/desktop"
+  },
+  "results": {
+    "mesh_casts": {
+      "frames": {
+        "count": 79,
+        "p50": 700,
+        "p95": 800,
+        "p99": 833.3000000000029,
+        "max": 833.3000000000029,
+        "over100ms": 79,
+        "medianFps": 1.4285714285714286
+      },
+      "bytes": {
+        "total": 56544144,
+        "tiles": 10164074
+      },
+      "firstUsableSceneMs": 5992
+    },
+    "lod2_casts": {
+      "frames": {
+        "count": 87,
+        "p50": 616.7000000000044,
+        "p95": 783.3000000000029,
+        "p99": 833.2999999999993,
+        "max": 833.2999999999993,
+        "over100ms": 87,
+        "medianFps": 1.6215339711366838
+      },
+      "bytes": {
+        "total": 56866200,
+        "tiles": 10486130
+      },
+      "firstUsableSceneMs": 7194
+    }
+  },
+  "ratio_p50_lod2_vs_mesh": 0.88,
+  "verdict": "LoD2 works as invisible shadow caster: 239 buildings, 320 KB extra, the shadow pass draws about 30 000 instead of 246 000 triangles (p50 x0.88 in SwiftShader, relative only). Trees no longer cast shadows in this mode, buildings outside the mesh tile now do. Device numbers on the iPhone 16 Pro are still open."
+}

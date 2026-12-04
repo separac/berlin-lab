@@ -35,4 +35,13 @@ describe("readConfig", () => {
       url: "tiles/t/tileset-delit.json",
     });
   });
+
+  it("parses LoD2 and its caster bias", () => {
+    expect(readConfig("?x=1", "").lod2).toBeNull();
+    const c = readConfig("?lod2=lod2:tiles/l/tileset.json&lod2bias=0.5", "");
+    expect(c.lod2).toEqual({ label: "lod2", url: "tiles/l/tileset.json" });
+    expect(c.lod2Bias).toBe(0.5);
+    expect(readConfig("?lod2bias=-2", "").lod2Bias).toBe(1);
+    expect(readConfig("?x=1", "").lod2Bias).toBe(1);
+  });
 });

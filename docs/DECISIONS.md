@@ -234,6 +234,18 @@ Alle Pipeline- und AI-Schritte laufen zuerst lokal auf Caspars Mac mini M4 (PyTo
 
 **Folgen:** Schlagschatten von Gebäuden verschwinden weitgehend; Baumschatten sind so ungenau wie die Photogrammetrie-Kronen. Dunkle Materialien in der Maske werden mit aufgehellt (Verstärkung auf 4× begrenzt). Mit 8192er Texturen braucht der Schritt rund 9,4 GB Speicher. Die geschätzte Aufnahmezeit ist ein Nebenprodukt für die Plausibilitätsprüfung (B-019). Ein besseres Bildmodell kann später auf die Maske aufsetzen.
 
+## D-028 — LoD2 wirft die Schatten auf dem Fotomesh
+
+**Status:** entschieden · **Datum:** 2026-12-04
+
+**Kontext:** Bisher wirft das Fotomesh seine Schatten selbst (D-026): ungeprüfte Geometrie mit verschmierten Kanten und Bäumen aus der Photogrammetrie. Die amtlichen LoD2-Gebäude (ATOM-Dienst, Datenstand 2026-03) liegen nach Messung mit `bl-align-lod2` auf der TUM-Kachel 9 cm waagerecht und 9 cm senkrecht (Median, flache Dächer) neben dem Mesh; Gate M0 Punkt 1 (≤ 0,5 m) ist damit für Mesh gegen LoD2 erfüllt (`benchmarks/align-lod2-tum-3912_58200.json`).
+
+**Optionen:** (a) Mesh wirft weiter selbst; (b) LoD2 sichtbar über dem Mesh (Z-Fighting, sieht nach Klötzen aus); (c) LoD2 als unsichtbarer Schattenwerfer, Mesh empfängt nur; (d) Schatten offline in die Textur backen (keine Tageszeit-Animation).
+
+**Entscheidung:** (c) als Standard, sobald `?lod2=` gesetzt ist; (a) bleibt per Schalter „Schatten aus: Fotomesh“. Umsetzung im ViewerAdapter: LoD2-Tileset mit `ShadowMode.CAST_ONLY` und einem CustomShader, der im Farbdurchgang jedes Fragment verwirft; Cesiums Schattendurchgang für opake Modelle führt diesen Code nicht aus und schreibt nur Tiefe. Damit das Mesh dort, wo es bis rund einen Meter innerhalb der generalisierten LoD2-Körper liegt, sich nicht selbst verschattet, schiebt der Vertex-Shader den Werfer um `casterBias` (1 m geteilt durch sin(Sonnenhöhe), höchstens 4 m) von der Sonne weg. Das verschiebt nichts am Schattenvolumen, nur nahe an den Werfer-Flächen.
+
+**Folgen:** Gebäudeschatten kommen aus geprüfter Geometrie, auch von Nachbarn außerhalb der Mesh-Kachel (150 m Rand). Bäume werfen in diesem Modus keine Schatten, bis Baumkronen dazukommen (B-034). Dachaufbauten und Kuppeln sind in LoD2 generalisiert. Der Schattendurchgang zeichnet rund 30 000 statt 246 000 Dreiecke (SwiftShader p50 ×0,88, nur relativ); 320 KB zusätzlich. Die Ansicht „LoD2 zeigen“ ersetzt das Mesh durch die Analysegeometrie. Rückfall: Schalter auf Fotomesh. Betroffen: B-018, B-028, B-043, B-044.
+
 ## Offene Entscheidungen
 
 - ~~O-001: Darf das amtliche 2025er Mesh in einer frei zugänglichen App und einem CDN als Ableitung bereitgestellt werden?~~ Entfällt bis zur Veröffentlichung (D-012).

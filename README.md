@@ -92,9 +92,19 @@ Sonne und Schatten (B-051): Datum, Uhrzeit und ▶ (Tagesablauf) im Panel; `&sha
 
 Eingebrannte Schatten entfernen (B-052, D-027): `pip install -e "pipelines[delight]"`, dann `bl-delight-geo $O --out ~/berlin-lab-data/raw/mesh/tum-delit/3912_58200_-002` (schätzt die Sonne zur Aufnahmezeit, rund 3 min, bis 9,4 GB Speicher) und die Ausgabe-OBJ wie oben mit `bl-convert` umwandeln. Im Viewer `&alt=delit:/tiles/…/tileset-delit.json` anhängen, dann erscheint der Schalter „Entschattet“.
 
+LoD2-Gebäude als Schattenwerfer (B-018, D-028): Kacheln vom ATOM-Dienst holen (`https://gdi.berlin.de/data/a_lod2/atom/LoD2_391_5820.zip`, für den 150-m-Rand auch `LoD2_391_5819.zip`), entpacken, dann
+
+```bash
+bl-convert-lod2 LoD2_33_391_5820_1_BE.xml LoD2_33_391_5819_1_BE.xml --out ~/berlin-lab-data/tiles/lod2-3912_58200 \
+  --bbox 391242.4 5820013.6 391626.4 5820397.1 --margin 150 --meshopt
+bl-align-lod2 $O LoD2_33_*.xml --out benchmarks/align-lod2-tum-3912_58200.json   # Versatz Mesh gegen LoD2
+```
+
+Im Viewer `&lod2=lod2:/tiles/lod2-3912_58200/tileset.json` anhängen: Die Schatten kommen dann aus den LoD2-Gebäuden, „Schatten aus“ schaltet auf das Fotomesh zurück, „LoD2 zeigen“ zeigt die Analysegeometrie. `&lod2bias=1` setzt den Abstand, um den der unsichtbare Werfer von der Sonne weggeschoben wird.
+
 Artefakt-Build für claude.ai: `npm run build:artifact` in `apps/web` erzeugt `dist-artifact/` mit relativen Pfaden und der Mobile-Kachel als Standard-Query.
 
-**Bekannte Grenzen des Gerüsts:** LoD2 liegt als CityGML vor und hat noch keinen Konverter; `bl-convert` kann vorerst nur OBJ. Die Kacheln haben noch keine LOD-Hierarchie (B-011). Ohne Internet zeigt der Viewer einen einfarbigen Globus, mit `?basemap=0` lässt sich das erzwingen.
+**Bekannte Grenzen des Gerüsts:** Die Kacheln haben noch keine LOD-Hierarchie (B-011). Ohne Internet zeigt der Viewer einen einfarbigen Globus, mit `?basemap=0` lässt sich das erzwingen.
 
 ## Vorgehen
 
