@@ -45,6 +45,12 @@ const DAY_PRESETS: { label: string; day: () => string }[] = [
 /** Simulated minutes per real second while the day animation runs. */
 const PLAY_SPEED = 90;
 
+/**
+ * Weight of the direct sun term for delit textures: they carry no light of the
+ * survey flight, so the sun in the shader has to supply the contrast.
+ */
+const DELIT_DIRECT_SCALE = 1.8;
+
 export function App() {
   const container = useRef<HTMLDivElement>(null);
   const adapterRef = useRef<ViewerAdapter | null>(null);
@@ -52,6 +58,8 @@ export function App() {
   const [minutes, setMinutes] = useState(12 * 60);
   const [playing, setPlaying] = useState(false);
   const [shadows, setShadows] = useState(config.shadows);
+  const [delit, setDelit] = useState(false);
+  const [altLoading, setAltLoading] = useState(false);
   const [sun, setSun] = useState<SunPosition | null>(null);
   const [status, setStatus] = useState("lädt …");
   const [result, setResult] = useState<FlightResult | null>(null);
@@ -135,6 +143,21 @@ export function App() {
 
   useEffect(() => adapterRef.current?.setShadows(shadows), [shadows]);
 
+  const onDelit = (on: boolean) => {
+    const adapter = adapterRef.current;
+    if (!adapter || !config.alt) return;
+    setDelit(on);
+    setAltLoading(true);
+    adapter
+      .showAlternative(on ? config.alt : null)
+      .then(() => adapter.setDirectScale(on ? DELIT_DIRECT_SCALE : 1))
+      .catch((e: unknown) => {
+        setStatus(`Variante nicht geladen: ${String(e)}`);
+        setDelit(false);
+      })
+      .finally(() => setAltLoading(false));
+  };
+
   // Day animation: advance the clock with requestAnimationFrame, wrap at midnight.
   useEffect(() => {
     if (!playing) return;
@@ -203,7 +226,24 @@ export function App() {
             <input type="checkbox" checked={shadows} onChange={(e) => setShadows(e.target.checked)} />
             Schatten
           </label>
+          {config.alt && (
+            <label className="toggle" title="Textur mit KI entschattet (Intrinsic, Careaga & Aksoy)">
+              <input
+                type="checkbox"
+                checked={delit}
+                disabled={altLoading}
+                onChange={(e) => onDelit(e.target.checked)}
+              />
+              KI-entschattet{altLoading ? " …" : ""}
+            </label>
+          )}
         </div>
+        {delit && (
+          <div className="row small badge">
+            Textur KI-verändert: eingebrannte Schatten des Bildflugs mit dem Modell Intrinsic entfernt.
+            Darstellung, keine Messung.
+          </div>
+        )}
         <div className="row small">
           <button type="button" onClick={() => void window.__berlinLab?.runFlight()}>
             Referenzflug
