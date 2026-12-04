@@ -1,6 +1,6 @@
 # Backlog
 
-**Stand:** 2026-12-03 · **Status:** Einzige Aufgabenliste des Projekts (D-022), keine Implementierung begonnen
+**Stand:** 2026-12-04 · **Status:** Einzige Aufgabenliste des Projekts (D-022), keine Implementierung begonnen
 
 ## Lesart
 
@@ -75,7 +75,8 @@
 
 ## M4 — Showcase
 
-- [ ] **B-023: Gaussian Splats für Hero-Orte.** Eigene Aufnahmen, Training mit Brush oder OpenSplat, Einbindung als 3D-Tiles-Inhalt mit `KHR_gaussian_splatting` und `KHR_gaussian_splatting_compression_spz_2`.
+- [ ] **B-023: Gaussian Splats für Hero-Orte.** Eigene Aufnahmen, Training mit Brush oder OpenSplat, Einbindung als 3D-Tiles-Inhalt mit `KHR_gaussian_splatting` und `KHR_gaussian_splatting_compression_spz_2`. *Stand 2026-12-04:* Einbindung, SPZ-Schreiber und Schatten auf Splats im Technik-Test B-053 gelöst; offen sind eigene Aufnahmen und Training.
+- [ ] **B-053: Technik-Test Splats mit LoD2-Schatten.** Splats für einen Ausschnitt der TUM-Kachel aus dem entschatteten Mesh, LoD2-Schatten per Höhenkarte im Splat-Shader, Umschalter Mesh/Splats (D-029). *Nach:* B-052, B-018. *Ergebnis:* Splats laden im Viewer, Schatten folgen der Sonne, Kosten gemessen. *Stand 2026-12-04:* `bl-mesh-to-splats` und `bl-lod2-heightmap` fertig, 1,36 Mio. Splats (25 cm) im Artefakt, Schatten und Licht passen zum Mesh; in SwiftShader rund 5× teurer pro Bild (`benchmarks/splats-tum-3912_58200.json`). Messung auf Mac, iPad und iPhone offen (Bildzeit steht jetzt in der Statuszeile).
 - [ ] **B-027: Geführte Erzähl-Flüge und Golden Hour.**
 - [ ] **B-025: Zeitreise 1928.** Registrierung und Änderungserkennung.
 - [ ] **B-041: Demo-Video und Fallstudie.**

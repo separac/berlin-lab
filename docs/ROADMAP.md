@@ -119,7 +119,7 @@ graph LR
 
 **Ziel:** Vorführbare Demo und erklärbare Fallstudie.
 
-**Aufgaben:** B-023, B-027, B-025, B-041; dazu Domain und Browsertests unter B-010.
+**Aufgaben:** B-023, B-053, B-027, B-025, B-041; dazu Domain und Browsertests unter B-010.
 
 **Gate M4:** Ein externer Besucher nutzt den Showcase ohne persönliche Erklärung; die Fallstudie belegt jede Zahl mit einer Datei in `benchmarks/`. Veröffentlichung wird separat entschieden (O-006).
 

@@ -115,6 +115,8 @@ Nach funktionierender Mesh-Pipeline: 3 bis 5 Orte aus eigenen Aufnahmen als Spla
 
 **Schwelle:** Frame-Budget aus E5 bleibt eingehalten; mindestens 4 von 5 Personen bevorzugen die Splat-Ansicht am Hero-Ort.
 
+**Vorgezogener Technik-Test (B-053, D-029):** Splats aus dem entschatteten Mesh für 200 × 200 m, LoD2-Schatten über eine Höhenkarte im Splat-Shader. Ergebnis in `benchmarks/splats-tum-3912_58200.json`: Schatten und Licht passen zum Mesh, kein Gewinn an Fotodetail, in SwiftShader 5× teurer pro Bild.
+
 **Aufgaben:** B-023.
 
 ## AI-Experimente (Details in [AI-Strategie](AI_STRATEGY.md))

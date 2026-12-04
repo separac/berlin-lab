@@ -4,7 +4,10 @@
  */
 import {
   Cartesian3,
+  Cartesian4,
   Cesium3DTileset,
+  ClippingPlane,
+  ClippingPlaneCollection,
   Color,
   CustomShader,
   DirectionalLight,
@@ -16,7 +19,12 @@ import {
   Matrix3,
   Matrix4,
   OpenStreetMapImageryProvider,
+  PixelDatatype,
+  PixelFormat,
   ShadowMode,
+  TextureMagnificationFilter,
+  TextureMinificationFilter,
+  TextureUniform,
   Transforms,
   UniformType,
   Viewer,
@@ -26,6 +34,13 @@ import { sunDirectionENU, sunPosition, type SunPosition } from "@berlin-lab/sola
 import type { TilesetSource } from "../config";
 import type { Keyframe } from "../flight/referenceFlight";
 import { casterBias, sunLook, type SunLook } from "./sunLook";
+import {
+  decodeHeightGrid,
+  packShadowTexture,
+  shadowHeights,
+  type HeightGrid,
+  type HeightGridDoc,
+} from "./splatShadow";
 
 export const MUSEUMSINSEL = { latitude: 52.5192, longitude: 13.3989, elevation: 35 };
 
@@ -88,6 +103,84 @@ void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
 }
 `;
 
+/**
+ * Gaussian splats (B-053, D-029): Cesium draws them without a shadow map, so the
+ * shader looks up the LoD2 shadow height of the splat's cell (see splatShadow.ts)
+ * and darkens what lies below it. positionEC goes through a CPU-side
+ * eye-to-local matrix: world coordinates in float32 would be off by decimetres.
+ * The splat shader has no normal; the pipeline stores it as feature ID 0
+ * (16-bit octahedral, local ENU), so the shading matches the mesh shader:
+ * ambient plus direct sun times N·L, the normal turned towards the camera.
+ */
+const SPLAT_SHADER_GLSL = `
+vec3 octDecode(int code) {
+  vec2 f = vec2(float(code & 255), float((code >> 8) & 255)) / 255.0 * 2.0 - 1.0;
+  vec3 n = vec3(f, 1.0 - abs(f.x) - abs(f.y));
+  float t = max(-n.z, 0.0);
+  n.xy += vec2(n.x >= 0.0 ? -t : t, n.y >= 0.0 ? -t : t);
+  return normalize(n);
+}
+
+void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
+  vec3 pEC = fsInput.attributes.positionEC;
+  vec3 p = (u_eyeToLocal * vec4(pEC, 1.0)).xyz;
+  vec3 n = transpose(mat3(u_eyeToLocal)) * octDecode(fsInput.attributes.featureId_0);
+  if (dot(n, pEC) > 0.0) n = -n;
+  float ndl = max(dot(n, czm_lightDirectionEC), 0.0);
+  vec2 c = (p.xy - u_grid.xy) / u_grid.z;
+  float lit = 1.0;
+  if (u_shadowOn > 0.5 && c.x >= 0.0 && c.y >= 0.0 && c.x < u_grid.w && c.y < u_gridHeight) {
+    vec4 t = texelFetch(u_shadowTex, ivec2(c), 0);
+    float s = (t.r * 65280.0 + t.g * 255.0) * 0.01 + u_floor;
+    lit = smoothstep(s - u_bias - 0.25, s - u_bias + 0.25, p.z);
+  }
+  material.diffuse *= (u_ambient + u_sun * ndl) * mix(u_darkness, 1.0, lit);
+}
+`;
+
+/** Minimum time between two splat shadow sweeps while the sun moves, ms. */
+const SHADOW_UPDATE_MS = 150;
+
+/** Splats come from delit textures; same direct weight as the delit mesh (App.tsx). */
+const SPLAT_DIRECT_SCALE = 1.8;
+
+interface SplatLayer {
+  tileset: Cesium3DTileset;
+  worldToLocal: Matrix4;
+  /** Window of the splats in the local ENU frame: east min, north min, east max, north max. */
+  crop: [number, number, number, number];
+  grid: HeightGrid | null;
+  /** Sun direction the shadow texture was computed for. */
+  shadowFor: string;
+}
+
+function placeholderTexture(): TextureUniform {
+  return new TextureUniform({
+    typedArray: new Uint8Array([0, 0, 0, 255]),
+    width: 1,
+    height: 1,
+    repeat: false,
+    minificationFilter: TextureMinificationFilter.NEAREST,
+    magnificationFilter: TextureMagnificationFilter.NEAREST,
+  });
+}
+
+/** Planes that cut the crop window out of the mesh so it does not hide the splats. */
+function cropHole(crop: [number, number, number, number]): ClippingPlaneCollection {
+  const [e0, n0, e1, n1] = crop;
+  return new ClippingPlaneCollection({
+    // A point is clipped only when it is outside every plane, i.e. inside the window.
+    unionClippingRegions: false,
+    edgeWidth: 0,
+    planes: [
+      new ClippingPlane(new Cartesian3(-1, 0, 0), e0),
+      new ClippingPlane(new Cartesian3(1, 0, 0), -e1),
+      new ClippingPlane(new Cartesian3(0, -1, 0), n0),
+      new ClippingPlane(new Cartesian3(0, 1, 0), -n1),
+    ],
+  });
+}
+
 export class ViewerAdapter {
   private viewer: Viewer;
   private tilesets: { source: TilesetSource; tileset: Cesium3DTileset; loadedAtMs: number | null }[] = [];
@@ -117,6 +210,29 @@ export class ViewerAdapter {
     },
     fragmentShaderText: SUN_SHADER_GLSL,
   });
+
+  private splats: SplatLayer | null = null;
+  private splatView = false;
+  private splatBias = 0.3;
+  private splatShader = new CustomShader({
+    lightingModel: LightingModel.UNLIT,
+    uniforms: {
+      u_eyeToLocal: { type: UniformType.MAT4, value: Matrix4.IDENTITY.clone() },
+      u_grid: { type: UniformType.VEC4, value: new Cartesian4(0, 0, 1, 0) },
+      u_gridHeight: { type: UniformType.FLOAT, value: 0 },
+      u_floor: { type: UniformType.FLOAT, value: 0 },
+      u_bias: { type: UniformType.FLOAT, value: 0.3 },
+      u_shadowOn: { type: UniformType.FLOAT, value: 0 },
+      u_darkness: { type: UniformType.FLOAT, value: 0.5 },
+      u_ambient: { type: UniformType.VEC3, value: new Cartesian3(1, 1, 1) },
+      u_sun: { type: UniformType.VEC3, value: new Cartesian3(0, 0, 0) },
+      u_shadowTex: { type: UniformType.SAMPLER_2D, value: placeholderTexture() },
+    },
+    fragmentShaderText: SPLAT_SHADER_GLSL,
+  });
+  private eyeToLocal = new Matrix4();
+  private lastShadowUpdate = -Infinity;
+  private shadowTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(container: HTMLElement, opts: ViewerOptions) {
     this.viewer = new Viewer(container, {
@@ -155,6 +271,7 @@ export class ViewerAdapter {
     sm.softShadows = false;
     sm.normalOffset = true;
     this.viewer.clock.shouldAnimate = false;
+    scene.preRender.addEventListener(() => this.updateSplatFrame());
     this.setView({
       t: 0,
       lon: MUSEUMSINSEL.longitude,
@@ -208,6 +325,101 @@ export class ViewerAdapter {
     this.applyGeometry();
   }
 
+  /**
+   * Load Gaussian splats that cover a window of the mesh tile, plus the LoD2
+   * roof height map their shadows come from (null = splats without shadows).
+   */
+  async addSplats(source: TilesetSource, heightsUrl: string | null, bias = 0.3): Promise<void> {
+    this.splatBias = bias;
+    const json = (await (await fetch(source.url)).json()) as {
+      root: { transform?: number[]; boundingVolume: { box: number[] } };
+    };
+    const localToWorld = json.root.transform ? Matrix4.fromArray(json.root.transform) : Matrix4.IDENTITY;
+    const box = json.root.boundingVolume.box;
+    const crop: [number, number, number, number] = [
+      box[0] - box[3],
+      box[1] - box[7],
+      box[0] + box[3],
+      box[1] + box[7],
+    ];
+    let grid: HeightGrid | null = null;
+    if (heightsUrl) grid = decodeHeightGrid((await (await fetch(heightsUrl)).json()) as HeightGridDoc);
+    const tileset = await Cesium3DTileset.fromUrl(source.url, { maximumScreenSpaceError: 16 });
+    tileset.customShader = this.splatShader;
+    tileset.show = false;
+    this.viewer.scene.primitives.add(tileset);
+    this.splats = {
+      tileset,
+      worldToLocal: Matrix4.inverse(localToWorld, new Matrix4()),
+      crop,
+      grid,
+      shadowFor: "",
+    };
+    if (grid) {
+      this.splatShader.setUniform(
+        "u_grid",
+        new Cartesian4(grid.origin[0], grid.origin[1], grid.cell, grid.width),
+      );
+      this.splatShader.setUniform("u_gridHeight", grid.height);
+    }
+    this.applyLook();
+    this.applyGeometry();
+  }
+
+  /** Show the splats in their window (the mesh is cut out there) or the mesh everywhere. */
+  setSplatView(on: boolean): void {
+    this.splatView = on;
+    this.applyGeometry();
+  }
+
+  /**
+   * Recompute the splat shadow texture when the sun moved. One sweep over the
+   * 1000² grid takes 40 to 60 ms in the cloud container, so during the day
+   * animation it runs at most every SHADOW_UPDATE_MS and once more at the end.
+   */
+  private updateSplatShadows(): void {
+    const s = this.splats;
+    if (!s?.grid || !this.sun) return;
+    const key = `${this.sun.azimuth.toFixed(2)}/${this.sun.elevation.toFixed(2)}`;
+    if (key === s.shadowFor) return;
+    const wait = this.lastShadowUpdate + SHADOW_UPDATE_MS - performance.now();
+    if (wait > 0) {
+      if (this.shadowTimer === null) {
+        this.shadowTimer = setTimeout(() => {
+          this.shadowTimer = null;
+          this.updateSplatShadows();
+        }, wait);
+      }
+      return;
+    }
+    this.lastShadowUpdate = performance.now();
+    s.shadowFor = key;
+    const sh = shadowHeights(s.grid, this.sun.azimuth, this.sun.elevation);
+    this.splatShader.setUniform(
+      "u_shadowTex",
+      new TextureUniform({
+        typedArray: packShadowTexture(sh),
+        width: s.grid.width,
+        height: s.grid.height,
+        pixelFormat: PixelFormat.RGBA,
+        pixelDatatype: PixelDatatype.UNSIGNED_BYTE,
+        repeat: false,
+        minificationFilter: TextureMinificationFilter.NEAREST,
+        magnificationFilter: TextureMagnificationFilter.NEAREST,
+      }),
+    );
+    this.splatShader.setUniform("u_floor", sh.floor);
+    this.viewer.scene.requestRender();
+  }
+
+  /** Per frame: eye space to the splats' local ENU frame (camera moves). */
+  private updateSplatFrame(): void {
+    const s = this.splats;
+    if (!s || !s.tileset.show) return;
+    Matrix4.multiply(s.worldToLocal, this.viewer.camera.inverseViewMatrix, this.eyeToLocal);
+    this.splatShader.setUniform("u_eyeToLocal", this.eyeToLocal);
+  }
+
   /** Photomesh shadows from the mesh itself or from the (invisible) LoD2 buildings. */
   setShadowSource(source: ShadowSource): void {
     this.shadowSource = source;
@@ -228,10 +440,14 @@ export class ViewerAdapter {
     const shownMesh = this.activeAlt ?? this.tilesets[0]?.tileset;
     const lod2 = this.lod2;
     const lod2Casts = lod2 !== null && this.shadowSource === "lod2";
+    const splatsShown = this.splats !== null && this.splatView && !this.analysisView;
     for (const t of meshes) {
       t.show = !this.analysisView && t === shownMesh;
       t.shadows = lod2Casts ? ShadowMode.RECEIVE_ONLY : ShadowMode.ENABLED;
+      if (this.splats && !t.clippingPlanes) t.clippingPlanes = cropHole(this.splats.crop);
+      if (t.clippingPlanes) t.clippingPlanes.enabled = splatsShown;
     }
+    if (this.splats) this.splats.tileset.show = splatsShown;
     if (lod2) {
       if (this.analysisView) {
         lod2.show = true;
@@ -276,7 +492,8 @@ export class ViewerAdapter {
   sceneReady(): boolean {
     return (
       this.viewer.scene.globe.tilesLoaded &&
-      this.tilesets.every((e) => !e.tileset.show || e.tileset.tilesLoaded)
+      this.tilesets.every((e) => !e.tileset.show || e.tileset.tilesLoaded) &&
+      (!this.splats?.tileset.show || this.splats.tileset.tilesLoaded)
     );
   }
 
@@ -320,6 +537,15 @@ export class ViewerAdapter {
     this.viewer.shadows = this.shadowsWanted && look.shadows;
     this.viewer.scene.shadowMap.darkness = look.shadowDarkness;
     this.casterShader.setUniform("u_bias", casterBias(this.lod2Bias, this.sun?.elevation ?? 45));
+    if (this.splats) {
+      const sl = sunLook(this.sun?.elevation ?? 45, SPLAT_DIRECT_SCALE);
+      this.splatShader.setUniform("u_ambient", new Cartesian3(...sl.ambient));
+      this.splatShader.setUniform("u_sun", new Cartesian3(...sl.sun));
+      this.splatShader.setUniform("u_darkness", sl.shadowDarkness);
+      this.splatShader.setUniform("u_bias", this.splatBias);
+      this.splatShader.setUniform("u_shadowOn", this.shadowsWanted && sl.shadows && this.splats.grid ? 1 : 0);
+      this.updateSplatShadows();
+    }
     this.viewer.scene.requestRender();
   }
 
@@ -355,6 +581,7 @@ export class ViewerAdapter {
   }
 
   destroy(): void {
+    if (this.shadowTimer !== null) clearTimeout(this.shadowTimer);
     this.viewer.destroy();
   }
 
