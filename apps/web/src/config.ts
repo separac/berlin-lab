@@ -24,6 +24,12 @@ export interface AppConfig {
   lod2: TilesetSource | null;
   /** How far the invisible LoD2 caster is pushed away from the sun, metres (self-shadowing). */
   lod2Bias: number;
+  /** Gaussian splats for a window of the mesh tile (B-053). */
+  splats: TilesetSource | null;
+  /** LoD2 roof height map (bl-lod2-heightmap) for shadows on the splats. */
+  heights: string | null;
+  /** Tolerance below the shadow height before a splat counts as shaded, metres. */
+  splatBias: number;
 }
 
 /** "label:url" or a bare url; a scheme like https: is not a label. */
@@ -42,6 +48,7 @@ const SHADOW_MAP_SIZES = [512, 1024, 2048, 4096];
  * &autorun=1 &label=iphone16pro &basemap=0 &focus=1 &shadows=0 &shadowmap=1024
  * &alt=delit:/data/mesh/tileset-delit.json
  * &lod2=lod2:/data/lod2/tileset.json &lod2bias=1
+ * &splats=splats:/data/splats/tileset-splats.json &heights=/data/splats/lod2-heights.json &splatbias=0.3
  */
 export function readConfig(
   search: string = window.location.search,
@@ -58,6 +65,8 @@ export function readConfig(
   const alt = q.get("alt")?.trim();
   const lod2 = q.get("lod2")?.trim();
   const bias = Number(q.get("lod2bias"));
+  const splats = q.get("splats")?.trim();
+  const splatBias = Number(q.get("splatbias"));
   return {
     tilesets,
     autorun: q.get("autorun") === "1",
@@ -73,5 +82,8 @@ export function readConfig(
     alt: alt ? parseSource(alt, "alt") : null,
     lod2: lod2 ? parseSource(lod2, "lod2") : null,
     lod2Bias: q.has("lod2bias") && Number.isFinite(bias) && bias >= 0 ? bias : 1,
+    splats: splats ? parseSource(splats, "splats") : null,
+    heights: q.get("heights")?.trim() || null,
+    splatBias: q.has("splatbias") && Number.isFinite(splatBias) && splatBias >= 0 ? splatBias : 0.3,
   };
 }

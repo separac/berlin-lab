@@ -102,6 +102,17 @@ bl-align-lod2 $O LoD2_33_*.xml --out benchmarks/align-lod2-tum-3912_58200.json  
 
 Im Viewer `&lod2=lod2:/tiles/lod2-3912_58200/tileset.json` anhängen: Die Schatten kommen dann aus den LoD2-Gebäuden, „Schatten aus“ schaltet auf das Fotomesh zurück, „LoD2 zeigen“ zeigt die Analysegeometrie. `&lod2bias=1` setzt den Abstand, um den der unsichtbare Werfer von der Sonne weggeschoben wird.
 
+Splat-Test (B-053, D-029): Splats für einen Ausschnitt aus der entschatteten Kachel und die LoD2-Dachhöhen für ihre Schatten:
+
+```bash
+bl-mesh-to-splats ~/berlin-lab-data/tiles/tum-3912_58200/desktop/tileset-delit.json --out ~/berlin-lab-data/tiles/splats-3912_58200 \
+  --crop -10 -150 190 50 --spacing 0.25 --name splats-mobile --tiles 2      # --embed für das Artefakt
+bl-lod2-heightmap ~/berlin-lab-data/tiles/lod2-3912_58200/tileset.json --target ~/berlin-lab-data/tiles/splats-3912_58200/tileset-splats-mobile.json \
+  --window -160 -300 340 200 --cell 0.5 --out ~/berlin-lab-data/tiles/splats-3912_58200/lod2-heights.json
+```
+
+Im Viewer `&splats=splats:/tiles/splats-3912_58200/tileset-splats-mobile.json&heights=/tiles/splats-3912_58200/lod2-heights.json` anhängen; „Darstellung: Splats“ ersetzt das Mesh im Ausschnitt. Beide Schritte brauchen Node für das Entpacken der Meshopt-Kacheln (`scripts/gltf-decode.mjs`).
+
 Artefakt-Build für claude.ai: `npm run build:artifact` in `apps/web` erzeugt `dist-artifact/` mit relativen Pfaden und der Mobile-Kachel als Standard-Query.
 
 **Bekannte Grenzen des Gerüsts:** Die Kacheln haben noch keine LOD-Hierarchie (B-011). Ohne Internet zeigt der Viewer einen einfarbigen Globus, mit `?basemap=0` lässt sich das erzwingen.

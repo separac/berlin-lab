@@ -3,7 +3,7 @@ import { fromWallClock, type SunPosition } from "@berlin-lab/solar-core";
 import { readConfig } from "./config";
 import type { Keyframe } from "./flight/referenceFlight";
 import { runReferenceFlight, type FlightResult } from "./flight/runFlight";
-import { meetsFrameGate } from "./perf/frameStats";
+import { meetsFrameGate, summarize } from "./perf/frameStats";
 import { ViewerAdapter, type ShadowSource } from "./viewer/ViewerAdapter";
 import { sunLook } from "./viewer/sunLook";
 
@@ -63,8 +63,11 @@ export function App() {
   const [shadowSource, setShadowSource] = useState<ShadowSource>(config.lod2 ? "lod2" : "mesh");
   const [analysisView, setAnalysisView] = useState(false);
   const [lod2Ready, setLod2Ready] = useState(false);
+  const [splatView, setSplatView] = useState(false);
+  const [splatsReady, setSplatsReady] = useState(false);
   const [sun, setSun] = useState<SunPosition | null>(null);
   const [status, setStatus] = useState("lädt …");
+  const [frameInfo, setFrameInfo] = useState("");
   const [result, setResult] = useState<FlightResult | null>(null);
 
   // The viewer lives outside React state; React only owns the controls (CLAUDE.md rule 1).
@@ -78,7 +81,20 @@ export function App() {
     adapter.setShadows(config.shadows);
 
     let firstUsable: number | null = null;
+    // Live frame time (median of the last two seconds) to compare mesh and splats on a device.
+    let lastFrame = performance.now();
+    let frameTimes: number[] = [];
+    let lastReport = lastFrame;
     const off = adapter.onPostRender(() => {
+      const now = performance.now();
+      frameTimes.push(now - lastFrame);
+      lastFrame = now;
+      if (now - lastReport > 2000 && frameTimes.length > 0) {
+        const s = summarize(frameTimes);
+        setFrameInfo(`Bildzeit ${s.p50.toFixed(0)} ms (p95 ${s.p95.toFixed(0)})`);
+        frameTimes = [];
+        lastReport = now;
+      }
       if (firstUsable === null && adapter.sceneReady()) {
         firstUsable = performance.now() - T0;
         if (window.__berlinLab) window.__berlinLab.firstUsableSceneMs = firstUsable;
@@ -120,6 +136,13 @@ export function App() {
         .catch((e: unknown) => setStatus(`LoD2 nicht geladen: ${String(e)}`));
     }
 
+    if (config.splats) {
+      adapter
+        .addSplats(config.splats, config.heights, config.splatBias)
+        .then(() => setSplatsReady(true))
+        .catch((e: unknown) => setStatus(`Splats nicht geladen: ${String(e)}`));
+    }
+
     Promise.all(config.tilesets.map((t) => adapter.addTileset(t, T0)))
       .catch((e: unknown) => setStatus(`Tileset-Fehler: ${String(e)}`))
       .finally(() => {
@@ -155,6 +178,7 @@ export function App() {
   useEffect(() => adapterRef.current?.setShadows(shadows), [shadows]);
   useEffect(() => adapterRef.current?.setShadowSource(shadowSource), [shadowSource]);
   useEffect(() => adapterRef.current?.setAnalysisView(analysisView), [analysisView]);
+  useEffect(() => adapterRef.current?.setSplatView(splatView), [splatView, splatsReady]);
 
   const onDelit = (on: boolean) => {
     const adapter = adapterRef.current;
@@ -287,6 +311,35 @@ export function App() {
             </label>
           </div>
         )}
+        {config.splats && (
+          <div className="row">
+            <span className="label">Darstellung</span>
+            <button
+              type="button"
+              className={`chip${!splatView ? " on" : ""}`}
+              aria-pressed={!splatView}
+              onClick={() => setSplatView(false)}
+            >
+              Mesh
+            </button>
+            <button
+              type="button"
+              className={`chip${splatView ? " on" : ""}`}
+              aria-pressed={splatView}
+              disabled={!splatsReady}
+              title="Gaussian Splats aus der entschatteten Textur, im Ausschnitt statt des Meshes"
+              onClick={() => setSplatView(true)}
+            >
+              Splats{splatsReady ? "" : " …"}
+            </button>
+          </div>
+        )}
+        {splatView && (
+          <div className="row small badge">
+            Splats im Ausschnitt aus dem Fotomesh abgeleitet (ein Fleck pro Texturstück, entschattete Textur);
+            Schatten aus LoD2-Dächern per Höhenkarte. Technik-Test, kein Mehr an Fotorealismus.
+          </div>
+        )}
         {delit && (
           <div className="row small badge">
             Textur verändert: Schatten des Bildflugs (Mitte Juni bis Anfang Juli, ca. 15:40) per Raycast aus
@@ -297,7 +350,10 @@ export function App() {
           <button type="button" onClick={() => void window.__berlinLab?.runFlight()}>
             Referenzflug
           </button>
-          <span className="status">{status}</span>
+          <span className="status">
+            {status}
+            {frameInfo && ` · ${frameInfo}`}
+          </span>
         </div>
         {result && (
           <details>

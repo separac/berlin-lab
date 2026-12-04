@@ -246,6 +246,18 @@ Alle Pipeline- und AI-Schritte laufen zuerst lokal auf Caspars Mac mini M4 (PyTo
 
 **Folgen:** Gebäudeschatten kommen aus geprüfter Geometrie, auch von Nachbarn außerhalb der Mesh-Kachel (150 m Rand). Bäume werfen in diesem Modus keine Schatten, bis Baumkronen dazukommen (B-034). Dachaufbauten und Kuppeln sind in LoD2 generalisiert. Der Schattendurchgang zeichnet rund 30 000 statt 246 000 Dreiecke (SwiftShader p50 ×0,88, nur relativ); 320 KB zusätzlich. Die Ansicht „LoD2 zeigen“ ersetzt das Mesh durch die Analysegeometrie. Rückfall: Schalter auf Fotomesh. Betroffen: B-018, B-028, B-043, B-044.
 
+## D-029 — Splat-Test aus dem Mesh, Schatten über eine LoD2-Höhenkarte
+
+**Status:** entschieden · **Datum:** 2026-12-04
+
+**Kontext:** Caspar wollte Gaussian Splats für mehr Fotorealismus testen, mit den LoD2-Schatten (D-028) darauf. Die Suche ergab keine Berliner Splats mit mehr Fotodetail als das Mesh: Splataverse Berlin (22 Mrd. Splats) ist analytisch aus demselben TUM-Mesh erzeugt, ein flacher Fleck pro Texel, ohne Training; die Original-Luftbilder sind nicht öffentlich. CesiumJS 1.148 lädt Splats nur als glTF mit `KHR_gaussian_splatting` und SPZ-Kompression und zeichnet sie ohne Schattenkarte.
+
+**Optionen:** (a) Splataverse-Daten laden (HF-Login, 517 Mio. Splats für Mitte, eingebrannte Schatten); (b) eigene Splats aus dem entschatteten Mesh, Schatten per Shader; (c) warten auf eigene Aufnahmen (B-023).
+
+**Entscheidung:** (b) als Technik-Test für einen Ausschnitt von 200 × 200 m. `bl-mesh-to-splats` legt ein Gitter in jede Dreiecksebene, färbt aus der entschatteten Textur (B-052), schreibt SPZ selbst und gibt die Flächennormale als Feature-ID mit. LoD2-Dächer sind ein Höhenfeld; `bl-lod2-heightmap` rastert sie auf 0,5 m, der Viewer berechnet daraus pro Sonnenstand in einem Durchlauf die Schattenhöhe je Zelle, und der Splat-Shader dunkelt alles darunter ab. Im Ausschnitt wird das Mesh per ClippingPlanes ausgeschnitten.
+
+**Folgen:** Schatten und Licht der Splats passen zum Mesh, ohne Schattenakne. Kein Gewinn an Fotorealismus, weil dieselbe Textur dahintersteht; die Splats wirken weicher. Pro Bild rund 5× (25 cm) bis 11× (15 cm) teurer als das Mesh in SwiftShader, Messung auf Geräten offen (`benchmarks/splats-tum-3912_58200.json`). Die Pipeline (SPZ, Normalen, Höhenkarten-Schatten) ist die Grundlage für echte Splats aus eigenen Aufnahmen (B-023). Bäume werfen weiter keine Schatten (B-034). Betroffen: B-053, B-023, D-010.
+
 ## Offene Entscheidungen
 
 - ~~O-001: Darf das amtliche 2025er Mesh in einer frei zugänglichen App und einem CDN als Ableitung bereitgestellt werden?~~ Entfällt bis zur Veröffentlichung (D-012).

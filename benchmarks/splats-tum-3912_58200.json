@@ -1,0 +1,83 @@
+{
+  "schema": "berlin-lab/experiment@1",
+  "created": "2026-12-04",
+  "task": "B-053",
+  "decision": "D-029",
+  "question": "Can Gaussian splats of the test tile receive the LoD2 shadows in the browser, how do they look next to the mesh, and what do they cost?",
+  "data_search": {
+    "result": "No Berlin splats exist that carry more photo detail than the mesh. The only public Berlin set, Splataverse Berlin (Hugging Face maxwildersmith/splataverse-ortho, 22.0 billion Gaussians, 517 million for Mitte, gated download), is converted analytically from the same TUM MovingDrone mesh: one flat Gaussian per texel, no training. The original aerial photos are not public.",
+    "consequence": "Splats are built here the same way from our de-shadowed mesh (B-052), so baked shadows are gone; the test is technical, photo realism stays at mesh level."
+  },
+  "input": {
+    "tileset": "tum-3912_58200/desktop/tileset-delit.json (textures up to 4096 px, de-shadowed)",
+    "content_sha256": "0fb68b1e0f2d5fc2ef4efc71397dbb5157f89c789ac5f6f1cf796f09f66aa79a",
+    "lod2": "lod2-3912_58200/tileset.json from bl-convert-lod2 (benchmarks/lod2-shadows-tum-3912_58200.json)",
+    "crop_enu_m": [-10, -150, 190, 50],
+    "crop_note": "200 x 200 m in the local ENU frame of the tile: Friedrichsbruecke, Spree banks, courtyard blocks east of the river"
+  },
+  "conversion": {
+    "command": "bl-mesh-to-splats tileset-delit.json --crop -10 -150 190 50 --spacing <s> --embed --tiles 2",
+    "method": "square lattice with spacing s in each triangle's plane (sliver triangles keep one splat at the centroid), colour bilinear from the texture, flat Gaussian (thickness 2 cm) oriented along the face, sigma = sqrt(triangle area / splats in it); SPZ v2 written by berlin_lab_pipeline.spz; face normal as uint16 octahedral code in feature ID 0 (EXT_mesh_features)",
+    "variants": [
+      {
+        "name": "mobile (artifact)",
+        "spacing_m": 0.25,
+        "splats": 1364131,
+        "spz_bytes": 13471881,
+        "content_bytes_inline_json": 21605803,
+        "content_files": 4,
+        "seconds": 5.8
+      },
+      {
+        "name": "desktop",
+        "spacing_m": 0.15,
+        "splats": 3801770,
+        "spz_bytes": 35775271,
+        "content_bytes_inline_json": 57839828,
+        "content_files": 1,
+        "seconds": 10.9
+      }
+    ],
+    "bytes_per_splat": 9.9,
+    "a_first_try_with_k_x_k_subdivision_by_longest_edge": "1.29 million splats for a 60 x 60 m window, five times the target density because the photomesh triangles are long and thin; replaced by the in-plane lattice (269 000 for the same window)"
+  },
+  "heightmap": {
+    "command": "bl-lod2-heightmap lod2/tileset.json --target tileset-splats-mobile.json --window -160 -300 340 200 --cell 0.5",
+    "cells": [1000, 1000],
+    "roof_triangles": 9157,
+    "covered_cells": 278499,
+    "seconds": 1.0,
+    "json_bytes": 2667299
+  },
+  "viewer": {
+    "renderer": "CesiumJS 1.148 GaussianSplatPrimitive (only KHR_gaussian_splatting + KHR_gaussian_splatting_compression_spz_2), CustomShader on the splat tileset",
+    "shadow_method": "per sun direction one sweep over the roof grid gives the shadow height S per cell (S(p) = max over t of H(p + t*d) - t*tan(elevation)), packed as centimetres into an RGBA8 texture; the fragment shader compares the splat height with S (bias 0.3 m, soft edge +-0.25 m) and applies the same shadow darkness as the mesh",
+    "shading": "ambient + sun * N.L like the mesh shader, normal from feature ID 0 turned towards the camera, direct weight 1.8 as for the delit mesh",
+    "precision": "positionEC times a CPU-side eye-to-local matrix per frame; world coordinates in float32 would be off by decimetres",
+    "mesh_in_window": "clipped by four ClippingPlanes (unionClippingRegions false), so mesh and splats do not overlap",
+    "shadow_sweep_ms": {"cloud_cpu_1000x1000": [38, 59], "throttle_ms": 150}
+  },
+  "results": {
+    "setup": "headless Chromium with SwiftShader (CPU) in the cloud container, 1280 x 800, close view over the bridge, 40 frames while the camera turns; numbers are relative only",
+    "frames_ms": {
+      "mesh": {"p50": 837, "p95": 907},
+      "splats_0.25m": {"p50": 4598, "p95": 5692},
+      "splats_0.15m": {"p50": 9232, "p95": 13526}
+    },
+    "relative_frame_cost": {"splats_0.25m_vs_mesh": 5.5, "splats_0.15m_vs_mesh": 10.8},
+    "js_heap_mb": {"with_splats_0.25m": 269, "with_splats_0.15m": 703},
+    "visual": [
+      "LoD2 shadows fall on the splats and continue the mesh shadows across the window edge without a visible step (21 Dec 12:00, 21 Jun 9:00 and 18:30)",
+      "with N.L from the stored normals the splat window matches the mesh brightness; with a fixed share of the sun it looked clearly brighter",
+      "splats look softer than the mesh, trees rounder and fuller; at 25 cm facades lose some sharpness, 15 cm is close to the mesh",
+      "no shadow acne on splats, while the mesh shows striped self-shadowing artefacts on the bridge in SwiftShader",
+      "trees do not cast shadows (not in LoD2), as on the mesh with LoD2 shadows"
+    ],
+    "images": "project files splats/vergleich-21-dez-1200.jpg, splats/nahansicht-mesh-vs-splats.jpg"
+  },
+  "open": [
+    "frame times on Mac mini M4, iPad Air M3 and iPhone 16 Pro (the viewer now shows a live frame time in the status line)",
+    "real splats with more photo detail need own photos or drone footage of a hero spot (B-023)"
+  ],
+  "costs_eur": 0
+}
