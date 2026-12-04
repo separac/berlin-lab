@@ -68,6 +68,7 @@ export class ViewerAdapter {
   private viewer: Viewer;
   private tilesets: { source: TilesetSource; tileset: Cesium3DTileset; loadedAtMs: number | null }[] = [];
   private sun: SunPosition | null = null;
+  private alternatives = new Map<string, Promise<Cesium3DTileset>>();
   private look: SunLook = sunLook(45);
   private shadowsWanted = true;
   private directScale = 1;
@@ -131,14 +132,44 @@ export class ViewerAdapter {
 
   /** Load a 3D Tiles tileset; resolves when the tileset JSON is parsed, not when tiles are loaded. */
   async addTileset(source: TilesetSource, t0: number): Promise<void> {
-    const tileset = await Cesium3DTileset.fromUrl(source.url, { maximumScreenSpaceError: 16 });
-    tileset.customShader = this.sunShader;
-    this.viewer.scene.primitives.add(tileset);
+    const tileset = await this.loadTileset(source);
     const entry = { source, tileset, loadedAtMs: null as number | null };
     tileset.initialTilesLoaded.addEventListener(() => {
       entry.loadedAtMs = performance.now() - t0;
     });
     this.tilesets.push(entry);
+  }
+
+  /**
+   * Show an alternative in place of the first tileset (null = back to the first).
+   * The alternative is loaded on first use and then kept, so switching back is instant.
+   */
+  async showAlternative(source: TilesetSource | null): Promise<void> {
+    const first = this.tilesets[0];
+    if (!first) return;
+    let alt: Cesium3DTileset | undefined;
+    if (source) {
+      let pending = this.alternatives.get(source.url);
+      if (!pending) {
+        pending = this.loadTileset(source);
+        this.alternatives.set(source.url, pending);
+      }
+      alt = await pending;
+    }
+    for (const pending of this.alternatives.values()) {
+      void pending.then((t) => {
+        t.show = t === alt;
+      });
+    }
+    first.tileset.show = !alt;
+    this.viewer.scene.requestRender();
+  }
+
+  private async loadTileset(source: TilesetSource): Promise<Cesium3DTileset> {
+    const tileset = await Cesium3DTileset.fromUrl(source.url, { maximumScreenSpaceError: 16 });
+    tileset.customShader = this.sunShader;
+    this.viewer.scene.primitives.add(tileset);
+    return tileset;
   }
 
   /** Look at the first tileset from the south-west, 30 degrees down, framing its bounding sphere. */
@@ -162,7 +193,10 @@ export class ViewerAdapter {
 
   /** True once the globe and every tileset finished their initial load for the current view. */
   sceneReady(): boolean {
-    return this.viewer.scene.globe.tilesLoaded && this.tilesets.every((e) => e.tileset.tilesLoaded);
+    return (
+      this.viewer.scene.globe.tilesLoaded &&
+      this.tilesets.every((e) => !e.tileset.show || e.tileset.tilesLoaded)
+    );
   }
 
   /**

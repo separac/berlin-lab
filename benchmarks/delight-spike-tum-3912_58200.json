@@ -1,0 +1,30 @@
+{
+  "schema": "berlin-lab/experiment@1",
+  "created": "2026-12-04",
+  "task": "B-029",
+  "experiment": "E-AI-1",
+  "question": "Does an off-the-shelf intrinsic decomposition model remove the baked cast shadows from the photomesh texture atlas well enough for dynamic sun and shadows (D-026)?",
+  "setup": {
+    "machine": "Mac mini M4, 16 GB, PyTorch MPS",
+    "model": "Intrinsic (Careaga & Aksoy), package 0.0.1 from GitHub main (no commit hash), weights v2.1, stage 3 = diffuse albedo; EfficientNet backbone taken from timm instead of torch.hub, strict weight load",
+    "python": "3.12 (uv venv; system Python 3.9 too old for current torch)",
+    "input": "tum-3912_58200/desktop/content.glb, six JPEG textures (4096x4096, 4096x2048, 1024x1024, 1024x512, 2x 256x256)",
+    "tiling": "4096x4096 in one pass fails with MPS out of memory (14.9 GiB in use, 8 GiB more requested); run in 1024 px tiles with 128 px overlap and feathered blending",
+    "postprocess": "luminance median matched to the original; large-scale brightness matched to the original via Gaussian blur sigma 48 px to remove tile seams"
+  },
+  "results": {
+    "inference_s": { "4096x4096": 53, "4096x2048": 32, "1024x1024": 2.4, "1024x512": 1.5, "256x256": "<1 each", "total": 92, "model_load_per_call": 7 },
+    "peak_footprint_gib": [4.8, 6.95],
+    "max_rss_gb": 2.4,
+    "shadow_pixel_luminance": { "before": 0.154, "after": 0.221, "change": "+45 %" },
+    "clipped_white_pixels": { "before": "0.3 %", "after": "1.5 %" },
+    "outputs": {
+      "desktop_glb_bytes": 12100000,
+      "mobile_glb_bytes": 8000000,
+      "location": "outside git, on the Mac: ~/Documents/test/berlin-lab-delight/out/ (report.json, compare_0..2.jpg)",
+      "glb_check": "non-image buffer views byte-identical, images decode, pygltflib loads; rendering with meshopt not yet checked"
+    }
+  },
+  "verdict": "Not usable as is. Shadows get about 45 % brighter but large cast shadows stay clearly visible as blue-grey areas; contrast rises, bright roofs and facades wash out, overall shift towards warm/green, soft halos at atlas islands after seam correction. Root cause: the texture is an atlas of thousands of small rotated islands; a model trained on coherent photos cannot tell shadow from dark material inside an island.",
+  "next": "Geometry-based shadow mask instead: estimate the sun direction at capture time from the baked shadows, raycast the mesh with it, brighten only the masked texels in UV space (or delight the aerial images before texturing)."
+}

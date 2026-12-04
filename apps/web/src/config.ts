@@ -18,6 +18,17 @@ export interface AppConfig {
   shadows: boolean;
   /** Shadow map cascade size in pixels; smaller on touch devices to save GPU memory. */
   shadowMapSize: number;
+  /** Alternative to the first tileset, e.g. AI-delit textures (B-029); loaded on first use. */
+  alt: TilesetSource | null;
+}
+
+/** "label:url" or a bare url; a scheme like https: is not a label. */
+function parseSource(entry: string, fallbackLabel: string): TilesetSource {
+  const idx = entry.indexOf(":");
+  const hasLabel = idx > 0 && !entry.slice(0, idx).includes("/") && !/^https?$/.test(entry.slice(0, idx));
+  return hasLabel
+    ? { label: entry.slice(0, idx), url: entry.slice(idx + 1) }
+    : { label: fallbackLabel, url: entry };
 }
 
 const SHADOW_MAP_SIZES = [512, 1024, 2048, 4096];
@@ -25,6 +36,7 @@ const SHADOW_MAP_SIZES = [512, 1024, 2048, 4096];
 /**
  * ?tiles=mesh:/data/mesh/tileset.json,lod2:/data/lod2/tileset.json
  * &autorun=1 &label=iphone16pro &basemap=0 &focus=1 &shadows=0 &shadowmap=1024
+ * &alt=delit:/data/mesh/tileset-delit.json
  */
 export function readConfig(
   search: string = window.location.search,
@@ -37,13 +49,8 @@ export function readConfig(
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean)
-    .map((entry, i) => {
-      const idx = entry.indexOf(":");
-      const hasLabel = idx > 0 && !entry.slice(0, idx).includes("/") && !/^https?$/.test(entry.slice(0, idx));
-      return hasLabel
-        ? { label: entry.slice(0, idx), url: entry.slice(idx + 1) }
-        : { label: `tileset${i + 1}`, url: entry };
-    });
+    .map((entry, i) => parseSource(entry, `tileset${i + 1}`));
+  const alt = q.get("alt")?.trim();
   return {
     tilesets,
     autorun: q.get("autorun") === "1",
@@ -56,5 +63,6 @@ export function readConfig(
       : touch
         ? 1024
         : 2048,
+    alt: alt ? parseSource(alt, "alt") : null,
   };
 }

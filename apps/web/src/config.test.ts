@@ -27,4 +27,12 @@ describe("readConfig", () => {
     expect(readConfig("?shadowmap=999", "", false).shadowMapSize).toBe(2048);
     expect(readConfig("?shadows=0", "").shadows).toBe(false);
   });
+
+  it("parses an optional alternative tileset", () => {
+    expect(readConfig("?x=1", "").alt).toBeNull();
+    expect(readConfig("?alt=delit:tiles/t/tileset-delit.json", "").alt).toEqual({
+      label: "delit",
+      url: "tiles/t/tileset-delit.json",
+    });
+  });
 });
