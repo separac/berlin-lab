@@ -10,6 +10,8 @@ Models:
   flux2    FLUX.2 Klein 4B edit (4 steps, 8 bit) with a fixed prompt; more
            generative, may move or invent details.
 
+  flux2 + --lora  the same with the Berlin restorer LoRA (B-060, scripts/restorer_mac.sh).
+
 Usage (no install needed besides uv):
   uv run --python 3.12 --with mflux python detail_enhance_mlx.py seedvr2 views/ out-seedvr2/
   uv run --python 3.12 --with mflux python detail_enhance_mlx.py flux2 views/ out-flux2/ --limit 4
@@ -57,10 +59,15 @@ def load(model: str, args: argparse.Namespace):
         return SeedVR2(model_config=cfg)
     from mflux.models.flux2.variants import Flux2KleinEdit
 
-    cfg = ModelConfig.flux2_klein_4b()
+    cfg = ModelConfig.flux2_klein_base_4b() if args.base else ModelConfig.flux2_klein_4b()
+    kw = {"model_config": cfg, "quantize": args.quantize}
+    if args.lora:  # B-060: Berlin restorer LoRA trained with mflux-train
+        kw |= {"lora_paths": [str(args.lora)], "lora_scales": [args.lora_scale]}
     try:
-        return Flux2KleinEdit(model_config=cfg, quantize=args.quantize)
+        return Flux2KleinEdit(**kw)
     except TypeError:
+        if args.lora:
+            raise
         return Flux2KleinEdit(model_config=cfg)
 
 
@@ -91,11 +98,19 @@ def main() -> None:
     p.add_argument("--size", type=int, default=1024, help="flux2 output size")
     p.add_argument("--quantize", type=int, default=8, help="flux2")
     p.add_argument("--prompt", default=PROMPT)
+    p.add_argument("--prompt-file", type=Path, help="flux2: read the prompt from a file")
+    p.add_argument("--lora", type=Path, help="flux2: LoRA weights (.safetensors), B-060")
+    p.add_argument("--lora-scale", type=float, default=1.0)
+    p.add_argument("--base", action="store_true",
+                   help="flux2: undistilled Klein base 4B (use about 24 steps)")
+    p.add_argument("--glob", default="view_*.png", help="input file pattern")
     args = p.parse_args()
     if args.resolution.isdigit():
         args.resolution = int(args.resolution)
 
-    files = sorted(f for f in args.views.glob("view_*.png") if "_depth" not in f.name)
+    if args.prompt_file:
+        args.prompt = args.prompt_file.read_text().strip()
+    files = sorted(f for f in args.views.glob(args.glob) if "_depth" not in f.name)
     if args.only:
         files = [f for f in files if f.stem in set(args.only)]
     if args.limit:
@@ -116,10 +131,10 @@ def main() -> None:
         log["images"].append({"name": f.stem, "seconds": round(time.time() - t, 1)})
         log["peak_gb"] = round(peak_gb(), 2)
         log["mlx_peak_gb"] = round(mlx_peak_gb(), 2)
-        (args.out / "enhance-log.json").write_text(json.dumps(log, indent=1))
+        (args.out / "enhance-log.json").write_text(json.dumps(log, indent=1, default=str))
         print(f"{f.stem} {time.time() - t:.1f}s mlx peak {mlx_peak_gb():.1f} GB", flush=True)
     log["total_seconds"] = round(time.time() - t0, 1)
-    (args.out / "enhance-log.json").write_text(json.dumps(log, indent=1))
+    (args.out / "enhance-log.json").write_text(json.dumps(log, indent=1, default=str))
 
 
 if __name__ == "__main__":
