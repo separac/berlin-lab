@@ -10,7 +10,8 @@
 
 export type ShadowOption = "lod2" | "mesh" | "off";
 export type GeometryOption = "mesh" | "splats" | "lod2";
-export type TextureOption = "original" | "delit" | "ai" | "block" | "seedvr2" | "flux2";
+export type TextureOption =
+  "original" | "delit" | "ai" | "block" | "seedvr2" | "flux2" | "hybrid" | "hybridflux";
 export type LeavesOption = "auto" | "on" | "off";
 
 export interface Variant {
@@ -23,7 +24,8 @@ export interface Variant {
 export type AxisKey = keyof Variant;
 
 /** Data that is loaded for this build (from the URL configuration). */
-export type Feature = "lod2" | "splats" | "alt" | "ai" | "trees" | "block" | "seedvr2" | "flux2";
+export type Feature =
+  "lod2" | "splats" | "alt" | "ai" | "trees" | "block" | "seedvr2" | "flux2" | "hybrid" | "hybridflux";
 export type Features = Record<Feature, boolean>;
 
 export interface AxisOption {
@@ -127,6 +129,22 @@ export const AXES: readonly Axis[] = [
           "Test: Block-Textur aus 105 Ansichten zurückgebacken, die FLUX.2 Klein per Prompt geschärft hat; generativer, Details können erfunden sein",
         needs: "flux2",
       },
+      {
+        value: "hybrid",
+        label: "Hybrid",
+        fallback: "block",
+        title:
+          "Test: Block mit LoD2-Wänden und -Dächern, Fotomesh nur bei Säulen und Vorbauten, Bäume als Modelle aus Luftbild und Mesh-Höhe; Textur ohne KI",
+        needs: "hybrid",
+      },
+      {
+        value: "hybridflux",
+        label: "Hybrid + FLUX.2",
+        fallback: "hybrid",
+        title:
+          "Test: Hybrid-Geometrie mit der FLUX.2-Textur; Äste und Blätter der Bäume sind generiert, Details können erfunden sein",
+        needs: "hybridflux",
+      },
     ],
   },
   {
@@ -211,8 +229,14 @@ export const PRESETS: readonly Preset[] = [
   {
     id: "detail",
     label: "KI-Detail",
-    title: "Block Alte Nationalgalerie mit KI-Detail aus SeedVR2 (Test)",
-    variant: { ...BEST, texture: "seedvr2" },
+    title: "Block Alte Nationalgalerie mit KI-Detail aus FLUX.2 (Test)",
+    variant: { ...BEST, texture: "flux2" },
+  },
+  {
+    id: "hybrid",
+    label: "Hybrid",
+    title: "Block Alte Nationalgalerie: LoD2-Hülle, Baummodelle und FLUX.2-Textur (Test)",
+    variant: { ...BEST, texture: "hybridflux" },
   },
 ];
 
@@ -247,6 +271,18 @@ export const COMPARISONS: readonly Comparison[] = [
     a: { ...BEST, texture: "seedvr2" },
     b: { ...BEST, texture: "flux2" },
   },
+  {
+    id: "hybrid-geometry",
+    label: "Hybrid ↔ Fotomesh (beide FLUX.2)",
+    a: { ...BEST, texture: "hybridflux" },
+    b: { ...BEST, texture: "flux2" },
+  },
+  {
+    id: "hybrid-ai",
+    label: "Hybrid: FLUX.2 ↔ ohne KI",
+    a: { ...BEST, texture: "hybridflux" },
+    b: { ...BEST, texture: "hybrid" },
+  },
   { id: "splats", label: "Splats ↔ Fotomesh", a: { ...BEST, geometry: "splats" }, b: BEST },
   { id: "model", label: "Fotomesh ↔ Rechenmodell", a: BEST, b: { ...BEST, geometry: "lod2" } },
   { id: "leaves", label: "Laub an ↔ aus", a: { ...BEST, leaves: "on" }, b: { ...BEST, leaves: "off" } },
@@ -264,7 +300,7 @@ export function sameVariant(a: Variant, b: Variant): boolean {
 
 /**
  * Comparisons for this build: both sides reduced to loaded data, dropped when the
- * sides become equal, duplicates removed (e.g. without LoD2 the shadow comparison goes).
+ * sides become equal, duplicates (also swapped ones) removed (e.g. without LoD2 the shadow comparison goes).
  */
 export function availableComparisons(f: Features): Comparison[] {
   const out: Comparison[] = [];
@@ -272,7 +308,13 @@ export function availableComparisons(f: Features): Comparison[] {
     const a = normalize(c.a, f);
     const b = normalize(c.b, f);
     if (sameVariant(a, b)) continue;
-    if (out.some((x) => sameVariant(x.a, a) && sameVariant(x.b, b))) continue;
+    // An earlier comparison with the same sides, in either order, already covers it.
+    if (
+      out.some(
+        (x) => (sameVariant(x.a, a) && sameVariant(x.b, b)) || (sameVariant(x.a, b) && sameVariant(x.b, a)),
+      )
+    )
+      continue;
     out.push({ ...c, a, b });
   }
   return out;

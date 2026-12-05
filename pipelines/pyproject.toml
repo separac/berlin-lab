@@ -18,6 +18,7 @@ dependencies = [
 solar = ["pvlib>=0.11", "pandas>=2"]
 delight = ["scipy>=1.11", "embreex>=4"]
 detail = ["scipy>=1.11", "embreex>=4", "xatlas>=0.0.9"]
+hybrid = ["scipy>=1.11", "embreex>=4", "xatlas>=0.0.9", "scikit-image>=0.22", "opencv-python-headless>=4.8"]
 lod2 = ["mapbox-earcut>=1.0"]
 texture-lod = ["scipy>=1.11"]
 upscale = ["onnx>=1.16", "onnxruntime>=1.18"]
@@ -41,6 +42,8 @@ bl-texture-upscale = "berlin_lab_pipeline.upscale:main"
 bl-artifact-tiles = "berlin_lab_pipeline.artifact_tiles:main"
 bl-trees = "berlin_lab_pipeline.trees:main"
 bl-detail = "berlin_lab_pipeline.detail_bake:main"
+bl-hybrid = "berlin_lab_pipeline.hybrid:main"
+bl-tree-models = "berlin_lab_pipeline.tree_models:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

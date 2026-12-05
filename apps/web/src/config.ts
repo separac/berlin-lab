@@ -30,6 +30,10 @@ export interface AppConfig {
   seedvr2: TilesetSource | null;
   /** Same block, texture re-baked from FLUX.2-Klein-edited views (B-057), labelled as AI. */
   flux2: TilesetSource | null;
+  /** Hybrid block (bl-hybrid, B-058): LoD2 shell, photomesh details, tree models; texture without AI. */
+  hybrid: TilesetSource | null;
+  /** Hybrid block with the texture baked from FLUX.2-edited views (B-058), labelled as AI. */
+  hybridflux: TilesetSource | null;
   /** LoD2 buildings: shadow caster for the photomesh and analysis geometry (B-018). */
   lod2: TilesetSource | null;
   /** How far the invisible LoD2 caster is pushed away from the sun, metres (self-shadowing). */
@@ -61,7 +65,7 @@ const SHADOW_MAP_SIZES = [512, 1024, 2048, 4096];
  * ?tiles=mesh:/data/mesh/tileset.json,lod2:/data/lod2/tileset.json
  * &autorun=1 &label=iphone16pro &basemap=0 &focus=1 &shadows=0 &shadowmap=1024 &tilecache=256
  * &alt=delit:/data/mesh/tileset-delit.json &ai=ai:/data/mesh/tileset-delit-ai.json
- * &block=block:/data/detail/tileset-block.json &seedvr2=… &flux2=…
+ * &block=block:/data/detail/tileset-block.json &seedvr2=… &flux2=… &hybrid=… &hybridflux=…
  * &lod2=lod2:/data/lod2/tileset.json &lod2bias=1
  * &splats=splats:/data/splats/tileset-splats.json &heights=/data/splats/lod2-heights.json &splatbias=0.3
  * &trees=/data/trees/trees.json &analysis=/data/trees/lod2-heights-mesh.json
@@ -83,6 +87,8 @@ export function readConfig(
   const block = q.get("block")?.trim();
   const seedvr2 = q.get("seedvr2")?.trim();
   const flux2 = q.get("flux2")?.trim();
+  const hybrid = q.get("hybrid")?.trim();
+  const hybridflux = q.get("hybridflux")?.trim();
   const lod2 = q.get("lod2")?.trim();
   const bias = Number(q.get("lod2bias"));
   const splats = q.get("splats")?.trim();
@@ -107,6 +113,8 @@ export function readConfig(
     block: block ? parseSource(block, "block") : null,
     seedvr2: seedvr2 ? parseSource(seedvr2, "seedvr2") : null,
     flux2: flux2 ? parseSource(flux2, "flux2") : null,
+    hybrid: hybrid ? parseSource(hybrid, "hybrid") : null,
+    hybridflux: hybridflux ? parseSource(hybridflux, "hybridflux") : null,
     lod2: lod2 ? parseSource(lod2, "lod2") : null,
     lod2Bias: q.has("lod2bias") && Number.isFinite(bias) && bias >= 0 ? bias : 1,
     splats: splats ? parseSource(splats, "splats") : null,

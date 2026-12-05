@@ -306,6 +306,18 @@ Alle Pipeline- und AI-Schritte laufen zuerst lokal auf Caspars Mac mini M4 (PyTo
 
 **Folgen:** SeedVR2 bringt keinen Gewinn; FLUX.2 bringt deutlich mehr Detail, erfindet aber auch (E-AI-7). Rückfall: Variante „Block 5 cm“ oder entschattete Textur. Offen: Mehransichts-Konsistenz, Geometriefehler (beulende Fassaden) bleiben, größere Fläche, Kachelstufen (B-054) für die neue Textur. Betroffen: B-057, B-055, B-034.
 
+## D-034 — Hybrid-Geometrie: LoD2-Hülle, Fotomesh-Details und modellierte Bäume
+
+**Status:** entschieden (als Testweg) · **Datum:** 2026-12-05
+
+**Kontext:** Der KI-Detail-Test (D-033, E-AI-7) zeigt: FLUX.2 bringt Detail, aber der Matsch kommt vor allem aus der Geometrie. Die Fotomesh-Kachel hat im Block nur rund 27 000 Dreiecke, Wände beulen, Kanten sind rund, Bäume sind mit dem Boden verschmolzene Klumpen. Caspar: KI-Textur ohne bessere Geometrie bringt wenig; die Bäume sehen besonders schlecht aus. Die Schrägluftbilder des Bildflugs gibt es nicht offen, eine neue Rekonstruktion (Splats, MVS) fällt also weg. Offen verfügbar sind LoD2 (ebene Wände, Dächer), das Baumkataster und das TrueDOP 2025 mit Infrarotkanal (20 cm, dl-de/zero).
+
+**Optionen:** (a) Fotomesh glätten und begradigen (2,5D-Höhenfeld wie Orbit2Ground); (b) Hybrid aus LoD2 und Fotomesh, Textur aus denselben Ansichten zurückbacken, Bäume aus Luftbild und Mesh-Höhe als Modelle neu aufbauen; (c) generative 3D-Modelle (TRELLIS.2, SuperCarver) für einzelne Objekte; (d) Geometrie-Superauflösung aus KI-Normalen.
+
+**Entscheidung:** (b), weil alle Daten offen vorliegen, kein Modell im Browser läuft und jeder Teil einzeln austauschbar bleibt. `bl-hybrid canopy` findet Kronen über NDVI aus dem TrueDOP plus Kronenhöhe aus dem Mesh und trennt sie per Watershed; `bl-hybrid shell` ersetzt Mesh-Flächen nahe LoD2 (unter 0,7 m) durch LoD2-Wände und -Dächer, lässt LoD2-Bodenflächen, doppelte und zwischen Gebäuden liegende Wände weg und gibt LoD2-Fassaden ganz auf, hinter denen das Mesh auf mindestens 30 % der Fläche mehr als 0,6 m zurückliegt (Portiken, Kolonnaden, Säulenfassaden), denn eine ebene Wand vor Säulen verschmiert die Textur; Kronen werden ausgeschnitten, der Boden darunter aus dem Geländemodell geschlossen. `bl-hybrid bake` backt Original- oder KI-Ansichten auf die neue Geometrie (Sichtbarkeit gegen neue und alte Tiefe), Lücken füllt die Originaltextur, auf Dächern und Boden das farbangepasste Luftbild. `bl-tree-models` baut pro Krone ein Modell aus Ästen (Space Colonization, Pipe-Modell) und Blattkarten mit Alpha-Maske, Kronenumriss in acht Sektoren aus dem Luftbild, Farbe aus der sonnigen Kronenseite. Der Viewer lädt die Bäume als Begleiter des Aufsatzes (`extras.companions`), sie werfen eigene Schatten; die Kronen-Ellipsoide (D-031) werden im Block ausgeschnitten.
+
+**Folgen:** Kanten und ebene Wände werden scharf, Bäume bekommen Stamm, Äste und Kronenform; Säulenfassaden bleiben Fotomesh. Lage, Höhe und Umriss der Bäume sind gemessen, Äste und Blätter generiert (Kennzeichnung im Viewer). Offen: Fenster als Laibungen und KI-Normalen (Modelle auf dem Mac mini), Boden unter Kronen per Inpainting, Baumarten (im Block stehen keine Katasterbäume), Laub nach Jahreszeit für die Modelle, größere Fläche. Rückfall: Aufsatz „KI FLUX.2“ oder entschattete Kachel. Betroffen: B-058, B-057, B-034.
+
 ## Offene Entscheidungen
 
 - ~~O-001: Darf das amtliche 2025er Mesh in einer frei zugänglichen App und einem CDN als Ableitung bereitgestellt werden?~~ Entfällt bis zur Veröffentlichung (D-012).

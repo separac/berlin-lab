@@ -91,6 +91,20 @@ void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
 `;
 
 /**
+ * Modelled trees (bl-tree-models, B-058): leaf cards carry normals that point away
+ * from the crown centre, so the crown shades like a volume instead of by the
+ * random orientation of each card. Wrapped lighting keeps the shaded side green.
+ */
+const TREE_SHADER_GLSL = `
+void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
+  vec3 n = normalize(fsInput.attributes.normalEC);
+  float ndl = dot(n, czm_lightDirectionEC);
+  float wrap = clamp((ndl + 0.45) / 1.45, 0.0, 1.0);
+  material.diffuse *= u_ambient + u_sun * wrap;
+}
+`;
+
+/**
  * LoD2 as an invisible shadow caster for the photomesh (B-018, D-028).
  * Colour pass: every fragment is discarded. Cesium's shadow pass for opaque
  * models only writes depth and never runs this fragment code, so the buildings
@@ -223,6 +237,17 @@ export class ViewerAdapter {
     },
     fragmentShaderText: SUN_SHADER_GLSL,
   });
+
+  private treeShader = new CustomShader({
+    lightingModel: LightingModel.UNLIT,
+    uniforms: {
+      u_ambient: { type: UniformType.VEC3, value: new Cartesian3(1, 1, 1) },
+      u_sun: { type: UniformType.VEC3, value: new Cartesian3(0, 0, 0) },
+    },
+    fragmentShaderText: TREE_SHADER_GLSL,
+  });
+  /** Tilesets a patch brings along (extras.companions), e.g. tree models with their leaves. */
+  private companions = new Map<Cesium3DTileset, { tileset: Cesium3DTileset; role: string }[]>();
 
   private splats: SplatLayer | null = null;
   private splatView = false;
@@ -358,7 +383,7 @@ export class ViewerAdapter {
           });
           this.patchOutline = positions;
           this.patchTilesets.push(t);
-          return t;
+          return this.loadCompanions(t, source).then(() => t);
         });
         this.patches.set(source.url, pending);
       }
@@ -369,6 +394,25 @@ export class ViewerAdapter {
   }
 
   private patchOutline: Cartesian3[] | null = null;
+
+  /** Load the tilesets listed in a patch's extras.companions, relative to the patch. */
+  private async loadCompanions(patch: Cesium3DTileset, source: TilesetSource): Promise<void> {
+    const list = (patch.extras as { companions?: { url: string; role?: string }[] } | undefined)?.companions;
+    if (!list?.length) return;
+    const base = new URL(source.url, window.location.href);
+    const loaded = await Promise.all(
+      list.map(async (c) => {
+        const tileset = await this.loadTileset({
+          label: `${source.label}-${c.role ?? "extra"}`,
+          url: new URL(c.url, base).href,
+        });
+        tileset.customShader = this.treeShader;
+        tileset.show = false;
+        return { tileset, role: c.role ?? "extra" };
+      }),
+    );
+    this.companions.set(patch, loaded);
+  }
 
   /** Load the LoD2 tileset (analysis geometry); hidden until a mode needs it. */
   async addLod2(source: TilesetSource, bias: number): Promise<void> {
@@ -620,7 +664,13 @@ export class ViewerAdapter {
     for (const t of this.patchTilesets) {
       t.show = patchShown && t === this.activePatch;
       t.shadows = lod2Casts ? ShadowMode.RECEIVE_ONLY : ShadowMode.ENABLED;
+      for (const c of this.companions.get(t) ?? []) {
+        c.tileset.show = t.show && (c.role !== "leaves" || this.leaves);
+        c.tileset.shadows = ShadowMode.ENABLED; // modelled trees cast their own shadows
+      }
     }
+    // A patch with its own trees replaces the crown casters inside its outline.
+    const ownTrees = patchShown && this.activePatch !== null && this.companions.has(this.activePatch);
     if (lod2) {
       if (this.analysisView) {
         lod2.show = true;
@@ -645,6 +695,12 @@ export class ViewerAdapter {
           t.customShader = this.casterShader;
           t.shadows = ShadowMode.CAST_ONLY;
         }
+        if (this.patchOutline && !t.clippingPolygons) {
+          t.clippingPolygons = new ClippingPolygonCollection({
+            polygons: [new ClippingPolygon({ positions: this.patchOutline })],
+          });
+        }
+        if (t.clippingPolygons) t.clippingPolygons.enabled = ownTrees && !this.analysisView;
       }
     }
     this.viewer.scene.requestRender();
@@ -735,6 +791,8 @@ export class ViewerAdapter {
     this.look = look;
     this.sunShader.setUniform("u_ambient", new Cartesian3(...look.ambient));
     this.sunShader.setUniform("u_sun", new Cartesian3(...look.sun));
+    this.treeShader.setUniform("u_ambient", new Cartesian3(...look.ambient));
+    this.treeShader.setUniform("u_sun", new Cartesian3(...look.sun));
     this.viewer.shadows = this.shadowsWanted && look.shadows;
     this.viewer.scene.shadowMap.darkness = look.shadowDarkness;
     this.casterShader.setUniform("u_bias", casterBias(this.lod2Bias, this.sun?.elevation ?? 45));

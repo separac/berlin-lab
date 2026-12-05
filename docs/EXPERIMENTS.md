@@ -199,6 +199,16 @@ Nach funktionierender Mesh-Pipeline: 3 bis 5 Orte aus eigenen Aufnahmen als Spla
 
 **Aufgaben:** B-057.
 
+### E-AI-8 – Hybrid-Geometrie mit modellierten Bäumen
+
+**Frage:** Wirkt derselbe Block schärfer und glaubwürdiger, wenn ebene Wände und Dächer aus LoD2 kommen, das Fotomesh nur Säulen und Vorbauten liefert und Bäume als Modelle aus Luftbild und Mesh-Höhe neu entstehen?
+
+**Methode:** `bl-hybrid canopy`, `shell`, `bake` (Original-Ansichten und FLUX.2-Ansichten aus E-AI-7) und `bl-tree-models` für den Block Alte Nationalgalerie; Vergleich im Viewer per A/B gegen „KI FLUX.2“ auf dem Fotomesh an festen Kamerapunkten, dazu Flächenzahlen, Laufzeit und Kachelgröße.
+
+**Schwelle:** Kein Gate. Weiterverfolgen, wenn Caspar Gebäude oder Bäume des Hybrids an mindestens zwei von drei Ansichten vorzieht.
+
+**Aufgaben:** B-058.
+
 ## Standardformat für einen Versuch
 
     ID:

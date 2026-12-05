@@ -21,6 +21,8 @@ const ALL: Features = {
   block: true,
   seedvr2: true,
   flux2: true,
+  hybrid: true,
+  hybridflux: true,
 };
 const MESH_ONLY: Features = {
   lod2: false,
@@ -31,6 +33,8 @@ const MESH_ONLY: Features = {
   block: false,
   seedvr2: false,
   flux2: false,
+  hybrid: false,
+  hybridflux: false,
 };
 
 describe("variants", () => {
@@ -75,6 +79,27 @@ describe("variants", () => {
     expect(noFlux).toContain("detail-seedvr2");
     expect(noFlux).not.toContain("detail-flux2");
     expect(noFlux).not.toContain("detail-models");
+  });
+
+  it("falls back from the hybrid to the block patches and the delit tile", () => {
+    expect(normalize({ ...BEST, texture: "hybridflux" }, { ...ALL, hybridflux: false }).texture).toBe(
+      "hybrid",
+    );
+    expect(
+      normalize(
+        { ...BEST, texture: "hybridflux" },
+        { ...ALL, hybridflux: false, hybrid: false, block: false },
+      ).texture,
+    ).toBe("delit");
+    // The artifact ships FLUX.2 and the hybrids, not the SeedVR2 and block patches.
+    const art = { ...ALL, seedvr2: false, block: false };
+    const ids = availableComparisons(art).map((c) => c.id);
+    expect(ids).toContain("hybrid-geometry");
+    expect(ids).toContain("hybrid-ai");
+    expect(ids).not.toContain("detail-models");
+    const flux = availableComparisons(art).find((c) => c.id === "detail-flux2");
+    expect(flux?.b.texture).toBe("delit");
+    expect(availablePresets(art).find((p) => p.id === "hybrid")?.variant.texture).toBe("hybridflux");
   });
 
   it("round-trips the view state through the URL hash", () => {
