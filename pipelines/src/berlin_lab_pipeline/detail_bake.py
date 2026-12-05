@@ -1,4 +1,4 @@
-"""Generative texture detail for one block: render, enhance with AI, bake back (B-056).
+"""Generative texture detail for one block: render, enhance with AI, bake back (B-057).
 
 Image models fail on texture atlases because the atlas is made of small islands
 without image context (B-029, B-055). Here the model sees ordinary pictures of
@@ -469,7 +469,7 @@ def cmd_bake(args: argparse.Namespace) -> None:
         "schema": "berlin-lab/manifest@1",
         "id": str(uuid.uuid4()),
         "created": datetime.now(UTC).isoformat(timespec="seconds"),
-        "task": "B-056",
+        "task": "B-057",
         "tool": "bl-detail bake",
         "input": {"obj": str(args.obj), "obj_sha256": _sha256(args.obj),
                   "views": str(args.views),
