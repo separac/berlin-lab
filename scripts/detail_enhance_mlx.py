@@ -1,4 +1,4 @@
-"""AI enhancement of rendered block views on the Mac mini (B-056, step 2 of bl-detail).
+"""AI enhancement of rendered block views on the Mac mini (B-057, step 2 of bl-detail).
 
 Runs MLX models through mflux on Apple Silicon. Each input view_NNN.png gets an
 output with the same name in the output folder, which ``bl-detail bake
