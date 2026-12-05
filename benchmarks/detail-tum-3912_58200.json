@@ -83,17 +83,23 @@
   "identity_check": "baking the unmodified views reproduces the original texture (visual check, pipeline test test_identity_bake_reproduces_the_original_texture)"
  },
  "tiles": {
-  "tileset_bytes_glb": {
+  "patch_glb_bytes": {
+   "block": 3238020,
+   "seedvr2": 2932780,
+   "flux2": 4063852
+  },
+  "note": "bl-detail bake --patch-only: only the 27,315 faces reaching into the block, atlas 4035 x 3994 px (5.6 cm); the viewer clips the block outline out of the delit tile (Cesium ClippingPolygon) and the patch to the inside",
+  "whole_tile_variant_glb_bytes": {
    "block": 13377524,
    "seedvr2": 13082116,
    "flux2": 14165948
-  },
-  "note": "whole tile, rest of the tile at --max-texture 4096 (20 cm), block atlas 4004 px unscaled"
+  }
  },
  "result": {
   "seedvr2": "Practically no visible change: the restorer stays so close to its input that blurry texture stays blurry. No gain over the block without AI.",
   "flux2": "Large visible gain: paving, ashlar, window frames, column fluting, steps and roof glazing appear; colours shift towards warm sandstone and autumn leaves are invented. Mesh tree blobs became walls or rock until crowns were masked with the tree data. Views disagree in details, but the best-view weighting keeps the result sharp; seams between views are visible in places.",
-  "lesson": "Detail must come from a generative model; faithful restorers cannot invent it. The model only sees one view at a time, so geometry errors (bulging facades, blob trees) are painted over, not fixed."
+  "lesson": "Detail must come from a generative model; faithful restorers cannot invent it. The model only sees one view at a time, so geometry errors (bulging facades, blob trees) are painted over, not fixed.",
+  "flux2_viewer": "In the viewer the copper roof of the Alte Nationalgalerie turns into a glass roof with visible interior, a clear invention."
  },
  "cost_eur": 0.0,
  "judgement_open": "Caspar's comparison in the viewer"

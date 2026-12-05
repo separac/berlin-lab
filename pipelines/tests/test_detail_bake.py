@@ -73,3 +73,25 @@ def test_identity_bake_reproduces_the_original_texture(tmp_path):
     assert np.median(np.abs(a - b)) < 12  # views only resample the same texture
     text = (ident / "g.obj").read_text()
     assert "usemtl detail" in text and "usemtl ground" in text
+
+
+def test_patch_only_writes_just_the_block_and_its_outline(tmp_path):
+    pytest.importorskip("embreex")
+    pytest.importorskip("xatlas")
+    from berlin_lab_pipeline.detail_bake import add_clip_extras
+
+    obj, crop = _write_ground_tile(tmp_path)
+    views = tmp_path / "views"
+    main(["views", str(obj), "--crop", *map(str, crop), "--out", str(views), "--size", "64",
+          "--close", "3"])
+    out = tmp_path / "patch"
+    main(["bake", str(obj), "--views", str(views), "--out", str(out), "--texel", "0.5",
+          "--patch-only"])
+    text = (out / "g.obj").read_text()
+    assert "usemtl detail" in text and "usemtl ground" not in text
+    ts = tmp_path / "tileset.json"
+    ts.write_text(json.dumps({"asset": {"version": "1.1"}, "root": {}}))
+    add_clip_extras(ts, views)
+    ring = json.loads(ts.read_text())["extras"]["clipPolygon"]
+    assert len(ring) == 4
+    assert all(13.3 < lon < 13.5 and 52.4 < lat < 52.6 for lon, lat in ring)

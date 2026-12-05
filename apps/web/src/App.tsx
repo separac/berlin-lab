@@ -75,6 +75,17 @@ const TEXTURE_SOURCE: Record<TextureOption, TilesetSource | null> = {
   original: null,
   delit: config.alt,
   ai: config.ai,
+  // Block patches lie over the delit tile (bl-detail bake --patch-only).
+  block: config.alt,
+  seedvr2: config.alt,
+  flux2: config.alt,
+};
+
+/** Patch over the mesh for each texture option (bl-detail), null for none. */
+const PATCH_SOURCE: Record<TextureOption, TilesetSource | null> = {
+  original: null,
+  delit: null,
+  ai: null,
   block: config.block,
   seedvr2: config.seedvr2,
   flux2: config.flux2,
@@ -360,8 +371,7 @@ export function App() {
     const source = TEXTURE_SOURCE[wanted];
     const id = ++textureRequest.current;
     setTextureLoading(true);
-    adapter
-      .showAlternative(source)
+    Promise.all([adapter.showAlternative(source), adapter.showPatch(PATCH_SOURCE[wanted])])
       .then(() => {
         if (id !== textureRequest.current) return;
         adapter.setDirectScale(source ? DELIT_DIRECT_SCALE : 1);

@@ -407,9 +407,11 @@ def cmd_bake(args: argparse.Namespace) -> None:
     vdoc = json.loads((args.views / "views.json").read_text())
     tile = load_tile(args.obj, np.array(vdoc["centre"]))
     x0, y0, x1, y1 = vdoc["crop_local"]
-    cen = tile.vertices[tile.faces].mean(axis=1)
-    in_crop = (cen[:, 0] >= x0) & (cen[:, 0] <= x1) & (cen[:, 1] >= y0) & (cen[:, 1] <= y1)
-    crop_faces = np.nonzero(in_crop)[0]
+    # every face that reaches into the block, so a viewer can clip the base tile exactly
+    # at the block outline and the patch (clipped to the inside) leaves no gap
+    v = tile.vertices
+    inside_v = (v[:, 0] >= x0) & (v[:, 0] <= x1) & (v[:, 1] >= y0) & (v[:, 1] <= y1)
+    crop_faces = np.nonzero(inside_v[tile.faces].any(axis=1))[0]
     tri = tile.vertices[tile.faces[crop_faces]]  # (F, 3, 3)
     used, local_f = np.unique(tile.faces[crop_faces], return_inverse=True)
     local_f = local_f.reshape(-1, 3)
@@ -492,7 +494,7 @@ def cmd_bake(args: argparse.Namespace) -> None:
     tex_name = f"{stem}-detail.jpg"
     Image.fromarray((np.clip(img, 0, 1) * 255 + 0.5).astype(np.uint8)).save(
         out / tex_name, quality=93)
-    write_obj(tile, args.obj, out, crop_faces, face_uv, size, tex_name)
+    write_obj(tile, args.obj, out, crop_faces, face_uv, size, tex_name, args.patch_only)
     manifest = {
         "schema": "berlin-lab/manifest@1",
         "id": str(uuid.uuid4()),
@@ -520,14 +522,35 @@ def cmd_bake(args: argparse.Namespace) -> None:
     print(json.dumps(manifest["result"] | manifest["parameters"]))
 
 
+def clip_polygon(crop_utm: list[float]) -> dict:
+    """Block outline as longitude/latitude degrees (EPSG:25833 -> WGS 84) for the viewer."""
+    from pyproj import Transformer
+
+    e0, n0, e1, n1 = crop_utm
+    t = Transformer.from_crs("EPSG:25833", "EPSG:4326", always_xy=True)
+    ring = [t.transform(e, n) for e, n in ((e0, n0), (e1, n0), (e1, n1), (e0, n1))]
+    return {"clipPolygon": [[round(lon, 8), round(lat, 8)] for lon, lat in ring],
+            "crop_utm": list(crop_utm)}
+
+
+def add_clip_extras(tileset: Path, views: Path) -> None:
+    """Write the block outline into a patch tileset (root extras) for the viewer."""
+    vdoc = json.loads((views / "views.json").read_text())
+    doc = json.loads(tileset.read_text())
+    doc.setdefault("extras", {}).update(clip_polygon(vdoc["crop_utm"]))
+    tileset.write_text(json.dumps(doc, indent=1))
+
+
 def write_obj(tile: Tile, src_obj: Path, out: Path, crop_faces: np.ndarray,
-              face_uv: np.ndarray, size: tuple[int, int], tex_name: str) -> None:
-    """Rest of the tile with its original materials, the block with the new texture."""
-    keep = np.ones(len(tile.faces), dtype=bool)
+              face_uv: np.ndarray, size: tuple[int, int], tex_name: str,
+              patch_only: bool = False) -> None:
+    """The block with the new texture, plus (unless ``patch_only``) the rest of the tile."""
+    keep = np.zeros(len(tile.faces), dtype=bool) if patch_only else \
+        np.ones(len(tile.faces), dtype=bool)
     keep[crop_faces] = False
     mtl = out / f"{src_obj.stem}.mtl"
     lines = []
-    for name in tile.texture_names:
+    for name in ([] if patch_only else tile.texture_names):
         tex = _texture_file(src_obj, name)
         shutil.copy2(tex, out / tex.name)
         lines += [f"newmtl {name}", "Kd 1 1 1", f"map_Kd {tex.name}", ""]
@@ -638,10 +661,15 @@ def main(argv: list[str] | None = None) -> None:
     b.add_argument("--mode", choices=["full", "detail"], default="full")
     b.add_argument("--detail-sigma", type=float, default=3.0,
                    help="detail mode: blur radius in render pixels splitting colour and detail")
+    b.add_argument("--patch-only", action="store_true",
+                   help="write only the block: a patch over the base tileset, clipped in viewer")
     b.add_argument("--trees", type=Path,
                    help="trees.json from bl-trees: faces in tree crowns keep the original texture")
     b.add_argument("--sharpness", type=float, default=4.0,
                    help="exponent favouring the best view (higher: less blending blur)")
+    x = sub.add_parser("clip", help="write the block outline into a patch tileset.json")
+    x.add_argument("tileset", type=Path)
+    x.add_argument("--views", type=Path, required=True)
     c = sub.add_parser("compare", help="render the same cameras from several OBJs")
     c.add_argument("objs", type=Path, nargs="+")
     c.add_argument("--views", type=Path, required=True)
@@ -651,6 +679,9 @@ def main(argv: list[str] | None = None) -> None:
     c.add_argument("--n", type=int, default=6)
     c.add_argument("--size", type=int, default=768)
     args = p.parse_args(argv)
+    if args.cmd == "clip":
+        add_clip_extras(args.tileset, args.views)
+        return
     {"views": cmd_views, "bake": cmd_bake, "compare": cmd_compare}[args.cmd](args)
 
 
