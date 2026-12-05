@@ -12,8 +12,26 @@ import {
   type Features,
 } from "./variants";
 
-const ALL: Features = { lod2: true, splats: true, alt: true, ai: true, trees: true };
-const MESH_ONLY: Features = { lod2: false, splats: false, alt: false, ai: false, trees: false };
+const ALL: Features = {
+  lod2: true,
+  splats: true,
+  alt: true,
+  ai: true,
+  trees: true,
+  block: true,
+  seedvr2: true,
+  flux2: true,
+};
+const MESH_ONLY: Features = {
+  lod2: false,
+  splats: false,
+  alt: false,
+  ai: false,
+  trees: false,
+  block: false,
+  seedvr2: false,
+  flux2: false,
+};
 
 describe("variants", () => {
   it("every comparison changes exactly one axis or is the named full contrast", () => {
@@ -34,6 +52,11 @@ describe("variants", () => {
     expect(normalize(BEST, ALL)).toEqual(BEST);
     // The AI texture is built from the delit one, so that is its stand-in.
     expect(normalize({ ...BEST, texture: "ai" }, { ...ALL, ai: false }).texture).toBe("delit");
+    // AI detail falls back to the same block without AI, then to the delit tile.
+    expect(normalize({ ...BEST, texture: "flux2" }, { ...ALL, flux2: false }).texture).toBe("block");
+    expect(normalize({ ...BEST, texture: "flux2" }, { ...ALL, flux2: false, block: false }).texture).toBe(
+      "delit",
+    );
   });
 
   it("offers only presets and comparisons the build can show", () => {
@@ -47,6 +70,11 @@ describe("variants", () => {
     const delitOnly = availableComparisons({ ...MESH_ONLY, alt: true });
     expect(delitOnly.map((c) => c.id)).toEqual(["delit"]);
     expect(delitOnly[0].a.shadow).toBe("mesh");
+    // The block detail comparisons need their own data, not just the delit stand-in.
+    const noFlux = availableComparisons({ ...ALL, flux2: false }).map((c) => c.id);
+    expect(noFlux).toContain("detail-seedvr2");
+    expect(noFlux).not.toContain("detail-flux2");
+    expect(noFlux).not.toContain("detail-models");
   });
 
   it("round-trips the view state through the URL hash", () => {

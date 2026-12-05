@@ -65,6 +65,9 @@ const FEATURES: Features = {
   alt: config.alt !== null,
   ai: config.ai !== null,
   trees: config.trees !== null,
+  block: config.block !== null,
+  seedvr2: config.seedvr2 !== null,
+  flux2: config.flux2 !== null,
 };
 
 /** Tileset behind each texture option; null is the first tileset itself. */
@@ -72,6 +75,20 @@ const TEXTURE_SOURCE: Record<TextureOption, TilesetSource | null> = {
   original: null,
   delit: config.alt,
   ai: config.ai,
+  // Block patches lie over the delit tile (bl-detail bake --patch-only).
+  block: config.alt,
+  seedvr2: config.alt,
+  flux2: config.alt,
+};
+
+/** Patch over the mesh for each texture option (bl-detail), null for none. */
+const PATCH_SOURCE: Record<TextureOption, TilesetSource | null> = {
+  original: null,
+  delit: null,
+  ai: null,
+  block: config.block,
+  seedvr2: config.seedvr2,
+  flux2: config.flux2,
 };
 
 const DEFAULT_VARIANT = normalize(config.shadows ? BEST : { ...BEST, shadow: "off" }, FEATURES);
@@ -354,8 +371,7 @@ export function App() {
     const source = TEXTURE_SOURCE[wanted];
     const id = ++textureRequest.current;
     setTextureLoading(true);
-    adapter
-      .showAlternative(source)
+    Promise.all([adapter.showAlternative(source), adapter.showPatch(PATCH_SOURCE[wanted])])
       .then(() => {
         if (id !== textureRequest.current) return;
         adapter.setDirectScale(source ? DELIT_DIRECT_SCALE : 1);
@@ -588,7 +604,7 @@ export function App() {
             Schatten aus LoD2-Dächern per Höhenkarte. Technik-Test, kein Mehr an Fotorealismus.
           </div>
         )}
-        {active.geometry !== "lod2" && (textureShown === "delit" || textureShown === "ai") && (
+        {active.geometry !== "lod2" && textureShown !== "original" && (
           <div className="row small badge">
             Textur verändert: Schatten des Bildflugs (Mitte Juni bis Anfang Juli, ca. 15:40) per Raycast aus
             der Geometrie erkannt und aufgehellt. Darstellung, keine Messung.
@@ -598,6 +614,15 @@ export function App() {
           <div className="row small badge">
             KI-verändert: In der Nahstufe hat Real-ESRGAN die Fotos doppelt so fein gerechnet. Feine Muster
             können erfunden sein. Test, keine Messung.
+          </div>
+        )}
+        {active.geometry !== "lod2" && ["block", "seedvr2", "flux2"].includes(textureShown) && (
+          <div className="row small badge">
+            {textureShown === "block"
+              ? "Block Alte Nationalgalerie/Kolonnadenhof: Textur ohne KI neu in 5 cm gebacken, als fairer Vergleich zu den KI-Varianten."
+              : `KI-verändert: Im Block Alte Nationalgalerie/Kolonnadenhof hat ${
+                  textureShown === "seedvr2" ? "SeedVR2" : "FLUX.2 Klein"
+                } 105 gerenderte Ansichten geschärft, das Ergebnis ist in die Textur zurückgebacken. Details sind plausibel, nicht gemessen. Test.`}
           </div>
         )}
         <details className="expert">

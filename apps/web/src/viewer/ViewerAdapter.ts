@@ -9,6 +9,8 @@ import {
   Cesium3DTileset,
   ClippingPlane,
   ClippingPlaneCollection,
+  ClippingPolygon,
+  ClippingPolygonCollection,
   Color,
   CustomShader,
   DirectionalLight,
@@ -194,6 +196,10 @@ export class ViewerAdapter {
   private alternatives = new Map<string, Promise<Cesium3DTileset>>();
   private altTilesets: Cesium3DTileset[] = [];
   private activeAlt: Cesium3DTileset | null = null;
+  /** Patches (bl-detail): one re-textured block over the mesh, cut out of it by its outline. */
+  private patches = new Map<string, Promise<Cesium3DTileset>>();
+  private patchTilesets: Cesium3DTileset[] = [];
+  private activePatch: Cesium3DTileset | null = null;
   private lod2: Cesium3DTileset | null = null;
   private readonly tileCacheBytes: number;
   private shadowSource: ShadowSource = "mesh";
@@ -330,6 +336,39 @@ export class ViewerAdapter {
     this.activeAlt = alt ?? null;
     this.applyGeometry();
   }
+
+  /**
+   * Show a patch over the mesh (null = none): a tileset with only one block whose
+   * outline (root extras.clipPolygon, lon/lat degrees) is cut out of every mesh
+   * tileset while the patch shows. Loaded on first use and then kept.
+   */
+  async showPatch(source: TilesetSource | null): Promise<void> {
+    let patch: Cesium3DTileset | null = null;
+    if (source) {
+      let pending = this.patches.get(source.url);
+      if (!pending) {
+        pending = this.loadTileset(source).then((t) => {
+          const ring = (t.extras as { clipPolygon?: number[][] } | undefined)?.clipPolygon;
+          if (!ring || ring.length < 3) throw new Error(`${source.label}: tileset ohne extras.clipPolygon`);
+          const positions = Cartesian3.fromDegreesArray(ring.flat());
+          // The patch itself is clipped to the inside, so faces reaching over the outline do not overlap.
+          t.clippingPolygons = new ClippingPolygonCollection({
+            polygons: [new ClippingPolygon({ positions })],
+            inverse: true,
+          });
+          this.patchOutline = positions;
+          this.patchTilesets.push(t);
+          return t;
+        });
+        this.patches.set(source.url, pending);
+      }
+      patch = await pending;
+    }
+    this.activePatch = patch;
+    this.applyGeometry();
+  }
+
+  private patchOutline: Cartesian3[] | null = null;
 
   /** Load the LoD2 tileset (analysis geometry); hidden until a mode needs it. */
   async addLod2(source: TilesetSource, bias: number): Promise<void> {
@@ -569,6 +608,19 @@ export class ViewerAdapter {
       if (t.clippingPlanes) t.clippingPlanes.enabled = splatsShown;
     }
     if (this.splats) this.splats.tileset.show = splatsShown;
+    const patchShown = this.activePatch !== null && !this.analysisView && !splatsShown;
+    for (const t of meshes) {
+      if (this.patchOutline && !t.clippingPolygons) {
+        t.clippingPolygons = new ClippingPolygonCollection({
+          polygons: [new ClippingPolygon({ positions: this.patchOutline })],
+        });
+      }
+      if (t.clippingPolygons) t.clippingPolygons.enabled = patchShown;
+    }
+    for (const t of this.patchTilesets) {
+      t.show = patchShown && t === this.activePatch;
+      t.shadows = lod2Casts ? ShadowMode.RECEIVE_ONLY : ShadowMode.ENABLED;
+    }
     if (lod2) {
       if (this.analysisView) {
         lod2.show = true;

@@ -10,7 +10,7 @@
 
 export type ShadowOption = "lod2" | "mesh" | "off";
 export type GeometryOption = "mesh" | "splats" | "lod2";
-export type TextureOption = "original" | "delit" | "ai";
+export type TextureOption = "original" | "delit" | "ai" | "block" | "seedvr2" | "flux2";
 export type LeavesOption = "auto" | "on" | "off";
 
 export interface Variant {
@@ -23,7 +23,7 @@ export interface Variant {
 export type AxisKey = keyof Variant;
 
 /** Data that is loaded for this build (from the URL configuration). */
-export type Feature = "lod2" | "splats" | "alt" | "ai" | "trees";
+export type Feature = "lod2" | "splats" | "alt" | "ai" | "trees" | "block" | "seedvr2" | "flux2";
 export type Features = Record<Feature, boolean>;
 
 export interface AxisOption {
@@ -103,6 +103,30 @@ export const AXES: readonly Axis[] = [
           "Test: Nahtexturen mit KI (Real-ESRGAN) doppelt so fein gerechnet; Details können erfunden sein",
         needs: "ai",
       },
+      {
+        value: "block",
+        label: "Block 5 cm",
+        fallback: "delit",
+        title:
+          "Referenz ohne KI: Block Alte Nationalgalerie/Kolonnadenhof mit neuem 5-cm-Atlas aus derselben Pipeline wie die KI-Varianten",
+        needs: "block",
+      },
+      {
+        value: "seedvr2",
+        label: "KI SeedVR2",
+        fallback: "block",
+        title:
+          "Test: Block-Textur aus 105 Ansichten zurückgebacken, die SeedVR2 (einstufige Diffusion) restauriert hat; Details können erfunden sein",
+        needs: "seedvr2",
+      },
+      {
+        value: "flux2",
+        label: "KI FLUX.2",
+        fallback: "block",
+        title:
+          "Test: Block-Textur aus 105 Ansichten zurückgebacken, die FLUX.2 Klein per Prompt geschärft hat; generativer, Details können erfunden sein",
+        needs: "flux2",
+      },
     ],
   },
   {
@@ -135,7 +159,13 @@ export function normalize(v: Variant, f: Features): Variant {
     if (opts.length === 0) {
       (out as Record<AxisKey, string>)[axis.key] = axis.options[0].value;
     } else if (!opts.some((o) => o.value === out[axis.key])) {
-      const fb = axis.options.find((o) => o.value === out[axis.key])?.fallback;
+      // Follow the fallback chain (e.g. KI FLUX.2 -> Block 5 cm -> Entschattet) to the first loaded option.
+      let fb = axis.options.find((o) => o.value === out[axis.key])?.fallback;
+      const seen = new Set<string>();
+      while (fb && !opts.some((o) => o.value === fb) && !seen.has(fb)) {
+        seen.add(fb);
+        fb = axis.options.find((o) => o.value === fb)?.fallback;
+      }
       (out as Record<AxisKey, string>)[axis.key] = opts.find((o) => o.value === fb)?.value ?? opts[0].value;
     }
   }
@@ -178,6 +208,12 @@ export const PRESETS: readonly Preset[] = [
     title: "KI-geschärfte Nahtexturen (Test)",
     variant: { ...BEST, texture: "ai" },
   },
+  {
+    id: "detail",
+    label: "KI-Detail",
+    title: "Block Alte Nationalgalerie mit KI-Detail aus SeedVR2 (Test)",
+    variant: { ...BEST, texture: "seedvr2" },
+  },
 ];
 
 export interface Comparison {
@@ -193,6 +229,24 @@ export const COMPARISONS: readonly Comparison[] = [
   { id: "shadow", label: "Schatten: LoD2 ↔ Fotomesh", a: BEST, b: { ...BEST, shadow: "mesh" } },
   { id: "delit", label: "Textur: entschattet ↔ Original", a: BEST, b: { ...BEST, texture: "original" } },
   { id: "ai", label: "KI-geschärft ↔ entschattet", a: { ...BEST, texture: "ai" }, b: BEST },
+  {
+    id: "detail-seedvr2",
+    label: "KI-Detail SeedVR2 ↔ ohne KI",
+    a: { ...BEST, texture: "seedvr2" },
+    b: { ...BEST, texture: "block" },
+  },
+  {
+    id: "detail-flux2",
+    label: "KI-Detail FLUX.2 ↔ ohne KI",
+    a: { ...BEST, texture: "flux2" },
+    b: { ...BEST, texture: "block" },
+  },
+  {
+    id: "detail-models",
+    label: "KI-Detail: SeedVR2 ↔ FLUX.2",
+    a: { ...BEST, texture: "seedvr2" },
+    b: { ...BEST, texture: "flux2" },
+  },
   { id: "splats", label: "Splats ↔ Fotomesh", a: { ...BEST, geometry: "splats" }, b: BEST },
   { id: "model", label: "Fotomesh ↔ Rechenmodell", a: BEST, b: { ...BEST, geometry: "lod2" } },
   { id: "leaves", label: "Laub an ↔ aus", a: { ...BEST, leaves: "on" }, b: { ...BEST, leaves: "off" } },
