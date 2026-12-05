@@ -294,6 +294,18 @@ Alle Pipeline- und AI-Schritte laufen zuerst lokal auf Caspars Mac mini M4 (PyTo
 
 **Folgen:** Ein Vergleich braucht zwei Klicks, das Umschalten ist nach dem ersten Laden sofort (Texturvarianten bleiben im Speicher). Eine neue Variante ist eine Option in `variants.ts` mit Datenquelle; Varianten, Vergleiche, Link und Expertenbereich übernehmen sie. `window.__berlinLab.setVariant()` erlaubt Screenshot-Reihen per Playwright. Der Standard ist jetzt die entschattete Textur, wenn sie geladen ist. Betroffen: B-056, B-018, B-052, B-053, B-055.
 
+## D-033 — KI-Detail im Bildraum erzeugen und über die Geometrie zurückbacken
+
+**Status:** entschieden (als Testweg) · **Datum:** 2026-12-05
+
+**Kontext:** Trotz 10-cm-Nahtexturen (B-054) wirken Texturen und viele Objekte matschig. Caspar wünscht einen Wow-Effekt wie bei neuronalem Rendering (DLSS 5); leichte Abweichungen von der Realität sind in Ordnung. Bildmodelle auf den Atlas-Inseln scheiterten (B-029, B-055), weil Inseln keinen Bildzusammenhang haben. Echtzeit-Generierung im Browser scheidet aus: DLSS 5 braucht eine RTX-50-Karte, das schnellste offene Gegenstück (AlayaRenderer-Flash) schafft 30 FPS auf einer H200.
+
+**Optionen:** (a) Echtzeit-Nachbearbeitung im Browser oder auf einem Server; (b) offline: Block aus vielen Ansichten rendern, Ansichten mit einem Bildmodell schärfen, Ergebnis über die Geometrie in einen feineren Atlas zurückbacken (Idee wie Orbit2Ground, CVPR 2026); (c) Straßenfotos (Mapillary) auf Fassaden projizieren; (d) Texturen per Mehransichts-Diffusion für das ganze Objekt neu erzeugen.
+
+**Entscheidung:** (b) als erster Test, weil er im Browser nichts kostet (gleiche Kachelgröße), lokal auf dem Mac mini läuft (D-018) und jedes Bildmodell austauschbar ist. Zwei Modelle im Vergleich an einem Block: SeedVR2 3B (treue Restaurierung) und FLUX.2 Klein 4B (Bearbeitung per Prompt). Eine Referenz ohne KI läuft durch dieselbe Pipeline, damit nicht die Auflösung den Unterschied macht. Baumkronen aus `bl-trees` (D-031) behalten die Originaltextur, weil das Bildmodell Mesh-Baumklumpen zu Mauern macht. KI-veränderte Varianten sind im Viewer und im Manifest gekennzeichnet (Regel 4).
+
+**Folgen:** SeedVR2 bringt keinen Gewinn; FLUX.2 bringt deutlich mehr Detail, erfindet aber auch (E-AI-7). Rückfall: Variante „Block 5 cm“ oder entschattete Textur. Offen: Mehransichts-Konsistenz, Geometriefehler (beulende Fassaden) bleiben, größere Fläche, Kachelstufen (B-054) für die neue Textur. Betroffen: B-057, B-055, B-034.
+
 ## Offene Entscheidungen
 
 - ~~O-001: Darf das amtliche 2025er Mesh in einer frei zugänglichen App und einem CDN als Ableitung bereitgestellt werden?~~ Entfällt bis zur Veröffentlichung (D-012).

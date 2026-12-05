@@ -366,6 +366,31 @@ def gaussian(img: np.ndarray, sigma: float) -> np.ndarray:
     return gaussian_filter(img, sigma=(sigma, sigma, 0), mode="nearest")
 
 
+def tree_faces(cen_utm: np.ndarray, trees_json: Path, margin: float = 1.25) -> np.ndarray:
+    """Faces inside a tree crown of ``bl-trees`` (register plus mesh crowns, D-031).
+
+    Image models turn the blobby mesh crowns into walls or rock (B-057), so these
+    faces keep their original texture. Crowns are ellipsoids; the radius is scaled
+    by ``margin`` and the crown reaches 1 m further down and up than modelled.
+    """
+    from berlin_lab_pipeline.georef import build_chain
+    from berlin_lab_pipeline.trees import to_local
+
+    doc = json.loads(trees_json.read_text())
+    T = np.array(doc["transform"], dtype=np.float64).reshape(4, 4).T
+    t = np.array(doc["trees"], dtype=np.float64)
+    p = to_local(build_chain(), T, cen_utm[:, 0], cen_utm[:, 1], cen_utm[:, 2])
+    out = np.zeros(len(p), dtype=bool)
+    for e, n, _g, base, top, r, *_ in t:
+        zc, hz = (base + top) / 2, (top - base) / 2 + 1.0
+        rr = r * margin
+        near = (np.abs(p[:, 0] - e) < rr) & (np.abs(p[:, 1] - n) < rr)
+        q = p[near]
+        inside = ((q[:, 0] - e) ** 2 + (q[:, 1] - n) ** 2) / rr**2 + ((q[:, 2] - zc) / hz) ** 2 <= 1
+        out[np.nonzero(near)[0][inside]] = True
+    return out
+
+
 def dilate(img: np.ndarray, valid: np.ndarray, steps: int = 8) -> np.ndarray:
     """Fill a few pixels around islands so bilinear filtering and mip maps keep colours."""
     from scipy.ndimage import distance_transform_edt
@@ -398,6 +423,8 @@ def cmd_bake(args: argparse.Namespace) -> None:
     fn /= np.maximum(np.linalg.norm(fn, axis=1, keepdims=True), 1e-12)
     nrm = fn[ts.fi]
     orig = sample_texture(tile, crop_faces[ts.fi], ts.bary)
+    trees = tree_faces(tri.mean(axis=1) + tile.centre, args.trees) if args.trees else \
+        np.zeros(len(crop_faces), dtype=bool)
     print(f"atlas {size} texel {texel_m * 100:.1f} cm, {len(crop_faces)} faces, "
           f"{len(ts.ys)} texels, {time.time() - t0:.0f}s", flush=True)
 
@@ -422,6 +449,7 @@ def cmd_bake(args: argparse.Namespace) -> None:
                 ren = np.asarray(Image.open(args.views / "views" / f"{v['name']}.png")
                                  .convert("RGB").resize(enh.shape[1::-1], Image.BICUBIC),
                                  dtype=np.float32) / 255.0
+            if args.mode == "detail":
                 s = args.detail_sigma * enh.shape[1] / cam0.width
                 enh = gaussian(ren, s) + (enh - gaussian(enh, s))
             px, py, z = cam.project(pos)
@@ -449,7 +477,7 @@ def cmd_bake(args: argparse.Namespace) -> None:
             wsum[ii] += w
             seen += 1
             print(f"{v['name']} {len(ii)} texels {time.time() - t0:.0f}s", flush=True)
-    covered = wsum > 0
+    covered = (wsum > 0) & ~trees[ts.fi]  # tree crowns keep the original texture
     colour = orig.astype(np.float64).copy()
     colour[covered] = acc[covered] / wsum[covered, None]
     img = np.zeros((size[1], size[0], 3), dtype=np.float32)
@@ -476,8 +504,10 @@ def cmd_bake(args: argparse.Namespace) -> None:
                   "enhanced": str(args.enhanced) if args.enhanced else None,
                   "enhancer": args.enhancer},
         "parameters": {"texel_m": round(texel_m, 4), "atlas": list(size), "mode": args.mode,
-                       "detail_sigma": args.detail_sigma, "sharpness": args.sharpness},
-        "result": {"crop_faces": int(len(crop_faces)), "texels": int(len(ts.ys)),
+                       "detail_sigma": args.detail_sigma, "sharpness": args.sharpness,
+                       "trees": str(args.trees) if args.trees else None},
+        "result": {"crop_faces": int(len(crop_faces)), "tree_faces": int(trees.sum()),
+                   "texels": int(len(ts.ys)),
                    "texels_from_views": int(covered.sum()),
                    "coverage": round(float(covered.mean()), 4), "views_used": seen,
                    "seconds": round(time.time() - t0, 1)},
@@ -608,6 +638,8 @@ def main(argv: list[str] | None = None) -> None:
     b.add_argument("--mode", choices=["full", "detail"], default="full")
     b.add_argument("--detail-sigma", type=float, default=3.0,
                    help="detail mode: blur radius in render pixels splitting colour and detail")
+    b.add_argument("--trees", type=Path,
+                   help="trees.json from bl-trees: faces in tree crowns keep the original texture")
     b.add_argument("--sharpness", type=float, default=4.0,
                    help="exponent favouring the best view (higher: less blending blur)")
     c = sub.add_parser("compare", help="render the same cameras from several OBJs")

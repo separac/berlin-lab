@@ -1,0 +1,100 @@
+{
+ "schema": "berlin-lab/experiment@1",
+ "created": "2026-12-05",
+ "task": "B-057",
+ "decision": "D-033",
+ "experiment": "E-AI-7",
+ "question": "Do generative image models add believable detail to the photomesh texture when they work on rendered views and the result is baked back through the geometry? SeedVR2 (faithful restorer) versus FLUX.2 Klein (prompted editor).",
+ "block": {
+  "name": "Alte Nationalgalerie / Kolonnadenhof / Kolonnade",
+  "crop_utm": [
+   391265.0,
+   5820120.0,
+   391385.0,
+   5820235.0
+  ],
+  "faces": 26673
+ },
+ "input": {
+  "obj": "Mesh_3912_58200_-002 de-shadowed (bl-delight-geo, sun 239/49)",
+  "obj_sha256": "801f85b8f67f3997dfdc2f9812b71db568d1fa374faac8b245280b67bc897c0e"
+ },
+ "views": {
+  "count": 105,
+  "kinds": {
+   "aerial": 24,
+   "close": 72,
+   "nadir": 9
+  },
+  "size_px": 1024,
+  "fov_deg": 50.0,
+  "seconds_cloud_4cpu": 164.5,
+  "renderer": "Embree ray cast, unlit texture"
+ },
+ "enhance": {
+  "machine": "Mac mini M4 16 GB, mflux 0.24.0 (MLX)",
+  "seedvr2": {
+   "model": "SeedVR2 3B",
+   "params": {
+    "resolution": 2048,
+    "softness": 0.3
+   },
+   "seconds_per_image_median": 149.5,
+   "mlx_peak_gb": 18.08,
+   "note": "18 GB MLX peak on 16 GB: swaps but stable; first model download about 43 min"
+  },
+  "flux2": {
+   "model": "FLUX.2 Klein 4B, 8 bit, 4 steps, 1024 px, seed 42",
+   "prompt": "Turn this blurry 3D city render into a sharp, high-resolution aerial photograph of the same place. Keep exactly the same buildings, geometry, camera angle, layout and colours. Add crisp, realistic architectural detail: stone and plaster texture, window frames and glass, cornices, columns, roof tiles and sheet metal, paving stones, leaves. No new objects, no text, no people.",
+   "seconds_per_image_median": 127.3,
+   "mlx_peak_gb": 13.24
+  },
+  "wall_clock_hours": {
+   "seedvr2": 4.4,
+   "flux2": 3.7
+  }
+ },
+ "bake": {
+  "atlas_px": [
+   4004,
+   4009
+  ],
+  "texel_cm": 5.5,
+  "blend": "per texel weighted by view density (cos x focal/distance)^4 with image-border fade; depth test against the view's depth map",
+  "variants": {
+   "block": {
+    "ai": false,
+    "coverage": 0.0,
+    "seconds": 34.1
+   },
+   "seedvr2": {
+    "ai": true,
+    "coverage": 0.9747,
+    "seconds": 163.2
+   },
+   "flux2": {
+    "ai": true,
+    "coverage": 0.8703,
+    "tree_faces_kept": 5289,
+    "trees": "bl-trees trees.json (register + mesh crowns), radius x1.25",
+    "seconds": 278.4
+   }
+  },
+  "identity_check": "baking the unmodified views reproduces the original texture (visual check, pipeline test test_identity_bake_reproduces_the_original_texture)"
+ },
+ "tiles": {
+  "tileset_bytes_glb": {
+   "block": 13377524,
+   "seedvr2": 13082116,
+   "flux2": 14165948
+  },
+  "note": "whole tile, rest of the tile at --max-texture 4096 (20 cm), block atlas 4004 px unscaled"
+ },
+ "result": {
+  "seedvr2": "Practically no visible change: the restorer stays so close to its input that blurry texture stays blurry. No gain over the block without AI.",
+  "flux2": "Large visible gain: paving, ashlar, window frames, column fluting, steps and roof glazing appear; colours shift towards warm sandstone and autumn leaves are invented. Mesh tree blobs became walls or rock until crowns were masked with the tree data. Views disagree in details, but the best-view weighting keeps the result sharp; seams between views are visible in places.",
+  "lesson": "Detail must come from a generative model; faithful restorers cannot invent it. The model only sees one view at a time, so geometry errors (bulging facades, blob trees) are painted over, not fixed."
+ },
+ "cost_eur": 0.0,
+ "judgement_open": "Caspar's comparison in the viewer"
+}

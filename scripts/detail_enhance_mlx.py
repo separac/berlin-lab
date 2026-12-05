@@ -40,6 +40,13 @@ def peak_gb() -> float:
     return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e9  # bytes on macOS
 
 
+def mlx_peak_gb() -> float:
+    """Peak of MLX (Metal) memory; ru_maxrss misses GPU allocations."""
+    import mlx.core as mx
+
+    return mx.get_peak_memory() / 1e9
+
+
 def load(model: str, args: argparse.Namespace):
     from mflux.models.common.config import ModelConfig
 
@@ -108,8 +115,9 @@ def main() -> None:
         img.save(str(dst))
         log["images"].append({"name": f.stem, "seconds": round(time.time() - t, 1)})
         log["peak_gb"] = round(peak_gb(), 2)
+        log["mlx_peak_gb"] = round(mlx_peak_gb(), 2)
         (args.out / "enhance-log.json").write_text(json.dumps(log, indent=1))
-        print(f"{f.stem} {time.time() - t:.1f}s peak {peak_gb():.1f} GB", flush=True)
+        print(f"{f.stem} {time.time() - t:.1f}s mlx peak {mlx_peak_gb():.1f} GB", flush=True)
     log["total_seconds"] = round(time.time() - t0, 1)
     (args.out / "enhance-log.json").write_text(json.dumps(log, indent=1))
 

@@ -189,6 +189,16 @@ Nach funktionierender Mesh-Pipeline: 3 bis 5 Orte aus eigenen Aufnahmen als Spla
 
 **Aufgaben:** B-055.
 
+### E-AI-7 – KI-Detail aus gerenderten Ansichten
+
+**Frage:** Bringt ein generatives Bildmodell glaubwürdiges Detail in die Textur, wenn es gerenderte Ansichten bearbeitet und das Ergebnis über die Geometrie zurückgebacken wird, und welches Modell trifft die Balance zwischen Detail und Treue besser (SeedVR2 oder FLUX.2 Klein)?
+
+**Methode:** `bl-detail views` rendert einen Block (rund 120 × 115 m) aus 105 Ansichten mit Tiefenkarte; die Ansichten gehen auf dem Mac mini durch beide Modelle; `bl-detail bake` backt jede Variante und eine Referenz ohne KI in denselben neuen Atlas. Vergleich an festen Ansichten (`bl-detail compare`) und im Viewer per A/B, dazu Laufzeit, Speicher und Abdeckung.
+
+**Schwelle:** Kein Gate. Weiterverfolgen, wenn Caspar die KI-Variante an mindestens zwei von drei Ansichten der Referenz vorzieht und Erfundenes nicht stört.
+
+**Aufgaben:** B-057.
+
 ## Standardformat für einen Versuch
 
     ID:
