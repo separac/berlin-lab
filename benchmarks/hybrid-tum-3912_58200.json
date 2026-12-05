@@ -1,0 +1,125 @@
+{
+ "schema": "berlin-lab/benchmark@1",
+ "task": "B-058",
+ "experiment": "E-AI-8",
+ "decision": "D-034",
+ "created": "2026-12-05T20:53:26+00:00",
+ "area": {
+  "tile": "3912_58200_-002",
+  "block": "Alte Nationalgalerie / Kolonnadenhof",
+  "crop_utm": [
+   391265.0,
+   5820120.0,
+   391385.0,
+   5820235.0
+  ]
+ },
+ "machine": "Cloud-Container, 4 CPU-Kerne, kein GPU (alle Schritte ohne KI-Modell; FLUX.2-Ansichten aus B-057)",
+ "canopy": {
+  "crowns": 13,
+  "from_register": 0,
+  "canopy_m2": 2167.9,
+  "seconds": 25.7,
+  "parameters": {
+   "ndvi": 0.22,
+   "canopy_min_m": 2.0,
+   "min_area_m2": 6.0,
+   "peak_window_m": 5.0,
+   "ground_window_m": 9.0
+  },
+  "note": "Kein Katasterbaum im Block (Museumsgelände); alle 13 Kronen aus NDVI und Kronenhöhe"
+ },
+ "shell": {
+  "lod2_faces": 319,
+  "lod2_ground_dropped": 136,
+  "lod2_shared_walls": 134,
+  "lod2_recessed_walls": 156,
+  "mesh_faces_in": 27315,
+  "mesh_faces_kept": 11414,
+  "mesh_near_lod2": 5673,
+  "mesh_inside": 709,
+  "mesh_crown": 9209,
+  "fill_faces": 12060,
+  "seconds": 150.6,
+  "parameters": {
+   "near_m": 0.7,
+   "fill_res_m": 0.6,
+   "recess_m": 0.6,
+   "recess_share": 0.3,
+   "recess_keep_m": 6.0,
+   "crown_pad_m": 1.5,
+   "min_piece": 40,
+   "crown_lift_m": 1.0
+  }
+ },
+ "bake": {
+  "base": {
+   "faces": 23793,
+   "texels": 11628156,
+   "texels_from_views": 7802128,
+   "texels_fallback_original_or_ortho": 1859461,
+   "texels_fallback_nearest_wall": 1966567,
+   "coverage": 0.671,
+   "views_used": 105,
+   "seconds": 536.0,
+   "texel_m": 0.057,
+   "atlas": [
+    4055,
+    4000
+   ],
+   "sharpness": 4.0,
+   "transfer_m": 1.0,
+   "old_depth_tol_m": 1.2
+  },
+  "flux2": {
+   "faces": 23793,
+   "texels": 11628156,
+   "texels_from_views": 7802128,
+   "texels_fallback_original_or_ortho": 1859461,
+   "texels_fallback_nearest_wall": 1966567,
+   "coverage": 0.671,
+   "views_used": 105,
+   "seconds": 535.4,
+   "texel_m": 0.057,
+   "atlas": [
+    4055,
+    4000
+   ],
+   "sharpness": 4.0,
+   "transfer_m": 1.0,
+   "old_depth_tol_m": 1.2
+  }
+ },
+ "tree_models": {
+  "trees": 13,
+  "triangles": 69954,
+  "seconds": 9.7,
+  "tiles": {
+   "wood": {
+    "tileset": "wood/tileset.json",
+    "content_bytes": 243288,
+    "triangles": 33102
+   },
+   "leaves": {
+    "tileset": "leaves/tileset.json",
+    "content_bytes": 1090540,
+    "triangles": 36852
+   }
+  }
+ },
+ "tiles_bytes": {
+  "hybrid_base_glb": 2582464,
+  "hybrid_flux2_glb": 3528696,
+  "trees_wood_glb": 243288,
+  "trees_leaves_glb": 1090540,
+  "compare_detail_flux2_glb": 4063852
+ },
+ "findings": [
+  "Bäume: Stamm, Äste und Kronenform statt Klumpen; Kronenumriss passt zum Luftbild, Laub mit Alpha-Karten wirft eigene Schatten.",
+  "Gebäude: ebene Wände und Dachkanten scharf; Säulenfassaden und Portiken bleiben Fotomesh, weil eine ebene LoD2-Wand vor Säulen die Textur verschmiert.",
+  "LoD2 enthält viele Wände doppelt (gleiche Fläche in zwei Polygonen) und Trennwände zwischen Gebäudeteilen; ohne Filter flackern sie.",
+  "Boden unter den Kronen: Luftbild mit gefüllten Kronen, wirkt noch fleckig; Kandidat für Inpainting.",
+  "Wände ohne Ansicht und ohne Fotomesh dahinter bekommen die Farbe der nächsten gesehenen Wand (rund 18 % der Texel, meist außerhalb des Blocks)."
+ ],
+ "cost_eur": 0
+}

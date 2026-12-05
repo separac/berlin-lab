@@ -1,0 +1,1008 @@
+"""Hybrid block geometry: LoD2 shell, photomesh details and modelled trees (B-058, D-034).
+
+The photomesh is "mushy" mostly because of its geometry: walls bulge, edges are
+rounded, and trees are melted blobs fused with the ground. LoD2 has crisp planar
+walls and roofs but no details. The hybrid takes the best of both for one block:
+
+* ``canopy``: trees from the true orthophoto 2025 (colour infrared, NDVI) plus
+  the canopy height of the photomesh; crowns are split by watershed around
+  register trees and canopy-height maxima. Output ``canopy.json`` (one row per
+  crown with position, ground, height, crown radius, genus) and ``canopy.npz``
+  (rasters for the next steps).
+* ``shell``: LoD2 walls and roofs replace photomesh faces that lie close to them
+  (``--near``) or inside a building; photomesh faces stay where they stand out
+  (columns, porticos, domes, ground, water). Tree crowns are cut out of the mesh
+  and the ground below them is closed with a grid from the ground model.
+* ``bake``: texture for the hybrid geometry from the same views as ``bl-detail``
+  (original renders or AI-enhanced images), visibility checked against the new
+  geometry *and* the depth of the old renders (so crowns in front of a wall do
+  not paint the wall). Texels no view covers take the photomesh texture straight
+  behind them, the ground under crowns a colour-matched, inpainted orthophoto.
+
+Trees themselves are modelled by ``bl-tree-models`` from ``canopy.json``.
+
+Usage:
+  bl-hybrid canopy Mesh.obj --views v1 --lod2 LoD2_33_391_5820_1_BE.xml --out hy
+  bl-hybrid shell Mesh.obj --views v1 --lod2 LoD2_33_391_5820_1_BE.xml --canopy hy --out hy
+  bl-hybrid bake Mesh.obj --views v1 --shell hy/hybrid-shell.npz --canopy hy \\
+      --enhanced out-flux2 --enhancer flux2-klein-4b-q8 --out hy/bake-flux2
+"""
+
+from __future__ import annotations
+
+import argparse
+import io
+import json
+import time
+import urllib.parse
+import urllib.request
+import uuid
+from datetime import UTC, datetime
+from pathlib import Path
+
+import numpy as np
+
+from berlin_lab_pipeline.convert_citygml import parse_citygml, triangulate
+from berlin_lab_pipeline.detail_bake import (
+    Camera,
+    _sha256,
+    dilate,
+    load_tile,
+    raster_uv,
+    repack,
+    sample_bilinear,
+    sample_texture,
+)
+
+WMS_URL = "https://gdi.berlin.de/services/wms/truedop_2025_sommer"
+WMS_LAYERS = {"cir": "truedop_2025_sommer_cir", "rgb": "truedop_2025_sommer_rgb"}
+ORTHO_RES_M = 0.2  # native ground resolution of the TrueDOP 2025
+NDVI_TREE = 0.22  # vegetation in the colour-infrared orthophoto
+CANOPY_MIN_M = 2.0  # canopy height above ground for a tree pixel
+CROWN_LIFT_M = 1.0  # photomesh faces this far above ground inside the canopy are crown
+
+SOURCE_LOD2, SOURCE_MESH, SOURCE_FILL = 0, 1, 2
+
+
+# ---------------------------------------------------------------- rasters
+
+
+class Grid:
+    """North-up raster over [e0, e1] x [n0, n1] in local metres (origin = views centre)."""
+
+    def __init__(self, x0: float, y0: float, x1: float, y1: float, res: float):
+        self.x0, self.y1, self.res = x0, y1, res
+        self.w = int(round((x1 - x0) / res))
+        self.h = int(round((y1 - y0) / res))
+
+    def centres(self) -> np.ndarray:
+        xs = self.x0 + (np.arange(self.w) + 0.5) * self.res
+        ys = self.y1 - (np.arange(self.h) + 0.5) * self.res
+        gx, gy = np.meshgrid(xs, ys)
+        return np.column_stack([gx.ravel(), gy.ravel()])
+
+    def index(self, xy: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Column, row and inside flag of local points."""
+        c = np.floor((xy[:, 0] - self.x0) / self.res).astype(int)
+        r = np.floor((self.y1 - xy[:, 1]) / self.res).astype(int)
+        ok = (c >= 0) & (c < self.w) & (r >= 0) & (r < self.h)
+        return np.clip(c, 0, self.w - 1), np.clip(r, 0, self.h - 1), ok
+
+    def sample(self, img: np.ndarray, xy: np.ndarray) -> np.ndarray:
+        """Bilinear sample of a raster at local points."""
+        px = (xy[:, 0] - self.x0) / self.res
+        py = (self.y1 - xy[:, 1]) / self.res
+        a = img if img.ndim == 3 else img[..., None]
+        out = sample_bilinear(a.astype(np.float32), px, py)
+        return out if img.ndim == 3 else out[:, 0]
+
+    def to_json(self) -> dict:
+        return {"x0": self.x0, "y1": self.y1, "res": self.res, "w": self.w, "h": self.h}
+
+    @staticmethod
+    def from_arrays(d) -> Grid:
+        g = Grid.__new__(Grid)
+        g.x0, g.y1, g.res = float(d["grid_x0"]), float(d["grid_y1"]), float(d["grid_res"])
+        g.h, g.w = d["surface"].shape
+        return g
+
+
+def fetch_ortho(layer: str, bbox_utm: tuple[float, float, float, float], w: int,
+                h: int) -> np.ndarray:
+    """One WMS GetMap of the TrueDOP 2025 as uint8 (h, w, 3)."""
+    from PIL import Image
+
+    q = {"SERVICE": "WMS", "VERSION": "1.3.0", "REQUEST": "GetMap", "LAYERS": layer,
+         "STYLES": "", "CRS": "EPSG:25833", "FORMAT": "image/png", "WIDTH": str(w),
+         "HEIGHT": str(h), "BBOX": ",".join(f"{v:.2f}" for v in bbox_utm)}
+    with urllib.request.urlopen(f"{WMS_URL}?{urllib.parse.urlencode(q)}", timeout=180) as r:
+        data = r.read()
+    img = Image.open(io.BytesIO(data)).convert("RGB")
+    if img.size != (w, h):
+        raise SystemExit(f"WMS returned {img.size}, expected {(w, h)}")
+    return np.asarray(img)
+
+
+def raster_polygons(grid: Grid, polys: list[np.ndarray]) -> np.ndarray:
+    """Boolean mask of local (N, 2) polygons on the grid."""
+    from PIL import Image, ImageDraw
+
+    img = Image.new("L", (grid.w, grid.h), 0)
+    d = ImageDraw.Draw(img)
+    for p in polys:
+        px = (p[:, 0] - grid.x0) / grid.res
+        py = (grid.y1 - p[:, 1]) / grid.res
+        if len(p) >= 3:
+            d.polygon(list(zip(px.tolist(), py.tolist(), strict=True)), fill=1)
+    return np.asarray(img, dtype=bool)
+
+
+def fill_holes(values: np.ndarray, valid: np.ndarray, step: int = 4) -> np.ndarray:
+    """Fill invalid raster cells by linear interpolation (nearest outside the hull)."""
+    from scipy.interpolate import LinearNDInterpolator, NearestNDInterpolator
+
+    rr, cc = np.nonzero(valid)
+    sel = (rr % step == 0) & (cc % step == 0)
+    if sel.sum() < 16:
+        sel = np.ones(len(rr), dtype=bool)
+    pts = np.column_stack([rr[sel], cc[sel]]).astype(np.float64)
+    vals = values[rr[sel], cc[sel]]
+    out = values.copy()
+    hole = np.argwhere(~valid).astype(np.float64)
+    if len(hole):
+        lin = LinearNDInterpolator(pts, vals)(hole)
+        bad = ~np.isfinite(lin)
+        if bad.any():
+            lin[bad] = NearestNDInterpolator(pts, vals)(hole[bad])
+        out[~valid] = lin
+    return out
+
+
+# ---------------------------------------------------------------- inputs
+
+
+def lod2_local(gmls: list[Path], centre: np.ndarray, crop: tuple[float, float, float, float],
+               margin: float) -> list:
+    """LoD2 buildings near the crop, rings shifted to local metres."""
+    x0, y0, x1, y1 = crop
+    out = []
+    for g in gmls:
+        for b in parse_citygml(g):
+            p = b.points()
+            lx, ly = p[:, 0] - centre[0], p[:, 1] - centre[1]
+            if lx.max() < x0 - margin or lx.min() > x1 + margin or ly.max() < y0 - margin or \
+                    ly.min() > y1 + margin:
+                continue
+            b.surfaces = [(k, [r - np.array([centre[0], centre[1], 0.0]) for r in rings])
+                          for k, rings in b.surfaces]
+            out.append(b)
+    return out
+
+
+def lod2_mesh(buildings: list, polygons: bool = False):
+    """Vertices, faces and surface kind (0 wall, 1 roof, 2 ground, 3 other) of LoD2;
+    with ``polygons`` also the polygon index of every triangle."""
+    kinds = {"WallSurface": 0, "RoofSurface": 1, "GroundSurface": 2}
+    vs, fs, ks, ps = [], [], [], []
+    off = 0
+    for b in buildings:
+        for kind, rings in b.surfaces:
+            try:
+                v, f = triangulate(rings)
+            except Exception:  # degenerate polygon
+                continue
+            if not len(f):
+                continue
+            vs.append(v)
+            fs.append(f + off)
+            ks.append(np.full(len(f), kinds.get(kind, 3)))
+            ps.append(np.full(len(f), len(ps)))
+            off += len(v)
+    if polygons:
+        return np.vstack(vs), np.vstack(fs), np.concatenate(ks), np.concatenate(ps)
+    return np.vstack(vs), np.vstack(fs), np.concatenate(ks)
+
+
+def caster_for(vertices: np.ndarray, faces: np.ndarray):
+    import trimesh
+
+    if not trimesh.ray.has_embree:
+        raise SystemExit("bl-hybrid needs Embree: pip install embreex")
+    mesh = trimesh.Trimesh(vertices, faces, process=False)
+    return mesh, trimesh.ray.ray_pyembree.RayMeshIntersector(mesh)
+
+
+def surface_height(ray, xy: np.ndarray, top: float = 500.0) -> np.ndarray:
+    """Highest surface (first hit from above) at local points, NaN where empty."""
+    o = np.column_stack([xy, np.full(len(xy), top)])
+    d = np.tile([0, 0, -1.0], (len(xy), 1))
+    out = np.full(len(xy), np.nan)
+    for s in range(0, len(xy), 400_000):
+        _, ri, loc = ray.intersects_id(o[s:s + 400_000], d[s:s + 400_000], multiple_hits=False,
+                                       return_locations=True)
+        out[s + ri] = loc[:, 2]
+    return out
+
+
+# ---------------------------------------------------------------- canopy
+
+
+def cmd_canopy(args: argparse.Namespace) -> None:
+    from scipy import ndimage
+    from skimage.segmentation import watershed
+
+    t0 = time.time()
+    vdoc = json.loads((args.views / "views.json").read_text())
+    centre = np.array(vdoc["centre"])
+    cx0, cy0, cx1, cy1 = vdoc["crop_local"]
+    m = args.margin
+    grid = Grid(np.floor(cx0 - m), np.floor(cy0 - m), np.ceil(cx1 + m), np.ceil(cy1 + m),
+                ORTHO_RES_M)
+    bbox_utm = (grid.x0 + centre[0], grid.y1 - grid.h * grid.res + centre[1],
+                grid.x0 + grid.w * grid.res + centre[0], grid.y1 + centre[1])
+    cir = fetch_ortho(WMS_LAYERS["cir"], bbox_utm, grid.w, grid.h).astype(np.float32)
+    rgb = fetch_ortho(WMS_LAYERS["rgb"], bbox_utm, grid.w, grid.h)
+    nir, red = cir[..., 0], cir[..., 1]
+    ndvi = (nir - red) / np.maximum(nir + red, 1e-3)
+    print(f"ortho {grid.w}x{grid.h} {time.time() - t0:.0f}s", flush=True)
+
+    tile = load_tile(args.obj, centre)
+    _, ray = caster_for(tile.vertices, tile.faces)
+    surf = surface_height(ray, grid.centres()).reshape(grid.h, grid.w)
+
+    buildings = lod2_local(args.lod2, centre, (cx0, cy0, cx1, cy1), m + 20)
+    roofs = [r[:, :2] for b in buildings for k, rings in b.surfaces if k == "RoofSurface"
+             for r in rings[:1]]
+    bmask = raster_polygons(grid, roofs)
+    px = max(1, int(round(1.0 / grid.res)))
+    near_building = ndimage.binary_dilation(bmask, iterations=px)
+
+    # ground model: low, non-vegetated, non-building surface, opened and interpolated
+    valid = np.isfinite(surf) & ~near_building & (ndvi < 0.12)
+    s = np.where(valid, surf, np.inf)
+    k = int(round(args.ground_window / grid.res)) | 1
+    low = ndimage.minimum_filter(s, size=k)
+    ok = np.isfinite(low) & valid & (surf - low < 0.6)
+    ground = fill_holes(np.where(ok, surf, 0.0), ok)
+    ground = ndimage.gaussian_filter(ground, 1.0 / grid.res)
+    chm = np.where(np.isfinite(surf), surf - ground, 0.0)
+
+    canopy = (ndvi > NDVI_TREE) & (chm > CANOPY_MIN_M) & ~bmask
+    canopy = ndimage.binary_opening(canopy, iterations=2)
+    canopy = ndimage.binary_closing(canopy, iterations=3)
+    lab, n = ndimage.label(canopy)
+    sizes = ndimage.sum(canopy, lab, range(1, n + 1)) * grid.res ** 2
+    canopy = np.isin(lab, np.nonzero(sizes >= args.min_area)[0] + 1)
+
+    # seeds: register trees inside the canopy, then canopy height maxima away from them
+    smooth = ndimage.gaussian_filter(np.where(canopy, chm, 0.0), 0.8 / grid.res)
+    wfs = json.loads(args.wfs.read_text()) if args.wfs else None
+    if wfs is None:
+        from berlin_lab_pipeline.trees import fetch_wfs
+        wfs = fetch_wfs(bbox_utm)
+    seeds: list[tuple[float, float, dict | None]] = []
+    for f in wfs:
+        if f.get("geometry", {}).get("type") != "Point":
+            continue
+        e, nn = f["geometry"]["coordinates"][:2]
+        xy = np.array([[e - centre[0], nn - centre[1]]])
+        c, r, inside = grid.index(xy)
+        if inside[0] and ndimage.binary_dilation(canopy, iterations=px * 2)[r[0], c[0]]:
+            seeds.append((xy[0, 0], xy[0, 1], f["properties"]))
+    win = int(round(args.peak_window / grid.res)) | 1
+    peaks = (smooth == ndimage.maximum_filter(smooth, size=win)) & (smooth > args.min_height)
+    for r, c in np.argwhere(peaks):
+        x = grid.x0 + (c + 0.5) * grid.res
+        y = grid.y1 - (r + 0.5) * grid.res
+        if all((x - sx) ** 2 + (y - sy) ** 2 > (args.peak_window * 0.6) ** 2
+               for sx, sy, _ in seeds):
+            seeds.append((x, y, None))
+    markers = np.zeros(canopy.shape, dtype=np.int32)
+    for i, (x, y, _) in enumerate(seeds):
+        c, r, inside = grid.index(np.array([[x, y]]))
+        if inside[0]:
+            markers[r[0], c[0]] = i + 1
+    crowns = watershed(-smooth, markers, mask=canopy)
+
+    rows = []
+    for i, (x, y, props) in enumerate(seeds):
+        sel = crowns == i + 1
+        area = float(sel.sum()) * grid.res ** 2
+        if area < 2.0:
+            continue
+        rr, cc = np.nonzero(sel)
+        wts = chm[rr, cc].clip(0.1)
+        cx = float(np.average(grid.x0 + (cc + 0.5) * grid.res, weights=wts))
+        cy = float(np.average(grid.y1 - (rr + 0.5) * grid.res, weights=wts))
+        if props is not None:  # the register stands at the trunk
+            cx, cy = x, y
+        cc0, rr0, _ = grid.index(np.array([[cx, cy]]))
+        g = float(ground[rr0[0], cc0[0]])
+        top = float(np.percentile(chm[rr, cc], 98))
+        reg_h = (props or {}).get("baumhoehe") or 0
+        height = max(top, 0.8 * reg_h) if reg_h else top
+        radius = float(np.sqrt(area / np.pi))
+        # bounding radius per direction for asymmetric crowns
+        ang = np.arctan2(grid.y1 - (rr + 0.5) * grid.res - cy, grid.x0 + (cc + 0.5) * grid.res
+                         - cx)
+        dist = np.hypot(grid.x0 + (cc + 0.5) * grid.res - cx, grid.y1 - (rr + 0.5) *
+                        grid.res - cy)
+        sectors = []
+        for a in range(8):
+            lo = -np.pi + a * np.pi / 4
+            s_ = (ang >= lo) & (ang < lo + np.pi / 4)
+            sectors.append(round(float(np.percentile(dist[s_], 95)) if s_.sum() > 3 else
+                                 radius, 2))
+        rows.append({
+            "id": (props or {}).get("gisid") or f"chm-{i}",
+            "x": round(cx, 3), "y": round(cy, 3), "ground": round(g, 3),
+            "height": round(height, 2), "crown_radius": round(radius, 2),
+            "sectors": sectors,
+            "genus": (props or {}).get("gattung_deutsch"),
+            "genus_bot": (props or {}).get("gattung"),
+            "species": (props or {}).get("art_dtsch"),
+            "conifer": (props or {}).get("art_gruppe") == "Nadelbäume",
+            "from_register": props is not None,
+            "label": i + 1,
+        })
+
+    out = args.out
+    out.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(out / "canopy.npz", surface=surf.astype(np.float32),
+                        ground=ground.astype(np.float32), chm=chm.astype(np.float32),
+                        ndvi=ndvi.astype(np.float32), canopy=canopy, crowns=crowns,
+                        buildings=bmask, rgb=rgb, grid_x0=grid.x0, grid_y1=grid.y1,
+                        grid_res=grid.res)
+    doc = {
+        "schema": "berlin-lab/canopy@1",
+        "created": datetime.now(UTC).isoformat(timespec="seconds"),
+        "task": "B-058",
+        "frame": "local metres east/north of views centre, heights DHHN2016",
+        "centre_utm": centre.tolist(),
+        "sources": {"ortho": f"{WMS_URL} ({WMS_LAYERS['cir']}, {WMS_LAYERS['rgb']}), "
+                    "dl-de/zero-2-0", "mesh": str(args.obj),
+                    "register": "https://gdi.berlin.de/services/wfs/baumbestand"},
+        "parameters": {"ndvi": NDVI_TREE, "canopy_min_m": CANOPY_MIN_M,
+                       "min_area_m2": args.min_area, "peak_window_m": args.peak_window,
+                       "ground_window_m": args.ground_window},
+        "result": {"crowns": len(rows), "from_register": sum(r["from_register"] for r in rows),
+                   "canopy_m2": round(float(canopy.sum()) * grid.res ** 2, 1),
+                   "seconds": round(time.time() - t0, 1)},
+        "trees": rows,
+    }
+    (out / "canopy.json").write_text(json.dumps(doc, indent=1, ensure_ascii=False))
+    print(json.dumps(doc["result"]))
+
+
+# ---------------------------------------------------------------- shell
+
+
+def crop_faces_of(vertices: np.ndarray, faces: np.ndarray, crop) -> np.ndarray:
+    x0, y0, x1, y1 = crop
+    v = vertices
+    inside = (v[:, 0] >= x0) & (v[:, 0] <= x1) & (v[:, 1] >= y0) & (v[:, 1] <= y1)
+    return np.nonzero(inside[faces].any(axis=1))[0]
+
+
+def surface_points(vertices: np.ndarray, faces: np.ndarray, spacing: float) -> np.ndarray:
+    """Points on a regular barycentric lattice of every triangle, about ``spacing`` apart."""
+    out = []
+    tri = vertices[faces]
+    edge = np.max(np.linalg.norm(tri - np.roll(tri, 1, axis=1), axis=2), axis=1)
+    steps = np.clip(np.ceil(edge / spacing).astype(int), 1, 400)
+    for k in np.unique(steps):
+        t = tri[steps == k]
+        i, j = np.meshgrid(np.arange(k + 1), np.arange(k + 1))
+        m = i + j <= k
+        a, b = i[m] / k, j[m] / k
+        w = np.column_stack([1 - a - b, a, b])  # (P, 3)
+        out.append(np.einsum("pk,nkj->npj", w, t).reshape(-1, 3))
+    return np.vstack(out)
+
+
+def surface_distance(vertices: np.ndarray, faces: np.ndarray, pts: np.ndarray,
+                     spacing: float = 0.2) -> np.ndarray:
+    """Approximate distance from points to a triangle surface (error below spacing / 1.4)."""
+    from scipy.spatial import cKDTree
+
+    d, _ = cKDTree(surface_points(vertices, faces, spacing)).query(pts, workers=-1)
+    return d
+
+
+def small_pieces(vertices: np.ndarray, faces: np.ndarray, keep: np.ndarray,
+                 min_faces: int) -> np.ndarray:
+    """Kept faces in connected pieces smaller than ``min_faces``.
+
+    The photomesh OBJ does not share vertices between faces, so corners are welded by
+    position (1 cm) first.
+    """
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+
+    k = np.nonzero(keep)[0]
+    _, weld = np.unique(np.round(vertices / 0.01).astype(np.int64), axis=0,
+                        return_inverse=True)
+    f = weld.ravel()[faces[k]]
+    nf = len(f)
+    used, inv = np.unique(f, return_inverse=True)
+    inv = inv.reshape(-1, 3)
+    # bipartite graph faces <-> vertices
+    rows = np.repeat(np.arange(nf), 3)
+    cols = inv.ravel() + nf
+    n = nf + len(used)
+    g = coo_matrix((np.ones(len(rows)), (rows, cols)), shape=(n, n))
+    _, lab = connected_components(g, directed=False)
+    sizes = np.bincount(lab[:nf])
+    out = np.zeros(len(keep), dtype=bool)
+    out[k] = sizes[lab[:nf]] < min_faces
+    return out
+
+
+def face_samples(vertices: np.ndarray, faces: np.ndarray, sel: np.ndarray,
+                 spacing: float) -> tuple[np.ndarray, np.ndarray]:
+    """Lattice points on the selected faces and the face index of each point."""
+    pts, owner = [], []
+    for fi in np.nonzero(sel)[0]:
+        p = surface_points(vertices, faces[fi:fi + 1], spacing)
+        pts.append(p)
+        owner.append(np.full(len(p), fi))
+    if not pts:
+        return np.zeros((0, 3)), np.zeros(0, dtype=int)
+    return np.vstack(pts), np.concatenate(owner)
+
+
+def outward_normals(solid, ray) -> np.ndarray:
+    """Face normals turned to point out of the solid (LoD2 winding is not consistent).
+
+    From just off the face along its normal, an odd number of crossings further along
+    means the start point lies inside, so the normal pointed inwards.
+    """
+    n = solid.face_normals.copy()
+    o = solid.triangles_center + n * 0.05
+    _, ri, _ = ray.intersects_id(o, n, multiple_hits=True, return_locations=True)
+    cnt = np.bincount(ri, minlength=len(n))
+    n[cnt % 2 == 1] *= -1
+    return n
+
+
+def shared_walls(solid, polygon: np.ndarray, kind: np.ndarray, tol: float = 0.05) -> np.ndarray:
+    """Wall faces lying on another wall face.
+
+    Facing each other (neighbouring buildings, building parts) both hide nothing and go;
+    facing the same way they are one polygon twice and the later copy goes. Either way
+    coplanar faces would flicker against each other.
+    """
+    from scipy.spatial import cKDTree
+
+    walls = kind == 0
+    pts, owner = face_samples(solid.vertices, solid.faces, walls, 0.5)
+    out = np.zeros(len(solid.faces), dtype=bool)
+    if not len(pts):
+        return out
+    n_all = solid.face_normals
+    tree = cKDTree(pts)
+    # lattice points of two overlapping faces are at most half a diagonal apart
+    pairs = tree.query_pairs(0.36, output_type="ndarray")
+    if not len(pairs):
+        return out
+    a, b = pairs[:, 0], pairs[:, 1]
+    other = polygon[owner[a]] != polygon[owner[b]]
+    a, b = a[other], b[other]
+    na, nb = n_all[owner[a]], n_all[owner[b]]
+    dot = np.einsum("ij,ij->i", na, nb)
+    # point a lies in the plane of b's face
+    da = np.abs(np.einsum("ij,ij->i", pts[a] - pts[b], nb))
+    inplane = da < tol
+    covered = np.zeros(len(pts), dtype=bool)
+    # opposite normals: wall between two buildings, both sides go
+    opp = inplane & (dot < -0.98)
+    covered[a[opp]] = True
+    covered[b[opp]] = True
+    # same normal: the same polygon twice (e.g. in MultiSurface and Solid), drop the later one
+    dup = inplane & (dot > 0.98)
+    later = np.where(polygon[owner[a[dup]]] > polygon[owner[b[dup]]], a[dup], b[dup])
+    covered[later] = True
+    share = np.bincount(owner, weights=covered, minlength=len(out)) / \
+        np.maximum(np.bincount(owner, minlength=len(out)), 1)
+    return walls & (share > 0.5)
+
+
+def recessed_walls(solid, polygon: np.ndarray, lod2_ray, mesh_ray, kind: np.ndarray,
+                   depth: float, share: float = 0.5) -> np.ndarray:
+    """Wall faces with the photomesh mostly ``depth`` metres or more behind them.
+
+    LoD2 closes porticos, arcades and colonnades with a flat wall at the column front;
+    the photomesh sees the columns and the recessed wall behind. Those faces give way
+    to the photomesh.
+    """
+    walls = kind == 0
+    pts, owner = face_samples(solid.vertices, solid.faces, walls, 1.0)
+    out = np.zeros(len(solid.faces), dtype=bool)
+    if not len(pts):
+        return out
+    n = outward_normals(solid, lod2_ray)[owner]
+    o = pts + n * 0.3
+    _, ri, loc = mesh_ray.intersects_id(o, -n, multiple_hits=False, return_locations=True)
+    d = np.full(len(pts), np.nan)
+    d[ri] = np.linalg.norm(loc - o[ri], axis=1) - 0.3
+    deep = (d > depth) & (d < 12)
+    valid = np.isfinite(d)
+    # decide per polygon, so a facade never loses just one of its triangles
+    poly = polygon[owner]
+    npoly = int(polygon.max()) + 1
+    frac = np.bincount(poly, weights=deep, minlength=npoly) / \
+        np.maximum(np.bincount(poly, weights=valid, minlength=npoly), 1)
+    return walls & (frac[polygon] > share)
+
+
+def inside_buildings(ray, pts: np.ndarray) -> np.ndarray:
+    """Point inside a LoD2 solid: odd number of crossings both upwards and downwards."""
+    res = np.ones(len(pts), dtype=bool)
+    for dz in (1.0, -1.0):
+        d = np.tile([0, 0, dz], (len(pts), 1))
+        _, ri, _ = ray.intersects_id(pts, d, multiple_hits=True, return_locations=True)
+        cnt = np.bincount(ri, minlength=len(pts))
+        res &= cnt % 2 == 1
+    return res
+
+
+def cmd_shell(args: argparse.Namespace) -> None:
+    import trimesh
+
+    t0 = time.time()
+    vdoc = json.loads((args.views / "views.json").read_text())
+    centre = np.array(vdoc["centre"])
+    crop = vdoc["crop_local"]
+    tile = load_tile(args.obj, centre)
+    can = np.load(args.canopy / "canopy.npz")
+    grid = Grid.from_arrays(can)
+
+    buildings = lod2_local(args.lod2, centre, crop, 30)
+    lv, lf, lk, lp = lod2_mesh(buildings, polygons=True)
+    sel = crop_faces_of(lv, lf, crop)
+    solid = trimesh.Trimesh(lv, lf[sel], process=False)  # closed LoD2, for inside tests
+    _, lray = caster_for(solid.vertices, solid.faces)
+    kind_all = lk[sel]
+    _, oray = caster_for(tile.vertices, tile.faces)
+    # LoD2 faces to show: no ground surfaces, no walls shared with a neighbour, and no
+    # walls in front of porticos and arcades (the photomesh lies well behind them)
+    shared = shared_walls(solid, lp[sel], kind_all)
+    recessed = recessed_walls(solid, lp[sel], lray, oray, kind_all, args.recess,
+                              args.recess_share)
+    show = (kind_all != 2) & ~shared & ~recessed
+    lod2 = trimesh.Trimesh(solid.vertices, solid.faces[show], process=False)
+    lod2_kind = kind_all[show]
+    print(f"LoD2 faces {len(solid.faces)}: ground {(kind_all == 2).sum()}, shared walls "
+          f"{shared.sum()}, recessed walls {recessed.sum()}", flush=True)
+
+    mf = crop_faces_of(tile.vertices, tile.faces, crop)
+    tri = tile.vertices[tile.faces[mf]]
+    cen = tri.mean(axis=1)
+    # distance of each photomesh face to the LoD2 surface: nearest of dense surface samples
+    dist = surface_distance(lod2.vertices, lod2.faces, cen)
+    near = dist < args.near
+    inside = ~near & inside_buildings(lray, cen)
+    if recessed.any():  # mesh behind a dropped portico wall stays
+        behind = surface_distance(solid.vertices, solid.faces[recessed], cen) < args.recess_keep
+        inside &= ~behind
+    from scipy import ndimage
+
+    c, r, ok = grid.index(cen[:, :2])
+    # crown blobs reach past the orthophoto outline (their texture smears onto the ground)
+    wide = ndimage.binary_dilation(can["canopy"], iterations=int(round(args.crown_pad /
+                                                                       grid.res)))
+    crown = ok & wide[r, c] & (cen[:, 2] > can["ground"][r, c] + CROWN_LIFT_M)
+    keep = ~(near | inside | crown)
+    keep &= ~small_pieces(tile.vertices, tile.faces[mf], keep, args.min_piece)
+    print(f"mesh faces {len(mf)}: near LoD2 {near.sum()}, inside {inside.sum()}, "
+          f"crown {crown.sum()}, kept {keep.sum()} ({time.time() - t0:.0f}s)", flush=True)
+
+    # ground grid under the crowns (cells of the canopy mask, dilated, outside buildings)
+    step = max(1, int(round(args.fill_res / grid.res)))
+    hole = wide & ~ndimage.binary_dilation(can["buildings"], iterations=1)
+    x0, y0, x1, y1 = crop
+    gh, gw = hole.shape
+    cells = []
+    for rr in range(0, gh - step, step):
+        for cc in range(0, gw - step, step):
+            if hole[rr:rr + step, cc:cc + step].mean() > 0.3:
+                cells.append((rr, cc))
+    fv, ff = [], []
+    vid: dict[tuple[int, int], int] = {}
+
+    def vert(rr: int, cc: int) -> int:
+        key = (rr, cc)
+        if key not in vid:
+            x = grid.x0 + cc * grid.res
+            y = grid.y1 - rr * grid.res
+            g = can["ground"][min(rr, gh - 1), min(cc, gw - 1)] + args.fill_lift
+            vid[key] = len(fv)
+            fv.append((x, y, g))
+        return vid[key]
+
+    for rr, cc in cells:
+        a, b = vert(rr, cc), vert(rr, cc + step)
+        d, e = vert(rr + step, cc), vert(rr + step, cc + step)
+        ff += [(a, d, b), (b, d, e)]  # counter-clockwise seen from above (north-up rows)
+    fv = np.array(fv, dtype=np.float64).reshape(-1, 3)
+    ff = np.array(ff, dtype=np.int64).reshape(-1, 3)
+    if len(ff):
+        fc = fv[ff].mean(axis=1)
+        inside_crop = (fc[:, 0] >= x0 - 1) & (fc[:, 0] <= x1 + 1) & (fc[:, 1] >= y0 - 1) & \
+            (fc[:, 1] <= y1 + 1)
+        ff = ff[inside_crop]
+
+    # assemble: LoD2, kept photomesh faces, ground fill
+    kf = tile.faces[mf[keep]]
+    used, kl = np.unique(kf, return_inverse=True)
+    kl = kl.reshape(-1, 3)
+    verts = [lod2.vertices, tile.vertices[used], fv]
+    offs = np.cumsum([0] + [len(v) for v in verts])
+    faces = np.vstack([lod2.faces, kl + offs[1], ff + offs[2]])
+    source = np.concatenate([np.full(len(lod2.faces), SOURCE_LOD2),
+                             np.full(len(kl), SOURCE_MESH), np.full(len(ff), SOURCE_FILL)])
+    # for kept photomesh faces remember the original face for the fallback texture
+    orig_face = np.concatenate([np.full(len(lod2.faces), -1), mf[keep],
+                                np.full(len(ff), -1)])
+    kind = np.concatenate([lod2_kind, np.full(len(kl) + len(ff), -1)])
+    out = args.out
+    out.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(out / "hybrid-shell.npz", vertices=np.vstack(verts), faces=faces,
+                        source=source, orig_face=orig_face, lod2_kind=kind,
+                        centre=centre)
+    result = {"lod2_faces": int(len(lod2.faces)),
+              "lod2_ground_dropped": int((kind_all == 2).sum()),
+              "lod2_shared_walls": int(shared.sum()), "lod2_recessed_walls": int(recessed.sum()),
+              "mesh_faces_in": int(len(mf)),
+              "mesh_faces_kept": int(keep.sum()), "mesh_near_lod2": int(near.sum()),
+              "mesh_inside": int(inside.sum()), "mesh_crown": int(crown.sum()),
+              "fill_faces": int(len(ff)), "seconds": round(time.time() - t0, 1)}
+    (out / "hybrid-shell.json").write_text(json.dumps({
+        "schema": "berlin-lab/hybrid-shell@1", "task": "B-058",
+        "created": datetime.now(UTC).isoformat(timespec="seconds"),
+        "input": {"obj": str(args.obj), "obj_sha256": _sha256(args.obj),
+                  "lod2": [str(p) for p in args.lod2]},
+        "parameters": {"near_m": args.near, "fill_res_m": args.fill_res,
+                       "recess_m": args.recess, "recess_share": args.recess_share,
+                       "recess_keep_m": args.recess_keep,
+                       "crown_pad_m": args.crown_pad, "min_piece": args.min_piece,
+                       "crown_lift_m": CROWN_LIFT_M},
+        "result": result}, indent=1))
+    print(json.dumps(result))
+
+
+# ---------------------------------------------------------------- bake
+
+
+def depth_map(ray, cam: Camera) -> np.ndarray:
+    o, d = cam.rays()
+    depth = np.full(len(d), np.inf, dtype=np.float32)
+    _, ri, loc = ray.intersects_id(o, d, multiple_hits=False, return_locations=True)
+    depth[ri] = (loc - cam.pos) @ cam.rot[2]
+    return depth.reshape(cam.height, cam.width)
+
+
+def fill_crowns(rgb_u8: np.ndarray, canopy: np.ndarray, res: float,
+                jitter_m: float = 2.5, seed: int = 0) -> np.ndarray:
+    """Orthophoto with tree crowns replaced by nearby ground (float 0..1).
+
+    Low frequencies come from a blurred nearest-ground fill, fine texture from the
+    high-pass of ground pixels found at a smoothly jittered position, so the area
+    under a crown keeps paving or grass structure instead of a smear.
+    """
+    from scipy import ndimage
+
+    img = rgb_u8.astype(np.float32) / 255.0
+    hole = ndimage.binary_dilation(canopy, iterations=3)
+    _, (ri, ci) = ndimage.distance_transform_edt(hole, return_indices=True)
+    near = img[ri, ci]
+    sigma = 1.0 / res
+    low = np.stack([ndimage.gaussian_filter(near[..., k], sigma) for k in range(3)], -1)
+    high = img - np.stack([ndimage.gaussian_filter(img[..., k], 0.6 / res) for k in range(3)],
+                          -1)
+    rng = np.random.default_rng(seed)
+    h, w = canopy.shape
+    j = jitter_m / res
+    dy = ndimage.gaussian_filter(rng.normal(0, 1, (h, w)), 3 / res) * j * 6
+    dx = ndimage.gaussian_filter(rng.normal(0, 1, (h, w)), 3 / res) * j * 6
+    yy, xx = np.mgrid[0:h, 0:w]
+    sy = np.clip((ri + dy).astype(int), 0, h - 1)
+    sx = np.clip((ci + dx).astype(int), 0, w - 1)
+    src_ok = ~hole[sy, sx]
+    tex = np.where(src_ok[..., None], high[sy, sx], 0)
+    out = img.copy()
+    out[hole] = np.clip(low[hole] + tex[hole], 0, 1)
+    del yy, xx
+    return out
+
+
+def colour_match(src: np.ndarray, ref: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Per-channel gain and offset that map the statistics of ``src`` onto ``ref``."""
+    ms, ss = src.mean(axis=0), src.std(axis=0) + 1e-4
+    mr, sr = ref.mean(axis=0), ref.std(axis=0)
+    gain = sr / ss
+    return gain, mr - gain * ms
+
+
+def cmd_bake(args: argparse.Namespace) -> None:
+    import trimesh
+    from PIL import Image
+
+    t0 = time.time()
+    vdoc = json.loads((args.views / "views.json").read_text())
+    centre = np.array(vdoc["centre"])
+    sh = np.load(args.shell)
+    V, F = sh["vertices"], sh["faces"]
+    source, orig_face = sh["source"], sh["orig_face"]
+    tile = load_tile(args.obj, centre)
+    _, oray = caster_for(tile.vertices, tile.faces)
+    _, nray = caster_for(V, F)
+    can = np.load(args.canopy / "canopy.npz")
+    grid = Grid.from_arrays(can)
+
+    _, idx, uvpx, size, texel_m = repack(V, F, args.texel, args.max_size)
+    face_uv = uvpx[idx]
+    ts = raster_uv(face_uv, size)
+    tri = V[F]
+    pos = np.einsum("nk,nkj->nj", ts.bary, tri[ts.fi])
+    fn = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+    fn /= np.maximum(np.linalg.norm(fn, axis=1, keepdims=True), 1e-12)
+    nrm = fn[ts.fi]
+    print(f"atlas {size} texel {texel_m * 100:.1f} cm, {len(F)} faces, {len(pos)} texels, "
+          f"{time.time() - t0:.0f}s", flush=True)
+
+    # fallback 1: original texture (kept photomesh faces directly, others along the normal)
+    fallback = np.zeros((len(pos), 3), dtype=np.float32)
+    have = np.zeros(len(pos), dtype=bool)
+    src_t = source[ts.fi]
+    mesh_t = np.nonzero(src_t == SOURCE_MESH)[0]
+    if len(mesh_t):
+        of = orig_face[ts.fi[mesh_t]]
+        # barycentrics carry over: kept faces have the same corners in the same order
+        fallback[mesh_t] = sample_texture(tile, of, ts.bary[mesh_t])
+        have[mesh_t] = True
+    rest = np.nonzero(src_t == SOURCE_LOD2)[0]
+    for sign in (1.0, -1.0):  # look outwards first, then inwards
+        if not len(rest):
+            break
+        o = pos[rest] + nrm[rest] * sign * args.transfer
+        d = -nrm[rest] * sign
+        fi, ri, loc = oray.intersects_id(o, d, multiple_hits=False, return_locations=True)
+        hit_d = np.linalg.norm(loc - o[ri], axis=1)
+        good = hit_d < 2 * args.transfer
+        fi, ri, loc = fi[good], ri[good], loc[good]
+        if len(fi):
+            t3 = tile.vertices[tile.faces[fi]]
+            bary = np.clip(trimesh.triangles.points_to_barycentric(t3, loc), 0, 1)
+            bary /= bary.sum(axis=1, keepdims=True)
+            fallback[rest[ri]] = sample_texture(tile, fi, bary)
+            have[rest[ri]] = True
+        rest = np.setdiff1d(rest, rest[ri])
+    # fallback 2: orthophoto with crowns filled, colour-matched to the mesh ground; only for
+    # surfaces that face up (roofs, ground), the orthophoto has no walls
+    rgb = fill_crowns(can["rgb"], can["canopy"], grid.res)
+    ortho_c = grid.sample(rgb, pos[:, :2])
+    ground_ref = have & (nrm[:, 2] > 0.9)
+    c_, r_, ok_ = grid.index(pos[:, :2])
+    ground_ref &= ok_ & ~can["canopy"][r_, c_] & ~can["buildings"][r_, c_]
+    if ground_ref.sum() > 1000:
+        gain, off = colour_match(ortho_c[ground_ref], fallback[ground_ref])
+        ortho_c = np.clip(ortho_c * gain + off, 0, 1)
+    up = (nrm[:, 2] > 0.5) | (src_t == SOURCE_FILL)
+    fallback[~have & up] = ortho_c[~have & up]
+    have |= up
+    print(f"fallback: original/ortho {have.mean():.1%} {time.time() - t0:.0f}s", flush=True)
+
+    acc = np.zeros((len(pos), 3), dtype=np.float64)
+    wsum = np.zeros(len(pos), dtype=np.float64)
+    seen = 0
+    img_dir = args.enhanced or (args.views / "views")
+    for v in vdoc["views"]:
+        src = None
+        for ext in (".png", ".jpg", ".jpeg", ".webp"):
+            cands = sorted(p for p in img_dir.glob(f"{v['name']}*{ext}")
+                           if "_depth" not in p.name)
+            if cands:
+                src = cands[0]
+                break
+        if src is None:
+            continue
+        cam0 = Camera.from_json(v)
+        enh = np.asarray(Image.open(src).convert("RGB"), dtype=np.float32) / 255.0
+        cam = cam0.scaled(enh.shape[1], enh.shape[0])
+        old_depth = np.load(args.views / "views" / f"{v['name']}_depth.npy").astype(np.float32)
+        new_depth = depth_map(nray, cam0.scaled(cam0.width // 2, cam0.height // 2))
+        px, py, z = cam.project(pos)
+        ok = (z > 0.5) & (px >= 0) & (px < cam.width) & (py >= 0) & (py < cam.height)
+        ii = np.nonzero(ok)[0]
+        ox = np.clip((px[ii] * cam0.width / cam.width).astype(int), 0, cam0.width - 1)
+        oy = np.clip((py[ii] * cam0.height / cam.height).astype(int), 0, cam0.height - 1)
+        nx_, ny_ = ox // 2, oy // 2
+        zi = z[ii]
+        vis_new = zi - new_depth[ny_, nx_] < np.maximum(0.1, 0.008 * zi)
+        # kept photomesh faces are in the old renders exactly: tight test as in bl-detail.
+        # LoD2 and fill faces lie up to --near off the old surface; anything in the old
+        # render clearly in front of them (a column, a crown) occludes, so the test is
+        # one-sided: in front by at most 0.35 m, behind by up to --old-tol
+        dz = old_depth[oy, ox] - zi
+        tight = np.abs(dz) < np.maximum(0.08, 0.006 * zi)
+        loose = (dz > -0.35) & (dz < np.maximum(args.old_tol, 0.012 * zi))
+        vis_old = np.where(src_t[ii] == SOURCE_MESH, tight, loose)
+        ii = ii[vis_new & vis_old]
+        viewdir = cam.pos - pos[ii]
+        dist = np.linalg.norm(viewdir, axis=1)
+        cosang = np.einsum("ij,ij->i", viewdir / dist[:, None], nrm[ii])
+        facing = cosang > 0.15
+        ii, cosang, dist = ii[facing], cosang[facing], dist[facing]
+        dens = cosang * (cam.focal / dist) * texel_m
+        bx = np.minimum(px[ii], cam.width - px[ii]) / cam.width
+        by = np.minimum(py[ii], cam.height - py[ii]) / cam.height
+        edge = np.clip(np.minimum(bx, by) / 0.08, 0.05, 1)
+        w = (np.minimum(dens, 1.5) ** args.sharpness) * edge
+        acc[ii] += w[:, None] * sample_bilinear(enh, px[ii], py[ii])
+        wsum[ii] += w
+        seen += 1
+        print(f"{v['name']} {len(ii)} texels {time.time() - t0:.0f}s", flush=True)
+    # fill ground: views see crowns there in the old renders, so only the ortho is honest
+    covered = (wsum > 0) & (src_t != SOURCE_FILL)
+    colour = fallback.astype(np.float64)
+    colour[covered] = acc[covered] / wsum[covered, None]
+    # walls no view sees and no photomesh backs: colour of the nearest seen wall texel
+    rest = ~covered & ~have
+    seen_wall = covered & (np.abs(nrm[:, 2]) < 0.5)
+    if rest.any() and seen_wall.any():
+        from scipy.spatial import cKDTree
+
+        ref = np.nonzero(seen_wall)[0]
+        k = min(16, len(ref))
+        _, j = cKDTree(pos[ref]).query(pos[rest], k=k, workers=-1)
+        colour[rest] = colour[ref[j.reshape(len(j), -1)]].mean(axis=1)
+    img = np.zeros((size[1], size[0], 3), dtype=np.float32)
+    valid = np.zeros((size[1], size[0]), dtype=bool)
+    img[ts.ys, ts.xs] = colour
+    valid[ts.ys, ts.xs] = True
+    img = dilate(img, valid)
+
+    out = args.out
+    out.mkdir(parents=True, exist_ok=True)
+    stem = args.obj.stem
+    tex_name = f"{stem}-hybrid.jpg"
+    Image.fromarray((np.clip(img, 0, 1) * 255 + 0.5).astype(np.uint8)).save(
+        out / tex_name, quality=93)
+    write_hybrid_obj(out / f"{stem}.obj", V + centre * np.array([1, 1, 0]), F, face_uv, size,
+                     tex_name)
+    manifest = {
+        "schema": "berlin-lab/manifest@1",
+        "id": str(uuid.uuid4()),
+        "created": datetime.now(UTC).isoformat(timespec="seconds"),
+        "task": "B-058",
+        "tool": "bl-hybrid bake",
+        "input": {"obj": str(args.obj), "obj_sha256": _sha256(args.obj),
+                  "shell": str(args.shell), "shell_sha256": _sha256(args.shell),
+                  "views": str(args.views),
+                  "enhanced": str(args.enhanced) if args.enhanced else None,
+                  "enhancer": args.enhancer},
+        "parameters": {"texel_m": round(texel_m, 4), "atlas": list(size),
+                       "sharpness": args.sharpness, "transfer_m": args.transfer,
+                       "old_depth_tol_m": args.old_tol},
+        "result": {"faces": int(len(F)), "texels": int(len(pos)),
+                   "texels_from_views": int(covered.sum()),
+                   "texels_fallback_original_or_ortho": int((~covered & have).sum()),
+                   "texels_fallback_nearest_wall": int((~covered & ~have).sum()),
+                   "coverage": round(float(covered.mean()), 4), "views_used": seen,
+                   "seconds": round(time.time() - t0, 1)},
+        "ai_modified": args.enhanced is not None,
+        "note": "Geometry: LoD2 walls/roofs + photomesh details + ground under crowns from "
+                "the ground model. " + ("Texture from AI-enhanced views; generated detail is "
+                                        "plausible, not measured." if args.enhanced else
+                                        "Texture from renders of the original photomesh."),
+    }
+    (out / "build-manifest-hybrid.json").write_text(json.dumps(manifest, indent=1))
+    print(json.dumps(manifest["result"]))
+
+
+def write_hybrid_obj(path: Path, vertices: np.ndarray, faces: np.ndarray, face_uv: np.ndarray,
+                     size: tuple[int, int], tex_name: str) -> None:
+    """OBJ with one material; UVs per face corner (atlas pixels -> 0..1, v up)."""
+    mtl = path.with_suffix(".mtl")
+    mtl.write_text(f"newmtl hybrid\nKd 1 1 1\nmap_Kd {tex_name}\n")
+    used, loc = np.unique(faces, return_inverse=True)
+    loc = loc.reshape(-1, 3)
+    uv = face_uv.reshape(-1, 2) / np.array(size, dtype=np.float64)
+    uv[:, 1] = 1 - uv[:, 1]
+    with path.open("w") as fh:
+        fh.write(f"mtllib {mtl.name}\no hybrid\nusemtl hybrid\n")
+        fh.write("".join(f"v {a:.4f} {b:.4f} {c:.4f}\n" for a, b, c in vertices[used]))
+        fh.write("".join(f"vt {a:.6f} {b:.6f}\n" for a, b in uv))
+        lines = []
+        for i, (a, b, c) in enumerate(loc):
+            t = 3 * i + 1
+            lines.append(f"f {a + 1}/{t} {b + 1}/{t + 1} {c + 1}/{t + 2}\n")
+        fh.write("".join(lines))
+
+
+# ---------------------------------------------------------------- viewer
+
+
+def cmd_clip(args: argparse.Namespace) -> None:
+    """Outline (extras.clipPolygon) and companion tilesets (tree models) for the viewer."""
+    from berlin_lab_pipeline.detail_bake import add_clip_extras
+
+    add_clip_extras(args.tileset, args.views)
+    doc = json.loads(args.tileset.read_text())
+    comps = [{"url": u, "role": r} for u, r in
+             (c.split("=", 1)[::-1] if "=" in c else (c, "extra") for c in args.companion)]
+    if comps:
+        doc["extras"]["companions"] = comps
+    args.tileset.write_text(json.dumps(doc, indent=1))
+    print(json.dumps(doc["extras"]))
+
+
+# ---------------------------------------------------------------- cli
+
+
+def main(argv: list[str] | None = None) -> None:
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    c = sub.add_parser("canopy", help="tree crowns from orthophoto NDVI and canopy height")
+    c.add_argument("obj", type=Path)
+    c.add_argument("--views", type=Path, required=True, help="bl-detail views folder")
+    c.add_argument("--lod2", type=Path, nargs="+", required=True)
+    c.add_argument("--wfs", type=Path, help="saved register GeoJSON features (else fetched)")
+    c.add_argument("--out", type=Path, required=True)
+    c.add_argument("--margin", type=float, default=12.0)
+    c.add_argument("--min-area", type=float, default=6.0, help="smallest crown patch, m²")
+    c.add_argument("--min-height", type=float, default=4.0, help="smallest tree for a seed, m")
+    c.add_argument("--peak-window", type=float, default=5.0, help="crown peak spacing, m")
+    c.add_argument("--ground-window", type=float, default=9.0, help="ground opening, m")
+
+    s = sub.add_parser("shell", help="LoD2 shell + photomesh details + ground under crowns")
+    s.add_argument("obj", type=Path)
+    s.add_argument("--views", type=Path, required=True)
+    s.add_argument("--lod2", type=Path, nargs="+", required=True)
+    s.add_argument("--canopy", type=Path, required=True, help="folder with canopy.npz")
+    s.add_argument("--out", type=Path, required=True)
+    s.add_argument("--near", type=float, default=0.7,
+                   help="photomesh faces closer than this to LoD2 are replaced, m")
+    s.add_argument("--recess", type=float, default=0.6,
+                   help="LoD2 walls with the photomesh this far behind give way, m")
+    s.add_argument("--recess-share", type=float, default=0.3,
+                   help="share of a wall polygon that must lie that far in front, 0..1")
+    s.add_argument("--recess-keep", type=float, default=6.0,
+                   help="keep photomesh this close behind a dropped wall, m")
+    s.add_argument("--crown-pad", type=float, default=1.5,
+                   help="widen the orthophoto canopy for cutting crowns, m")
+    s.add_argument("--min-piece", type=int, default=40,
+                   help="drop loose photomesh pieces with fewer faces")
+    s.add_argument("--fill-res", type=float, default=0.6, help="ground grid under crowns, m")
+    s.add_argument("--fill-lift", type=float, default=0.02, help="lift ground grid, m")
+
+    b = sub.add_parser("bake", help="texture the hybrid shell from (enhanced) views")
+    b.add_argument("obj", type=Path)
+    b.add_argument("--views", type=Path, required=True)
+    b.add_argument("--shell", type=Path, required=True)
+    b.add_argument("--canopy", type=Path, required=True)
+    b.add_argument("--enhanced", type=Path, help="AI images; default: the original renders")
+    b.add_argument("--enhancer", default=None)
+    b.add_argument("--out", type=Path, required=True)
+    b.add_argument("--texel", type=float, default=0.05)
+    b.add_argument("--max-size", type=int, default=4096)
+    b.add_argument("--sharpness", type=float, default=4.0)
+    b.add_argument("--transfer", type=float, default=1.0,
+                   help="search distance for the original texture behind LoD2, m")
+    b.add_argument("--old-tol", type=float, default=1.2,
+                   help="how far the old surface may lie behind a LoD2 texel, m")
+
+    k = sub.add_parser("clip", help="outline and companion tilesets for the viewer")
+    k.add_argument("tileset", type=Path)
+    k.add_argument("--views", type=Path, required=True)
+    k.add_argument("--companion", nargs="*", default=[],
+                   help="role=relative/url/tileset.json, e.g. leaves=../trees/leaves/tileset.json")
+
+    args = p.parse_args(argv)
+    {"canopy": cmd_canopy, "shell": cmd_shell, "bake": cmd_bake, "clip": cmd_clip}[args.cmd](args)
+
+
+if __name__ == "__main__":
+    main()

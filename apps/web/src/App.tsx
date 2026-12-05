@@ -68,6 +68,8 @@ const FEATURES: Features = {
   block: config.block !== null,
   seedvr2: config.seedvr2 !== null,
   flux2: config.flux2 !== null,
+  hybrid: config.hybrid !== null,
+  hybridflux: config.hybridflux !== null,
 };
 
 /** Tileset behind each texture option; null is the first tileset itself. */
@@ -79,6 +81,8 @@ const TEXTURE_SOURCE: Record<TextureOption, TilesetSource | null> = {
   block: config.alt,
   seedvr2: config.alt,
   flux2: config.alt,
+  hybrid: config.alt,
+  hybridflux: config.alt,
 };
 
 /** Patch over the mesh for each texture option (bl-detail), null for none. */
@@ -89,6 +93,8 @@ const PATCH_SOURCE: Record<TextureOption, TilesetSource | null> = {
   block: config.block,
   seedvr2: config.seedvr2,
   flux2: config.flux2,
+  hybrid: config.hybrid,
+  hybridflux: config.hybridflux,
 };
 
 const DEFAULT_VARIANT = normalize(config.shadows ? BEST : { ...BEST, shadow: "off" }, FEATURES);
@@ -623,6 +629,13 @@ export function App() {
               : `KI-verändert: Im Block Alte Nationalgalerie/Kolonnadenhof hat ${
                   textureShown === "seedvr2" ? "SeedVR2" : "FLUX.2 Klein"
                 } 105 gerenderte Ansichten geschärft, das Ergebnis ist in die Textur zurückgebacken. Details sind plausibel, nicht gemessen. Test.`}
+          </div>
+        )}
+        {active.geometry !== "lod2" && ["hybrid", "hybridflux"].includes(textureShown) && (
+          <div className="row small badge">
+            {textureShown === "hybrid"
+              ? "Hybrid-Test: Wände und Dächer aus LoD2, Fotomesh nur bei Säulen und Vorbauten. Bäume als Modelle: Lage, Höhe und Kronenumriss gemessen (Luftbild, Mesh), Äste und Blätter generiert. Textur ohne KI."
+              : "Hybrid-Test mit KI-Textur: FLUX.2 Klein hat 105 Ansichten geschärft, zurückgebacken auf LoD2-Wände und -Dächer. Bäume als Modelle, Äste und Blätter generiert. Details plausibel, nicht gemessen."}
           </div>
         )}
         <details className="expert">
