@@ -229,6 +229,16 @@ Nach funktionierender Mesh-Pipeline: 3 bis 5 Orte aus eigenen Aufnahmen als Spla
 
 **Aufgaben:** B-060.
 
+### E-AI-11 – Splats aus den KI-Ansichten
+
+**Frage:** Kommt die Bildqualität der KI-Ansichten (E-AI-10) in 3D an, wenn Gaussian Splats direkt auf den Ansichten mit bekannten Kameras trainiert werden statt aufs Fotomesh gebacken?
+
+**Methode:** `bl-splat-views export` (105 KI-Ansichten, exakte Kameras, Startpunkte aus der Render-Tiefe), Training mit Brush auf dem Mac mini, `bl-splat-views import` zu einem SPZ-Tileset; A/B im Viewer gegen „KI FLUX.2 Berlin“ (gebacken) aus denselben und aus neuen Blickwinkeln.
+
+**Schwelle:** Kein Gate. Weiterverfolgen, wenn Caspar die Splats aus Trainingsblickwinkeln klar vorzieht und abseits davon keine störenden Schlieren sieht; Datei unter 30 MB für den Block.
+
+**Aufgaben:** B-061.
+
 ## Standardformat für einen Versuch
 
     ID:
