@@ -21,6 +21,12 @@ walls and roofs but no details. The hybrid takes the best of both for one block:
 
 Trees themselves are modelled by ``bl-tree-models`` from ``canopy.json``.
 
+With ``--als`` (B-059, D-035, points from ``bl-als points``) the laser scan 2025
+becomes the measured layer: ``canopy`` takes the ground from the ground echoes and
+trunk, crown base and height of each tree from its leaf-off echoes; ``shell`` adds
+boxes for dormers, chimneys and lift shafts where the laser surface rises above
+the LoD2 roof and drops the photomesh blobs there.
+
 Usage:
   bl-hybrid canopy Mesh.obj --views v1 --lod2 LoD2_33_391_5820_1_BE.xml --out hy
   bl-hybrid shell Mesh.obj --views v1 --lod2 LoD2_33_391_5820_1_BE.xml --canopy hy --out hy
@@ -224,6 +230,32 @@ def surface_height(ray, xy: np.ndarray, top: float = 500.0) -> np.ndarray:
     return out
 
 
+def tree_points(pts: dict, grid: Grid, crown: np.ndarray, offset: float, ground: np.ndarray,
+                buildings: np.ndarray, pad_m: float = 1.0) -> np.ndarray:
+    """Laser points above ground inside one crown (mask dilated by ``pad_m``), shifted onto
+    the photomesh heights; (N, 3) local metres."""
+    from scipy import ndimage
+
+    rr, cc = np.nonzero(crown)
+    if not len(rr):
+        return np.zeros((0, 3))
+    pad = int(round(pad_m / grid.res))
+    r0, r1 = max(rr.min() - pad, 0), min(rr.max() + pad + 1, grid.h)
+    c0, c1 = max(cc.min() - pad, 0), min(cc.max() + pad + 1, grid.w)
+    sub = ndimage.binary_dilation(crown[r0:r1, c0:c1], iterations=pad) & \
+        ~buildings[r0:r1, c0:c1]
+    x0 = grid.x0 + c0 * grid.res
+    y1 = grid.y1 - r0 * grid.res
+    m = (pts["cls"] == 5) & (pts["x"] >= x0) & (pts["x"] < x0 + (c1 - c0) * grid.res) & \
+        (pts["y"] <= y1) & (pts["y"] > y1 - (r1 - r0) * grid.res)
+    xyz = np.column_stack([pts["x"][m], pts["y"][m], pts["z"][m] + offset]).astype(np.float64)
+    c, r, ok = grid.index(xyz[:, :2])
+    inside = ok & sub[np.clip(r - r0, 0, r1 - r0 - 1), np.clip(c - c0, 0, c1 - c0 - 1)]
+    xyz = xyz[inside]
+    g = ground[r[inside], c[inside]]
+    return xyz[xyz[:, 2] > g + 0.8]
+
+
 # ---------------------------------------------------------------- canopy
 
 
@@ -257,14 +289,28 @@ def cmd_canopy(args: argparse.Namespace) -> None:
     px = max(1, int(round(1.0 / grid.res)))
     near_building = ndimage.binary_dilation(bmask, iterations=px)
 
-    # ground model: low, non-vegetated, non-building surface, opened and interpolated
-    valid = np.isfinite(surf) & ~near_building & (ndvi < 0.12)
-    s = np.where(valid, surf, np.inf)
-    k = int(round(args.ground_window / grid.res)) | 1
-    low = ndimage.minimum_filter(s, size=k)
-    ok = np.isfinite(low) & valid & (surf - low < 0.6)
-    ground = fill_holes(np.where(ok, surf, 0.0), ok)
-    ground = ndimage.gaussian_filter(ground, 1.0 / grid.res)
+    als_pts, als_off = None, 0.0
+    if args.als:
+        # laser scan 2025: ground from ground echoes, heights shifted onto the photomesh
+        # (median roof difference; both are DHHN2016, the rest is mesh noise)
+        from berlin_lab_pipeline import als as als_mod
+
+        als_pts = dict(np.load(args.als))
+        dsm_raw = als_mod.surface_model(als_pts, grid)
+        on_roof = bmask & np.isfinite(dsm_raw) & np.isfinite(surf)
+        als_off = float(np.median(surf[on_roof] - dsm_raw[on_roof])) if on_roof.sum() > 100 \
+            else 0.0
+        ground = als_mod.ground_model(als_pts, grid) + als_off
+        als_dsm = dsm_raw + als_off
+    else:
+        # ground model: low, non-vegetated, non-building surface, opened and interpolated
+        valid = np.isfinite(surf) & ~near_building & (ndvi < 0.12)
+        s = np.where(valid, surf, np.inf)
+        k = int(round(args.ground_window / grid.res)) | 1
+        low = ndimage.minimum_filter(s, size=k)
+        ok = np.isfinite(low) & valid & (surf - low < 0.6)
+        ground = fill_holes(np.where(ok, surf, 0.0), ok)
+        ground = ndimage.gaussian_filter(ground, 1.0 / grid.res)
     chm = np.where(np.isfinite(surf), surf - ground, 0.0)
 
     canopy = (ndvi > NDVI_TREE) & (chm > CANOPY_MIN_M) & ~bmask
@@ -322,6 +368,21 @@ def cmd_canopy(args: argparse.Namespace) -> None:
         reg_h = (props or {}).get("baumhoehe") or 0
         height = max(top, 0.8 * reg_h) if reg_h else top
         radius = float(np.sqrt(area / np.pi))
+        extra = {}
+        if als_pts is not None:
+            tp = tree_points(als_pts, grid, crowns == i + 1, als_off, ground, bmask)
+            if len(tp) >= 40:
+                from berlin_lab_pipeline import als as als_mod
+
+                als_top = float(np.percentile(tp[:, 2], 99.5)) - g
+                height = max(height, als_top)
+                tb = als_mod.trunk_and_base(tp, g, np.array([cx, cy]), height, radius)
+                if props is None:  # the register position is surveyed, keep it
+                    cx, cy = (float(v) for v in tb["trunk"])
+                    cc0, rr0, _ = grid.index(np.array([[cx, cy]]))
+                    g = float(ground[rr0[0], cc0[0]])
+                extra = {"crown_base": round(tb["crown_base"], 2), "als_points": int(len(tp)),
+                         "trunk_points": tb["trunk_points"]}
         # bounding radius per direction for asymmetric crowns
         ang = np.arctan2(grid.y1 - (rr + 0.5) * grid.res - cy, grid.x0 + (cc + 0.5) * grid.res
                          - cx)
@@ -344,6 +405,7 @@ def cmd_canopy(args: argparse.Namespace) -> None:
             "conifer": (props or {}).get("art_gruppe") == "Nadelbäume",
             "from_register": props is not None,
             "label": i + 1,
+            **extra,
         })
 
     out = args.out
@@ -352,12 +414,17 @@ def cmd_canopy(args: argparse.Namespace) -> None:
                         ground=ground.astype(np.float32), chm=chm.astype(np.float32),
                         ndvi=ndvi.astype(np.float32), canopy=canopy, crowns=crowns,
                         buildings=bmask, rgb=rgb, grid_x0=grid.x0, grid_y1=grid.y1,
-                        grid_res=grid.res)
+                        grid_res=grid.res, als_offset=als_off,
+                        als_dsm=(als_dsm if als_pts is not None else np.zeros((0, 0)))
+                        .astype(np.float32))
     doc = {
         "schema": "berlin-lab/canopy@1",
         "created": datetime.now(UTC).isoformat(timespec="seconds"),
-        "task": "B-058",
+        "task": "B-059" if args.als else "B-058",
         "frame": "local metres east/north of views centre, heights DHHN2016",
+        "als": {"points": str(args.als), "offset_m": round(als_off, 3),
+                "flight": "2025-11/12 leaf-off", "license": "dl-de/zero-2-0"} if args.als
+        else None,
         "centre_utm": centre.tolist(),
         "sources": {"ortho": f"{WMS_URL} ({WMS_LAYERS['cir']}, {WMS_LAYERS['rgb']}), "
                     "dl-de/zero-2-0", "mesh": str(args.obj),
@@ -535,6 +602,60 @@ def recessed_walls(solid, polygon: np.ndarray, lod2_ray, mesh_ray, kind: np.ndar
     return walls & (frac[polygon] > share)
 
 
+BOX_RES_M = 0.5  # raster for roof superstructures (laser scan has 15 to 19 points per m²)
+
+
+def superstructures(als_path: Path, can, grid: Grid, lod2_ray, crop, args):
+    """Boxes for dormers, chimneys and lift shafts where the laser surface rises above
+    the LoD2 roof; returns box rows, vertices, faces and LoD2 kinds (0 wall, 1 roof)."""
+    from berlin_lab_pipeline import als as als_mod
+
+    pts = dict(np.load(als_path))
+    x0, y0, x1, y1 = crop
+    g = Grid(x0 - 2, y0 - 2, x1 + 2, y1 + 2, BOX_RES_M)
+    dsm = als_mod.surface_model(pts, g) + float(can["als_offset"])
+    roof = surface_height(lod2_ray, g.centres()).reshape(g.h, g.w)
+    c, r, ok = grid.index(g.centres())
+    bmask = (can["buildings"][r, c] & ok).reshape(g.h, g.w)
+    veg = (can["ndvi"][r, c] > 0.15).reshape(g.h, g.w) | \
+        (can["canopy"][r, c] & ok).reshape(g.h, g.w)
+    roof_mask = bmask & np.isfinite(roof)
+    boxes = als_mod.roof_superstructures(dsm, roof, roof_mask, veg, g.res,
+                                         min_rise=args.box_rise)
+    vs, fs, ks = [], [], []
+    off = 0
+    for b in boxes:
+        v, f = als_mod.box_mesh(b, g)
+        b["polygon"] = v[4:, :2].tolist()
+        vs.append(v)
+        fs.append(f + off)
+        ks.append(np.array([1, 1] + [0] * 8))
+        off += len(v)
+    if not vs:
+        return [], np.zeros((0, 3)), np.zeros((0, 3), dtype=np.int64), np.zeros(0, int)
+    return boxes, np.vstack(vs), np.vstack(fs), np.concatenate(ks)
+
+
+def faces_in_boxes(cen: np.ndarray, boxes: list[dict], grid: Grid, pad: float) -> np.ndarray:
+    """Photomesh face centres inside (or within ``pad`` of) a superstructure box."""
+    from skimage.measure import points_in_poly
+
+    hit = np.zeros(len(cen), dtype=bool)
+    for b in boxes:
+        poly = np.array(b["polygon"])
+        ctr = poly.mean(axis=0)
+        out = poly - ctr
+        poly = poly + out / np.linalg.norm(out, axis=1, keepdims=True) * pad * np.sqrt(2)
+        lo, hi = poly.min(axis=0) - pad, poly.max(axis=0) + pad
+        cand = np.nonzero((cen[:, 0] > lo[0]) & (cen[:, 0] < hi[0]) & (cen[:, 1] > lo[1]) &
+                          (cen[:, 1] < hi[1]) & (cen[:, 2] > b["bottom"] - 0.3) &
+                          (cen[:, 2] < b["top"] + pad + 0.5))[0]
+        if not len(cand):
+            continue
+        hit[cand[points_in_poly(cen[cand, :2], poly)]] = True
+    return hit
+
+
 def inside_buildings(ray, pts: np.ndarray) -> np.ndarray:
     """Point inside a LoD2 solid: odd number of crossings both upwards and downwards."""
     res = np.ones(len(pts), dtype=bool)
@@ -593,6 +714,14 @@ def cmd_shell(args: argparse.Namespace) -> None:
                                                                        grid.res)))
     crown = ok & wide[r, c] & (cen[:, 2] > can["ground"][r, c] + CROWN_LIFT_M)
     keep = ~(near | inside | crown)
+    boxes, bv, bf, bk = [], np.zeros((0, 3)), np.zeros((0, 3), dtype=np.int64), np.zeros(0, int)
+    if args.als:
+        # roof superstructures from the laser scan replace the photomesh blobs on roofs
+        boxes, bv, bf, bk = superstructures(args.als, can, grid, lray, crop, args)
+        on_box = faces_in_boxes(cen, boxes, grid, args.box_pad)
+        print(f"superstructures {len(boxes)}, mesh faces replaced {(keep & on_box).sum()}",
+              flush=True)
+        keep &= ~on_box
     keep &= ~small_pieces(tile.vertices, tile.faces[mf], keep, args.min_piece)
     print(f"mesh faces {len(mf)}: near LoD2 {near.sum()}, inside {inside.sum()}, "
           f"crown {crown.sum()}, kept {keep.sum()} ({time.time() - t0:.0f}s)", flush=True)
@@ -632,19 +761,19 @@ def cmd_shell(args: argparse.Namespace) -> None:
             (fc[:, 1] <= y1 + 1)
         ff = ff[inside_crop]
 
-    # assemble: LoD2, kept photomesh faces, ground fill
+    # assemble: LoD2 (plus laser superstructures), kept photomesh faces, ground fill
     kf = tile.faces[mf[keep]]
     used, kl = np.unique(kf, return_inverse=True)
     kl = kl.reshape(-1, 3)
-    verts = [lod2.vertices, tile.vertices[used], fv]
+    verts = [lod2.vertices, bv, tile.vertices[used], fv]
     offs = np.cumsum([0] + [len(v) for v in verts])
-    faces = np.vstack([lod2.faces, kl + offs[1], ff + offs[2]])
-    source = np.concatenate([np.full(len(lod2.faces), SOURCE_LOD2),
+    faces = np.vstack([lod2.faces, bf + offs[1], kl + offs[2], ff + offs[3]])
+    n_planar = len(lod2.faces) + len(bf)
+    source = np.concatenate([np.full(n_planar, SOURCE_LOD2),
                              np.full(len(kl), SOURCE_MESH), np.full(len(ff), SOURCE_FILL)])
     # for kept photomesh faces remember the original face for the fallback texture
-    orig_face = np.concatenate([np.full(len(lod2.faces), -1), mf[keep],
-                                np.full(len(ff), -1)])
-    kind = np.concatenate([lod2_kind, np.full(len(kl) + len(ff), -1)])
+    orig_face = np.concatenate([np.full(n_planar, -1), mf[keep], np.full(len(ff), -1)])
+    kind = np.concatenate([lod2_kind, bk, np.full(len(kl) + len(ff), -1)])
     out = args.out
     out.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(out / "hybrid-shell.npz", vertices=np.vstack(verts), faces=faces,
@@ -656,9 +785,12 @@ def cmd_shell(args: argparse.Namespace) -> None:
               "mesh_faces_in": int(len(mf)),
               "mesh_faces_kept": int(keep.sum()), "mesh_near_lod2": int(near.sum()),
               "mesh_inside": int(inside.sum()), "mesh_crown": int(crown.sum()),
-              "fill_faces": int(len(ff)), "seconds": round(time.time() - t0, 1)}
+              "fill_faces": int(len(ff)), "superstructures": len(boxes),
+              "superstructure_faces": int(len(bf)), "seconds": round(time.time() - t0, 1)}
     (out / "hybrid-shell.json").write_text(json.dumps({
-        "schema": "berlin-lab/hybrid-shell@1", "task": "B-058",
+        "schema": "berlin-lab/hybrid-shell@1", "task": "B-059" if args.als else "B-058",
+        "superstructures": [{k: b[k] for k in ("area_m2", "fill", "top", "bottom")}
+                            for b in boxes],
         "created": datetime.now(UTC).isoformat(timespec="seconds"),
         "input": {"obj": str(args.obj), "obj_sha256": _sha256(args.obj),
                   "lod2": [str(p) for p in args.lod2]},
@@ -666,7 +798,8 @@ def cmd_shell(args: argparse.Namespace) -> None:
                        "recess_m": args.recess, "recess_share": args.recess_share,
                        "recess_keep_m": args.recess_keep,
                        "crown_pad_m": args.crown_pad, "min_piece": args.min_piece,
-                       "crown_lift_m": CROWN_LIFT_M},
+                       "crown_lift_m": CROWN_LIFT_M, "als": str(args.als) if args.als else None,
+                       "box_rise_m": args.box_rise, "box_pad_m": args.box_pad},
         "result": result}, indent=1))
     print(json.dumps(result))
 
@@ -740,7 +873,12 @@ def cmd_bake(args: argparse.Namespace) -> None:
     can = np.load(args.canopy / "canopy.npz")
     grid = Grid.from_arrays(can)
 
-    _, idx, uvpx, size, texel_m = repack(V, F, args.texel, args.max_size)
+    # weld the photomesh corners (stored per triangle) so xatlas builds charts instead
+    # of one padded chart per triangle; face order stays the same
+    key = np.round(V / 0.01).astype(np.int64)
+    _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
+    _, idx, uvpx, size, texel_m = repack(V[first], inv.reshape(-1)[F], args.texel,
+                                         args.max_size)
     face_uv = uvpx[idx]
     ts = raster_uv(face_uv, size)
     tri = V[F]
@@ -956,6 +1094,7 @@ def main(argv: list[str] | None = None) -> None:
     c.add_argument("--min-height", type=float, default=4.0, help="smallest tree for a seed, m")
     c.add_argument("--peak-window", type=float, default=5.0, help="crown peak spacing, m")
     c.add_argument("--ground-window", type=float, default=9.0, help="ground opening, m")
+    c.add_argument("--als", type=Path, help="als.npz from bl-als points (ground, trunks)")
 
     s = sub.add_parser("shell", help="LoD2 shell + photomesh details + ground under crowns")
     s.add_argument("obj", type=Path)
@@ -977,6 +1116,11 @@ def main(argv: list[str] | None = None) -> None:
                    help="drop loose photomesh pieces with fewer faces")
     s.add_argument("--fill-res", type=float, default=0.6, help="ground grid under crowns, m")
     s.add_argument("--fill-lift", type=float, default=0.02, help="lift ground grid, m")
+    s.add_argument("--als", type=Path, help="als.npz: roof superstructures from the laser scan")
+    s.add_argument("--box-rise", type=float, default=0.6,
+                   help="laser surface this far above the LoD2 roof is a superstructure, m")
+    s.add_argument("--box-pad", type=float, default=0.5,
+                   help="photomesh faces this close to a superstructure box are dropped, m")
 
     b = sub.add_parser("bake", help="texture the hybrid shell from (enhanced) views")
     b.add_argument("obj", type=Path)

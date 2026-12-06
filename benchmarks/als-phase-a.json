@@ -1,0 +1,246 @@
+{
+ "schema": "berlin-lab/benchmark@1",
+ "task": "B-059",
+ "experiment": "E-AI-9",
+ "decision": "D-035",
+ "created": "2026-12-06T00:51:18+00:00",
+ "machine": "Cloud-Container, 4 CPU-Kerne, kein GPU",
+ "parameters": "dieselben für alle Blöcke: bl-hybrid-Standardwerte (near 0,7 m, box-rise 0,6 m, Quader 1 bis 40 m²), Laser-Attraktoren Voxel 0,35 m, höchstens 2.600",
+ "laser_fetch": {
+  "tile_mb": "700 bis 840 (LAS, entpackt)",
+  "seconds_per_tile": "300 bis 370 aus dem Regionsarchiv Mitte per HTTP-Range"
+ },
+ "areas": {
+  "mi": {
+   "name": "Museumsinsel (Alte Nationalgalerie, Kolonnadenhof)",
+   "tile": "3912_58200_-002",
+   "character": "historisch, Säulen, Museumsgelände",
+   "las": [
+    "391_5820"
+   ],
+   "lod2": [
+    "391_5820"
+   ],
+   "crop_utm": [
+    391265.0,
+    5820120.0,
+    391385.0,
+    5820235.0
+   ],
+   "area_m2": 13800.0,
+   "laser": {
+    "points_block_and_margin": 379047,
+    "ground_share": 0.332,
+    "offset_to_mesh_m": 0.12
+   },
+   "trees": {
+    "crowns": 14,
+    "from_register": 0,
+    "with_laser_points": 14,
+    "laser_points_per_tree_median": 3870,
+    "crown_base_m_median": 6.0,
+    "triangles": 90268,
+    "tiles_bytes": {
+     "wood": 365944,
+     "leaves": 1180692
+    }
+   },
+   "shell": {
+    "lod2_faces": 319,
+    "lod2_ground_dropped": 136,
+    "lod2_shared_walls": 134,
+    "lod2_recessed_walls": 156,
+    "mesh_faces_in": 27315,
+    "mesh_faces_kept": 11522,
+    "mesh_near_lod2": 5673,
+    "mesh_inside": 709,
+    "mesh_crown": 9059,
+    "fill_faces": 12018,
+    "superstructures": 24,
+    "superstructure_faces": 240,
+    "seconds": 140.4
+   },
+   "superstructure_area_m2": [
+    2.0,
+    1.25,
+    1.25,
+    2.0,
+    3.25,
+    16.75,
+    2.0,
+    1.25,
+    1.25,
+    3.0,
+    1.25,
+    2.0,
+    1.25,
+    1.25,
+    5.25,
+    2.0,
+    2.0,
+    2.0,
+    1.25,
+    2.0,
+    2.0,
+    5.75,
+    4.0,
+    3.25
+   ],
+   "bake_base": {
+    "faces": 24099,
+    "texels": 11462825,
+    "coverage": 0.6726,
+    "texel_m": null,
+    "atlas": null,
+    "seconds": 450.1
+   },
+   "step_seconds": {
+    "als": 4,
+    "canopy": 16,
+    "shell": 142,
+    "trees": 15,
+    "bake": 451,
+    "bake-flux2": 336,
+    "convert": 3
+   }
+  },
+  "kw": {
+   "name": "Kollwitzkiez (Prenzlauer Berg)",
+   "tile": "3926_58218_-002",
+   "character": "Gründerzeit, Blockrand, Straßenbäume",
+   "las": [
+    "392_5821",
+    "392_5822"
+   ],
+   "lod2": [
+    "392_5821",
+    "392_5822"
+   ],
+   "crop_utm": [
+    392840.0,
+    5821908.0,
+    392990.0,
+    5822058.0
+   ],
+   "area_m2": 22500.0,
+   "laser": {
+    "points_block_and_margin": 651008,
+    "ground_share": 0.297,
+    "offset_to_mesh_m": 0.131
+   },
+   "trees": {
+    "crowns": 85,
+    "from_register": 43,
+    "with_laser_points": 84,
+    "laser_points_per_tree_median": 1207,
+    "crown_base_m_median": 2.49,
+    "triangles": 312564,
+    "tiles_bytes": {
+     "wood": 1319924,
+     "leaves": 3229600
+    }
+   },
+   "shell": {
+    "lod2_faces": 1643,
+    "lod2_ground_dropped": 527,
+    "lod2_shared_walls": 511,
+    "lod2_recessed_walls": 543,
+    "mesh_faces_in": 72697,
+    "mesh_faces_kept": 18941,
+    "mesh_near_lod2": 23538,
+    "mesh_inside": 87,
+    "mesh_crown": 31658,
+    "fill_faces": 34332,
+    "superstructures": 64,
+    "superstructure_faces": 640,
+    "seconds": 656.6
+   },
+   "superstructure_area_m2": [
+    2.0,
+    4.75,
+    1.25,
+    1.25,
+    2.0,
+    1.25,
+    3.75,
+    2.0,
+    18.5,
+    2.0,
+    2.5,
+    1.25,
+    2.75,
+    2.5,
+    1.25,
+    12.75,
+    1.25,
+    1.25,
+    1.25,
+    2.5,
+    3.75,
+    1.25,
+    1.25,
+    1.25,
+    2.0,
+    5.5,
+    1.25,
+    6.25,
+    4.25,
+    2.0,
+    2.75,
+    9.0,
+    5.25,
+    12.0,
+    2.5,
+    7.75,
+    1.25,
+    12.25,
+    3.5,
+    1.25,
+    4.75,
+    2.0,
+    1.25,
+    1.25,
+    15.25,
+    5.0,
+    2.75,
+    2.5,
+    1.25,
+    1.25,
+    1.25,
+    9.75,
+    10.5,
+    1.25,
+    1.25,
+    1.25,
+    1.25,
+    9.75,
+    2.0,
+    4.0,
+    2.75,
+    2.5,
+    1.25,
+    9.25
+   ],
+   "bake_base": {
+    "faces": 55556,
+    "texels": 10691251,
+    "coverage": 0.4854,
+    "texel_m": null,
+    "atlas": null,
+    "seconds": 239.5
+   },
+   "step_seconds": {
+    "als": 6,
+    "canopy": 24,
+    "shell": 657,
+    "trees": 47,
+    "bake": 240,
+    "convert": 4,
+    "done": 749,
+    "rebake": 349
+   }
+  }
+ },
+ "findings": [],
+ "cost_eur": 0
+}

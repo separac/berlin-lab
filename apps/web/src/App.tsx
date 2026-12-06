@@ -634,8 +634,8 @@ export function App() {
         {active.geometry !== "lod2" && ["hybrid", "hybridflux"].includes(textureShown) && (
           <div className="row small badge">
             {textureShown === "hybrid"
-              ? "Hybrid-Test: Wände und Dächer aus LoD2, Fotomesh nur bei Säulen und Vorbauten. Bäume als Modelle: Lage, Höhe und Kronenumriss gemessen (Luftbild, Mesh), Äste und Blätter generiert. Textur ohne KI."
-              : "Hybrid-Test mit KI-Textur: FLUX.2 Klein hat 105 Ansichten geschärft, zurückgebacken auf LoD2-Wände und -Dächer. Bäume als Modelle, Äste und Blätter generiert. Details plausibel, nicht gemessen."}
+              ? "Hybrid-Test: Wände und Dächer aus LoD2, Dachaufbauten und Gelände aus dem Laserscan 2025, Fotomesh nur bei Säulen und Vorbauten. Bäume als Modelle: Stamm, Kronenansatz und Astverteilung aus dem unbelaubten Laserscan, Kronenumriss aus dem Luftbild, Zweige und Blätter generiert. Textur ohne KI."
+              : "Hybrid-Test mit KI-Textur: FLUX.2 Klein hat 105 Ansichten geschärft, zurückgebacken auf LoD2-Wände und -Dächer. Bäume und Dachaufbauten aus dem Laserscan 2025, Zweige und Blätter generiert. Texturdetails plausibel, nicht gemessen."}
           </div>
         )}
         <details className="expert">
