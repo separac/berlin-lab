@@ -675,7 +675,8 @@ def cmd_shell(args: argparse.Namespace) -> None:
     centre = np.array(vdoc["centre"])
     crop = vdoc["crop_local"]
     tile = load_tile(args.obj, centre)
-    can = np.load(args.canopy / "canopy.npz")
+    # load every raster once: indexing an NpzFile decompresses the array on each access
+    can = dict(np.load(args.canopy / "canopy.npz"))
     grid = Grid.from_arrays(can)
 
     buildings = lod2_local(args.lod2, centre, crop, 30)
@@ -870,7 +871,7 @@ def cmd_bake(args: argparse.Namespace) -> None:
     tile = load_tile(args.obj, centre)
     _, oray = caster_for(tile.vertices, tile.faces)
     _, nray = caster_for(V, F)
-    can = np.load(args.canopy / "canopy.npz")
+    can = dict(np.load(args.canopy / "canopy.npz"))
     grid = Grid.from_arrays(can)
 
     # weld the photomesh corners (stored per triangle) so xatlas builds charts instead

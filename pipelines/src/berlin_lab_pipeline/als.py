@@ -248,7 +248,8 @@ def trunk_and_base(xyz: np.ndarray, ground: float, guess: np.ndarray, height: fl
 def roof_superstructures(dsm: np.ndarray, roof: np.ndarray, roof_mask: np.ndarray,
                          vegetation: np.ndarray, res: float, min_rise: float = 0.6,
                          max_rise: float = 12.0, min_area: float = 1.0,
-                         max_area: float = 40.0, min_fill: float = 0.45) -> list[dict]:
+                         max_area: float = 40.0, min_fill: float = 0.45,
+                         slender_area: float = 3.0, slender_rise: float = 3.0) -> list[dict]:
     """Boxes for dormers, chimneys and lift shafts: DSM above the LoD2 roof.
 
     ``dsm`` laser surface, ``roof`` LoD2 roof height (NaN outside), both on the same
@@ -280,8 +281,11 @@ def roof_superstructures(dsm: np.ndarray, roof: np.ndarray, roof_mask: np.ndarra
             continue
         sub_dsm = dsm[sl][m]
         sub_roof = roof[sl][m]
+        top = float(np.percentile(sub_dsm, 75))
+        if area < slender_area and top - float(np.nanmin(sub_roof)) > slender_rise:
+            continue  # tall and thin: statues, antennas, flagpoles stay photomesh
         boxes.append({"centre_px": (float(cx), float(cy)), "size_px": (float(w), float(h)),
-                      "angle_deg": float(ang), "top": float(np.percentile(sub_dsm, 75)),
+                      "angle_deg": float(ang), "top": top,
                       "bottom": float(np.nanmin(sub_roof)) - 0.2, "area_m2": round(area, 2),
                       "fill": round(float(fill), 2)})
     return boxes
