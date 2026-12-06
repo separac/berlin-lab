@@ -120,7 +120,7 @@ def cmd_export(args: argparse.Namespace) -> None:
                     f"{cam.width / 2:.6f} {cam.height / 2:.6f}")
         q, t = colmap_pose(cam.rot, cam.pos)
         imgs.append(f"{cid} {' '.join(f'{x:.9f}' for x in q)} {' '.join(f'{x:.6f}' for x in t)} "
-                    f"{cid} {src.name}\n")
+                    f"{cid} {src.name}\n\n")  # second line: no 2D points
         dpath = vdir / f"{v['name']}_depth.npy"
         if dpath.exists():
             depth = np.load(dpath).astype(np.float32)
