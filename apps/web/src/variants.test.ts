@@ -22,6 +22,7 @@ const ALL: Features = {
   seedvr2: true,
   flux2: true,
   flux2berlin: true,
+  splatsberlin: true,
   hybrid: true,
   hybridflux: true,
 };
@@ -35,6 +36,7 @@ const MESH_ONLY: Features = {
   seedvr2: false,
   flux2: false,
   flux2berlin: false,
+  splatsberlin: false,
   hybrid: false,
   hybridflux: false,
 };

@@ -69,6 +69,7 @@ const FEATURES: Features = {
   seedvr2: config.seedvr2 !== null,
   flux2: config.flux2 !== null,
   flux2berlin: config.flux2berlin !== null,
+  splatsberlin: config.splatsberlin !== null,
   hybrid: config.hybrid !== null,
   hybridflux: config.hybridflux !== null,
 };
@@ -83,6 +84,7 @@ const TEXTURE_SOURCE: Record<TextureOption, TilesetSource | null> = {
   seedvr2: config.alt,
   flux2: config.alt,
   flux2berlin: config.alt,
+  splatsberlin: config.alt,
   hybrid: config.alt,
   hybridflux: config.alt,
 };
@@ -96,6 +98,7 @@ const PATCH_SOURCE: Record<TextureOption, TilesetSource | null> = {
   seedvr2: config.seedvr2,
   flux2: config.flux2,
   flux2berlin: config.flux2berlin,
+  splatsberlin: config.splatsberlin,
   hybrid: config.hybrid,
   hybridflux: config.hybridflux,
 };
@@ -639,6 +642,13 @@ export function App() {
                   } 105 gerenderte Ansichten geschärft, das Ergebnis ist in die Textur zurückgebacken. Details sind plausibel, nicht gemessen. Test.`}
             </div>
           )}
+        {active.geometry !== "lod2" && textureShown === "splatsberlin" && (
+          <div className="row small badge">
+            KI-verändert: Im Block Alte Nationalgalerie/Kolonnadenhof ersetzen Gaussian Splats das Mesh. Sie
+            sind direkt auf 105 Ansichten trainiert, die FLUX.2 Klein mit Berlin-LoRA geschärft hat. Details
+            sind plausibel, nicht gemessen; abseits der Trainingsblickwinkel können Schlieren auftreten. Test.
+          </div>
+        )}
         {active.geometry !== "lod2" && ["hybrid", "hybridflux"].includes(textureShown) && (
           <div className="row small badge">
             {textureShown === "hybrid"

@@ -263,11 +263,14 @@ def cmd_import(args: argparse.Namespace) -> None:
         "normals": normals.astype(np.float32),
     }
     result = write_tileset(args.out, splats, T, args.name, args.embed, args.tiles)
-    ts = args.out / result["tileset"]
+    ts = args.out / "tileset.json"
+    (args.out / result["tileset"]).replace(ts)
+    result["tileset"] = ts.name
     tileset = json.loads(ts.read_text(encoding="utf-8"))
     from berlin_lab_pipeline.detail_bake import clip_polygon
 
     tileset.setdefault("extras", {}).update(clip_polygon(meta["crop_utm"]))
+    tileset["extras"]["splats"] = True
     tileset["asset"]["extras"] = {"ai": "splats trained on FLUX.2 Berlin restored views (B-061)"}
     ts.write_text(json.dumps(tileset, indent=2) + "\n", encoding="utf-8")
     manifest = {
@@ -301,7 +304,7 @@ def main(argv: list[str] | None = None) -> None:
     i.add_argument("--views", type=Path, required=True)
     i.add_argument("--ply", type=Path, required=True)
     i.add_argument("--out", type=Path, required=True)
-    i.add_argument("--name", default="tileset")
+    i.add_argument("--name", default="content", help="content file stem")
     i.add_argument("--margin", type=float, default=2.0, help="keep splats this far past the crop")
     i.add_argument("--min-alpha", type=float, default=0.03)
     i.add_argument("--max-scale", type=float, default=4.0, help="drop splats larger than this (m)")

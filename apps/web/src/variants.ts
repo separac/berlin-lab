@@ -11,7 +11,16 @@
 export type ShadowOption = "lod2" | "mesh" | "off";
 export type GeometryOption = "mesh" | "splats" | "lod2";
 export type TextureOption =
-  "original" | "delit" | "ai" | "block" | "seedvr2" | "flux2" | "flux2berlin" | "hybrid" | "hybridflux";
+  | "original"
+  | "delit"
+  | "ai"
+  | "block"
+  | "seedvr2"
+  | "flux2"
+  | "flux2berlin"
+  | "splatsberlin"
+  | "hybrid"
+  | "hybridflux";
 export type LeavesOption = "auto" | "on" | "off";
 
 export interface Variant {
@@ -34,6 +43,7 @@ export type Feature =
   | "seedvr2"
   | "flux2"
   | "flux2berlin"
+  | "splatsberlin"
   | "hybrid"
   | "hybridflux";
 export type Features = Record<Feature, boolean>;
@@ -148,6 +158,14 @@ export const AXES: readonly Axis[] = [
         needs: "flux2berlin",
       },
       {
+        value: "splatsberlin",
+        label: "KI-Splats Berlin",
+        fallback: "flux2berlin",
+        title:
+          "Test: Gaussian Splats, direkt auf den 105 KI-Ansichten (FLUX.2 Berlin) mit ihren Kameras trainiert statt aufs Mesh gebacken; Details können erfunden sein",
+        needs: "splatsberlin",
+      },
+      {
         value: "hybrid",
         label: "Hybrid",
         fallback: "block",
@@ -257,6 +275,12 @@ export const PRESETS: readonly Preset[] = [
     variant: { ...BEST, texture: "flux2berlin" },
   },
   {
+    id: "splatsberlin",
+    label: "KI-Splats",
+    title: "Block Alte Nationalgalerie als Splats aus den KI-Ansichten (Test)",
+    variant: { ...BEST, texture: "splatsberlin" },
+  },
+  {
     id: "hybrid",
     label: "Hybrid",
     title: "Block Alte Nationalgalerie: LoD2-Hülle, Baummodelle und FLUX.2-Textur (Test)",
@@ -300,6 +324,12 @@ export const COMPARISONS: readonly Comparison[] = [
     label: "KI-Detail: FLUX.2 Berlin ↔ FLUX.2",
     a: { ...BEST, texture: "flux2berlin" },
     b: { ...BEST, texture: "flux2" },
+  },
+  {
+    id: "splats-restorer",
+    label: "KI-Splats ↔ KI FLUX.2 Berlin gebacken",
+    a: { ...BEST, texture: "splatsberlin" },
+    b: { ...BEST, texture: "flux2berlin" },
   },
   {
     id: "restorer-block",
