@@ -59,7 +59,7 @@ holdout)
     extra=()
     [ "$v" = flux2-berlin ] && extra=(--lora "$LORA" --prompt-file "$WORK/pairs/prompt.txt")
     $MFLUX python "$REPO/scripts/detail_enhance_mlx.py" flux2 "$WORK/pairs/holdout" \
-      "$WORK/holdout-$v" --glob "*_in.png" "${extra[@]}"
+      "$WORK/holdout-$v" --glob "*_in.png" ${extra[@]+"${extra[@]}"}
   done
   ;;
 evaluate)

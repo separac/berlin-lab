@@ -37,7 +37,7 @@
       "license": "dl-de/by-2-0 according to the MovingDrone paper, appendix B.5",
       "url": "https://cvg.cit.tum.de/webshare/g/papers/Dhaouadi/MovingDrone/mesh/3912_58200_-002/Mesh_3912_58200_-002-0.jpg",
       "coverage": "MovingDrone tile 3912_58200_-002",
-      "retrieved": "2026-12-03",
+      "retrieved": "2026-12-05",
       "bytes": 25697883,
       "sha256": "595906de2e992d804924babb5480778302b700343d15d4afc2e2c9084c89b56a",
       "format": "JPG"
@@ -50,7 +50,7 @@
       "license": "dl-de/by-2-0 according to the MovingDrone paper, appendix B.5",
       "url": "https://cvg.cit.tum.de/webshare/g/papers/Dhaouadi/MovingDrone/mesh/3912_58200_-002/Mesh_3912_58200_-002-1.jpg",
       "coverage": "MovingDrone tile 3912_58200_-002",
-      "retrieved": "2026-12-03",
+      "retrieved": "2026-12-05",
       "bytes": 3115614,
       "sha256": "baf8cdba7b9d0060ba22984e3694fb4b9304c72c5318e7e15163301c21e4684d",
       "format": "JPG"
@@ -63,7 +63,7 @@
       "license": "dl-de/by-2-0 according to the MovingDrone paper, appendix B.5",
       "url": "https://cvg.cit.tum.de/webshare/g/papers/Dhaouadi/MovingDrone/mesh/3912_58200_-002/Mesh_3912_58200_-002-2.jpg",
       "coverage": "MovingDrone tile 3912_58200_-002",
-      "retrieved": "2026-12-03",
+      "retrieved": "2026-12-05",
       "bytes": 396019,
       "sha256": "125633fefc5cd0e412ac2271c8f6f51416a02639ff5a59ae50af6ac79a2e937f",
       "format": "JPG"
@@ -76,7 +76,7 @@
       "license": "dl-de/by-2-0 according to the MovingDrone paper, appendix B.5",
       "url": "https://cvg.cit.tum.de/webshare/g/papers/Dhaouadi/MovingDrone/mesh/3912_58200_-002/Mesh_3912_58200_-002-3.jpg",
       "coverage": "MovingDrone tile 3912_58200_-002",
-      "retrieved": "2026-12-03",
+      "retrieved": "2026-12-05",
       "bytes": 191878,
       "sha256": "e951551098fa06a46ee463aa5c9a993499ae8820048eff7550c05857dfee1c47",
       "format": "JPG"
@@ -89,7 +89,7 @@
       "license": "dl-de/by-2-0 according to the MovingDrone paper, appendix B.5",
       "url": "https://cvg.cit.tum.de/webshare/g/papers/Dhaouadi/MovingDrone/mesh/3912_58200_-002/Mesh_3912_58200_-002-4.jpg",
       "coverage": "MovingDrone tile 3912_58200_-002",
-      "retrieved": "2026-12-03",
+      "retrieved": "2026-12-05",
       "bytes": 20894,
       "sha256": "528d50ea29726241f8cf8ea39f639437d0a3c0a9eeb3a6b458cbef74dc0f4010",
       "format": "JPG"
@@ -102,7 +102,7 @@
       "license": "dl-de/by-2-0 according to the MovingDrone paper, appendix B.5",
       "url": "https://cvg.cit.tum.de/webshare/g/papers/Dhaouadi/MovingDrone/mesh/3912_58200_-002/Mesh_3912_58200_-002-5.jpg",
       "coverage": "MovingDrone tile 3912_58200_-002",
-      "retrieved": "2026-12-03",
+      "retrieved": "2026-12-05",
       "bytes": 8342,
       "sha256": "902ea36fecfe41bf7c5c1d32ba10e0cc092b44c7853ee4737d571da40a05134e",
       "format": "JPG"
@@ -115,7 +115,7 @@
       "license": "dl-de/by-2-0 according to the MovingDrone paper, appendix B.5",
       "url": "https://cvg.cit.tum.de/webshare/g/papers/Dhaouadi/MovingDrone/mesh/3912_58200_-002/Mesh_3912_58200_-002.mtl",
       "coverage": "MovingDrone tile 3912_58200_-002",
-      "retrieved": "2026-12-03",
+      "retrieved": "2026-12-05",
       "bytes": 780,
       "sha256": "091d74c208a367368c2695d26b9f30fa892052d0b48f1cd6450a6b9ab588da26",
       "format": "MTL"
@@ -128,7 +128,7 @@
       "license": "dl-de/by-2-0 according to the MovingDrone paper, appendix B.5",
       "url": "https://cvg.cit.tum.de/webshare/g/papers/Dhaouadi/MovingDrone/mesh/3912_58200_-002/Mesh_3912_58200_-002.obj",
       "coverage": "MovingDrone tile 3912_58200_-002",
-      "retrieved": "2026-12-03",
+      "retrieved": "2026-12-05",
       "bytes": 38353541,
       "sha256": "801f85b8f67f3997dfdc2f9812b71db568d1fa374faac8b245280b67bc897c0e",
       "format": "OBJ"

@@ -77,8 +77,13 @@ def run(model_name: str, model, src: Path, args: argparse.Namespace):
                                     resolution=args.resolution, softness=args.softness)
     kw = {"seed": args.seed, "prompt": args.prompt, "image_paths": [str(src)],
           "num_inference_steps": args.steps}
+    from PIL import Image
+
+    w, h = Image.open(src).size  # keep the input's aspect ratio (holdout photos are not square)
+    s = args.size / max(w, h)
+    width, height = round(w * s / 16) * 16, round(h * s / 16) * 16
     try:
-        return model.generate_image(**kw, width=args.size, height=args.size)
+        return model.generate_image(**kw, width=width, height=height)
     except TypeError:
         return model.generate_image(**kw)
 
