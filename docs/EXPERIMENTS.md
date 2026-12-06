@@ -209,6 +209,16 @@ Nach funktionierender Mesh-Pipeline: 3 bis 5 Orte aus eigenen Aufnahmen als Spla
 
 **Aufgaben:** B-058.
 
+### E-AI-9 – Laserscan 2025 als Messschicht (Phase A)
+
+**Frage:** Werden Bäume und Dächer glaubwürdiger, wenn Gelände, Stamm, Kronenansatz, Astverteilung und Dachaufbauten aus dem unbelaubten Laserscan 2025 kommen statt aus Fotomesh und Annahmen, und trägt das ohne Anpassung auf drei sehr unterschiedlichen Blöcken?
+
+**Methode:** `bl-als`, `bl-hybrid canopy/shell --als`, `bl-tree-models` mit Laser-Attraktoren; dieselben Parameter für Museumsinsel, Kollwitzkiez und Karl-Marx-Allee. Vergleich an festen Ansichten gegen B-058 (Museumsinsel) und das Fotomesh, dazu Punkte pro Baum, Dachaufbauten, Laufzeit pro Block.
+
+**Schwelle:** Gate von Phase A: Caspar zieht Bäume und Dächer im Blindvergleich auf allen drei Blöcken vor.
+
+**Aufgaben:** B-059.
+
 ## Standardformat für einen Versuch
 
     ID:
