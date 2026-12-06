@@ -7,7 +7,9 @@ model per crown from ``bl-hybrid canopy``:
 * envelope: crown base to measured height; horizontal radius per 45° sector from
   the orthophoto crown outline, so leaning and squeezed crowns keep their shape;
 * branches: space colonisation (Runions et al. 2007) towards attraction points in
-  the envelope, radii by the pipe model, tubes with 3 to 7 sides;
+  the envelope, radii by the pipe model, tubes with 3 to 7 sides; with the laser
+  scan 2025 in ``canopy.json`` (B-059) the attraction points are the leaf-off echoes
+  of the crown, so trunk foot, crown base and branch layout are measured;
 * leaves: alpha-masked cards (leaf clusters drawn procedurally into one atlas) at
   the outer twigs, tinted per tree with the sunlit crown colour of the orthophoto;
   normals point away from the crown centre, so the crown shades like a volume.
@@ -125,14 +127,40 @@ def envelope_points(rng, n: int, base: float, top: float, sectors: np.ndarray) -
     return np.vstack(pts)[:n]
 
 
-def grow(rng, height: float, base: float, sectors: np.ndarray, conifer: bool = False):
-    """Space colonisation; returns node positions (relative to trunk foot) and parents."""
+def laser_attractors(rng, xyz: np.ndarray, base: float, voxel: float = 0.35,
+                     max_n: int = 2600) -> np.ndarray:
+    """Attraction points from leaf-off laser echoes (relative to the trunk foot).
+
+    Without leaves the pulses hit branches, so growing towards them follows the real
+    branch structure. Voxel thinning keeps one point per ``voxel``; points below the
+    crown base belong to the trunk and are left out."""
+    p = xyz[xyz[:, 2] > base * 0.9]
+    if not len(p):
+        return p
+    key = np.floor(p / voxel).astype(np.int64)
+    _, first = np.unique(key, axis=0, return_index=True)
+    p = p[first]
+    if len(p) > max_n:
+        p = p[rng.choice(len(p), max_n, replace=False)]
+    return p
+
+
+def grow(rng, height: float, base: float, sectors: np.ndarray, conifer: bool = False,
+         laser: np.ndarray | None = None):
+    """Space colonisation; returns node positions (relative to trunk foot) and parents.
+
+    ``laser``: measured attraction points (see :func:`laser_attractors`); the crown
+    envelope then only adds a thin outer layer for the leaf mass."""
     from scipy.spatial import cKDTree
 
     radius = float(np.mean(sectors))
     vol = 4 / 3 * np.pi * radius ** 2 * (height - base) / 2
     n_attr = int(np.clip(vol * 0.5, 350, 1600))
-    attr = envelope_points(rng, n_attr, base, height, sectors)
+    if laser is not None and len(laser) >= 60:
+        shell = envelope_points(rng, max(80, n_attr // 4), base, height, sectors)
+        attr = np.vstack([laser, shell])
+    else:
+        attr = envelope_points(rng, n_attr, base, height, sectors)
     step = np.clip(height * 0.03, 0.35, 0.8)
     di, dk = step * 6, step * 1.6
     lean = rng.normal(0, 0.03, 2)
@@ -145,7 +173,7 @@ def grow(rng, height: float, base: float, sectors: np.ndarray, conifer: bool = F
         nodes.append(p)
         parents.append(len(nodes) - 2)
     alive = np.ones(len(attr), dtype=bool)
-    for _ in range(90):
+    for _ in range(120 if laser is not None else 90):
         arr = np.array(nodes)
         tree = cKDTree(arr)
         a = attr[alive]
@@ -232,15 +260,20 @@ def tubes(nodes: np.ndarray, parents: np.ndarray, radii: np.ndarray, min_r: floa
 
 
 def leaf_cards(rng, nodes: np.ndarray, radii: np.ndarray, height: float, centre: np.ndarray,
-               extent: tuple[float, float] = (5.0, 5.0), max_r: float = 0.06):
-    """Quads at the outer twigs: vertices, faces, uvs, normals."""
+               extent: tuple[float, float] = (5.0, 5.0), max_r: float = 0.06,
+               extra: float = 0.7, inner_from: float = 0.25):
+    """Quads at the outer twigs: vertices, faces, uvs, normals.
+
+    ``extra``: chance of a second card per twig; ``inner_from``: relative depth from
+    which cards take the shaded clusters. Laser-grown crowns have twigs all through
+    the volume, so they use fewer extra cards and shade only the core."""
     tips = np.nonzero(radii < max_r)[0]
     tips = tips[nodes[tips, 2] > 1.5]
     size = np.clip(height / 20, 0.6, 1.3) * 1.9
     vs, fs, uvs, ns = [], [], [], []
     cells = np.array([[0, 0.5], [0.5, 0.5], [0, 0], [0.5, 0]])  # uv origin per cell (v up)
     for i in tips:
-        for _ in range(1 + int(rng.random() < 0.7)):
+        for _ in range(1 + int(rng.random() < extra)):
             c = nodes[i] + rng.normal(0, size * 0.3, 3)
             out = c - centre
             out /= max(np.linalg.norm(out), 1e-6)
@@ -258,7 +291,7 @@ def leaf_cards(rng, nodes: np.ndarray, radii: np.ndarray, height: float, centre:
             # cards deep inside the crown take the shaded clusters (cheap ambient occlusion)
             depth = 1 - np.linalg.norm((c - centre) / np.array([extent[0], extent[0],
                                                                  extent[1]]))
-            inner = depth > 0.25 + 0.15 * rng.random()
+            inner = depth > inner_from + 0.15 * rng.random()
             o = cells[2 + rng.integers(2)] if inner else cells[rng.integers(2)]
             uv = o + np.array([[0, 0], [0.5, 0], [0.5, 0.5], [0, 0.5]])
             base = len(vs) * 4
@@ -294,6 +327,23 @@ def crown_tint(npz, tree: dict, atlas_mean: np.ndarray) -> np.ndarray:
     return np.clip(tint, 0.05, 1.0)
 
 
+def plausible_tints(tints: dict, atlas_mean: np.ndarray) -> dict:
+    """Crowns that lie in a building shadow on the orthophoto come out dark and blue.
+    Those (leaf colour darker than 60 % of the block median, or bluer than green)
+    take the median tint of the block."""
+    if not tints:
+        return tints
+    keys = list(tints)
+    arr = np.array([tints[k] for k in keys])
+    leaf = arr * srgb_to_linear(atlas_mean)
+    lum = leaf.mean(axis=1)
+    med = np.median(arr, axis=0)
+    out = {}
+    for k, v, c, lv in zip(keys, arr, leaf, lum, strict=True):
+        out[k] = med if (lv < 0.6 * np.median(lum) or c[2] > c[1]) else v
+    return out
+
+
 # ---------------------------------------------------------------- build
 
 
@@ -313,8 +363,20 @@ def gltf_dedup(glb: Path) -> None:
     tmp.replace(glb)
 
 
+def tree_laser(als: dict | None, npz, tree: dict, foot_local: np.ndarray) -> np.ndarray | None:
+    """Laser points of one crown relative to its trunk foot, or None."""
+    if als is None or npz is None or "crown_base" not in tree:
+        return None
+    from berlin_lab_pipeline.hybrid import Grid, tree_points
+
+    grid = Grid.from_arrays(npz)
+    xyz = tree_points(als, grid, npz["crowns"] == tree["label"], float(npz["als_offset"]),
+                      npz["ground"], npz["buildings"])
+    return xyz - foot_local if len(xyz) else None
+
+
 def build(canopy_json: Path, canopy_npz: Path | None, out: Path, meshopt: bool = False,
-          allow_ballpark: bool = False) -> dict:
+          allow_ballpark: bool = False, use_als: bool = True) -> dict:
     import trimesh
     from trimesh.visual import TextureVisuals
     from trimesh.visual.material import PBRMaterial
@@ -325,7 +387,9 @@ def build(canopy_json: Path, canopy_npz: Path | None, out: Path, meshopt: bool =
     t0 = time.time()
     doc = json.loads(canopy_json.read_text())
     centre = np.array(doc["centre_utm"])
-    npz = np.load(canopy_npz) if canopy_npz else None
+    npz = dict(np.load(canopy_npz)) if canopy_npz else None
+    als_doc = doc.get("als") if use_als else None
+    als = dict(np.load(als_doc["points"])) if als_doc else None
     atlas, atlas_mean = leaf_atlas()
     out.mkdir(parents=True, exist_ok=True)
     scene = trimesh.Scene()
@@ -333,13 +397,19 @@ def build(canopy_json: Path, canopy_npz: Path | None, out: Path, meshopt: bool =
     boff = 0
     rows = []
     tris = 0
+    tints = plausible_tints({t["label"]: crown_tint(npz, t, atlas_mean)
+                             for t in doc["trees"]}, atlas_mean) if npz is not None else {}
     for t in doc["trees"]:
         rng = np.random.default_rng(zlib.crc32(str(t["id"]).encode()))
         h = float(t["height"])
-        base = max(2.5, 0.3 * h)
+        base = float(t["crown_base"]) if als is not None and "crown_base" in t else \
+            max(2.5, 0.3 * h)
         sectors = np.array(t.get("sectors") or [t["crown_radius"]] * 8, dtype=float)
         sectors = np.clip(sectors, 1.0, None)
-        nodes, parents = grow(rng, h, base, sectors, t.get("conifer", False))
+        foot_local = np.array([t["x"], t["y"], t["ground"] - 0.3])
+        rel = tree_laser(als, npz, t, foot_local)
+        laser = laser_attractors(rng, rel, base) if rel is not None else None
+        nodes, parents = grow(rng, h, base, sectors, t.get("conifer", False), laser)
         trunk_r = np.clip(0.012 * h + 0.08, 0.12, 0.5)
         radii = pipe_radii(parents, trunk_r)
         foot = np.array([t["x"] + centre[0], t["y"] + centre[1], t["ground"] - 0.3])
@@ -349,9 +419,12 @@ def build(canopy_json: Path, canopy_npz: Path | None, out: Path, meshopt: bool =
         bark_n.append(n)
         boff += len(v)
         crown_c = np.array([0, 0, base + (h - base) * 0.45])
+        dense = laser is not None and len(laser) >= 60
         lv, lf, luv, ln = leaf_cards(rng, nodes, radii, h, crown_c,
-                                     (float(np.mean(sectors)), (h - base) / 2))
-        tint = crown_tint(npz, t, atlas_mean) if npz is not None else np.ones(3)
+                                     (float(np.mean(sectors)), (h - base) / 2),
+                                     extra=0.35 if dense else 0.7,
+                                     inner_from=0.5 if dense else 0.25)
+        tint = tints[t["label"]] if t["label"] in tints else np.ones(3)
         mat = PBRMaterial(name=f"leaves_{t['label']}", baseColorTexture=atlas,
                           baseColorFactor=[*(tint * 255).astype(int).tolist(), 255],
                           alphaMode="MASK", alphaCutoff=0.45, doubleSided=True,
@@ -360,7 +433,8 @@ def build(canopy_json: Path, canopy_npz: Path | None, out: Path, meshopt: bool =
                                  visual=TextureVisuals(uv=luv, material=mat))
         scene.add_geometry(leaves, geom_name=f"leaves_{t['label']}")
         tris += len(f) + len(lf)
-        rows.append({"id": t["id"], "nodes": int(len(nodes)), "bark_faces": int(len(f)),
+        rows.append({"id": t["id"], "laser_attractors": int(len(laser)) if laser is not None
+                     else 0, "nodes": int(len(nodes)), "bark_faces": int(len(f)),
                      "leaf_cards": int(len(lf) // 2), "height": h, "crown_base": round(base, 2),
                      "trunk_radius": round(float(trunk_r), 3),
                      "tint": [round(float(x), 3) for x in tint]})
@@ -388,16 +462,21 @@ def build(canopy_json: Path, canopy_npz: Path | None, out: Path, meshopt: bool =
         "schema": "berlin-lab/build-manifest@1",
         "id": str(uuid.uuid4()),
         "created": datetime.now(UTC).isoformat(timespec="seconds"),
-        "task": "B-058",
+        "task": "B-059" if als is not None else "B-058",
         "tool": "bl-tree-models",
         "input": {"canopy": str(canopy_json)},
         "parameters": {"atlas": ATLAS, "growth": "space colonisation, step 3 % of height",
+                       "attractors": "leaf-off laser echoes (voxel 0.35 m) plus crown shell"
+                       if als is not None else "crown envelope",
                        "leaves": "procedural clusters, alpha mask 0.45, tinted from orthophoto"},
         "result": {"trees": len(rows), "triangles": int(tris),
                    "seconds": round(time.time() - t0, 1), "tiles": tiles},
         "ai_modified": False,
-        "note": "Modelled trees: position, height and crown outline measured (orthophoto, "
-                "photomesh); branches and leaves are generated, not measured.",
+        "note": ("Modelled trees: position, height, crown base and branch layout measured "
+                 "(laser scan 2025 leaf-off, orthophoto); twigs and leaves are generated."
+                 if als is not None else
+                 "Modelled trees: position, height and crown outline measured (orthophoto, "
+                 "photomesh); branches and leaves are generated, not measured."),
         "trees": rows,
     }
     (out / "build-manifest.json").write_text(json.dumps(manifest, indent=1))
@@ -411,8 +490,10 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--meshopt", action="store_true")
     p.add_argument("--allow-ballpark", action="store_true")
+    p.add_argument("--no-als", action="store_true", help="ignore laser points in canopy.json")
     args = p.parse_args(argv)
-    m = build(args.canopy, args.canopy_npz, args.out, args.meshopt, args.allow_ballpark)
+    m = build(args.canopy, args.canopy_npz, args.out, args.meshopt, args.allow_ballpark,
+              not args.no_als)
     print(json.dumps(m["result"]))
 
 

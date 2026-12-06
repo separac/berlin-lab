@@ -318,6 +318,18 @@ Alle Pipeline- und AI-Schritte laufen zuerst lokal auf Caspars Mac mini M4 (PyTo
 
 **Folgen:** Kanten und ebene Wände werden scharf, Bäume bekommen Stamm, Äste und Kronenform; Säulenfassaden bleiben Fotomesh. Lage, Höhe und Umriss der Bäume sind gemessen, Äste und Blätter generiert (Kennzeichnung im Viewer). Offen: Fenster als Laibungen und KI-Normalen (Modelle auf dem Mac mini), Boden unter Kronen per Inpainting, Baumarten (im Block stehen keine Katasterbäume), Laub nach Jahreszeit für die Modelle, größere Fläche. Rückfall: Aufsatz „KI FLUX.2“ oder entschattete Kachel. Betroffen: B-058, B-057, B-034.
 
+## D-035 — Laserscan 2025 als Messschicht der Hybrid-Pipeline
+
+**Status:** entschieden (als Testweg) · **Datum:** 2026-12-05
+
+**Kontext:** Caspar will eine skalierbare Standard-Pipeline statt Handarbeit an einzelnen Gebäuden (Plan B-059, Version 2). Der Hybrid aus D-034 leitet Boden, Baumhöhe und Kronen aus dem Fotomesh ab und erfindet Äste. Berlin hat am 23. November und 2. bis 4. Dezember 2025 die ganze Stadt unbelaubt per Laser gescannt und die Punktwolke unter dl-de/zero-2.0 veröffentlicht: LAS 1.4, an der Museumsinsel 19 Punkte pro m², bis zu neun Echos, Klassen 2 (Boden), 5 (alles darüber, auch Dächer) und 7 (Rauschen). Der ATOM-Dienst bietet nur neun Regionsarchive mit je rund 60 GB an.
+
+**Optionen:** (a) weiter nur Fotomesh und Luftbild; (b) Laserscan als Messschicht für Gelände, Bäume und Dachaufbauten, KI nur für das Aussehen; (c) Laserscan als Hauptgeometrie (Vermaschung der Punktwolke).
+
+**Entscheidung:** (b). `bl-als fetch` zieht einzelne 1-km-Kacheln per HTTP-Range aus den Regionsarchiven (rund 330 MB, 5 bis 8 Minuten). `bl-als points` schneidet den Block aus. `bl-hybrid canopy --als` nimmt das Gelände aus den Bodenechos, verschiebt den Laserscan über die mittlere Dachdifferenz auf das Fotomesh (Museumsinsel 0,12 m) und bestimmt pro Krone Stamm, Kronenansatz und Höhe aus den Echos. `bl-tree-models` lässt die Äste per Space Colonization zu den Echos wachsen (Voxel 0,35 m, höchstens 2.600 Punkte, dazu eine dünne Hülle aus dem Kronenumriss für das Laub): ohne Laub treffen die Pulse die Äste, die Astverteilung ist also gemessen. `bl-hybrid shell --als` setzt Quader für Gauben, Schornsteine und Aufzugsschächte, wo die Laseroberfläche mehr als 0,6 m über dem LoD2-Dach liegt (1 bis 40 m², ohne Vegetation), und entfernt dort die Fotomesh-Klumpen. (c) scheidet aus: Wände sieht der Laser kaum.
+
+**Folgen:** Bäume, Gelände und Dachaufbauten kommen aus Messungen und skalieren ohne GPU über die Stadt. Blätter und feine Zweige bleiben generiert. Der Laserscan ist unbelaubt, die Kronenausdehnung im Sommer kommt deshalb weiter aus dem Infrarot-Luftbild. Klasse 5 trennt Gebäude und Bäume nicht, das übernehmen LoD2-Grundrisse und NDVI. Betroffen: B-059, B-058, D-034.
+
 ## Offene Entscheidungen
 
 - ~~O-001: Darf das amtliche 2025er Mesh in einer frei zugänglichen App und einem CDN als Ableitung bereitgestellt werden?~~ Entfällt bis zur Veröffentlichung (D-012).

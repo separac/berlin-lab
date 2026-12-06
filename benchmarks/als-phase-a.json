@@ -1,0 +1,322 @@
+{
+ "schema": "berlin-lab/benchmark@1",
+ "task": "B-059",
+ "experiment": "E-AI-9",
+ "decision": "D-035",
+ "created": "2026-12-06T01:32:35+00:00",
+ "machine": "Cloud-Container, 4 CPU-Kerne, kein GPU",
+ "parameters": "dieselben für alle Blöcke: bl-hybrid-Standardwerte (near 0,7 m, box-rise 0,6 m, Quader 1 bis 40 m²), Laser-Attraktoren Voxel 0,35 m, höchstens 2.600",
+ "laser_fetch": {
+  "tile_mb": "700 bis 840 (LAS, entpackt)",
+  "seconds_per_tile": "300 bis 370 aus dem Regionsarchiv Mitte per HTTP-Range"
+ },
+ "areas": {
+  "mi": {
+   "name": "Museumsinsel (Alte Nationalgalerie, Kolonnadenhof)",
+   "tile": "3912_58200_-002",
+   "character": "historisch, Säulen, Museumsgelände",
+   "las": [
+    "391_5820"
+   ],
+   "lod2": [
+    "391_5820"
+   ],
+   "crop_utm": [
+    391265.0,
+    5820120.0,
+    391385.0,
+    5820235.0
+   ],
+   "area_m2": 13800.0,
+   "laser": {
+    "points_block_and_margin": 379047,
+    "ground_share": 0.332,
+    "offset_to_mesh_m": 0.12
+   },
+   "trees": {
+    "crowns": 14,
+    "from_register": 0,
+    "with_laser_points": 14,
+    "laser_points_per_tree_median": 3870,
+    "crown_base_m_median": 6.0,
+    "triangles": 90268,
+    "tiles_bytes": {
+     "wood": 365944,
+     "leaves": 1180692
+    }
+   },
+   "shell": {
+    "lod2_faces": 319,
+    "lod2_ground_dropped": 136,
+    "lod2_shared_walls": 134,
+    "lod2_recessed_walls": 156,
+    "mesh_faces_in": 27315,
+    "mesh_faces_kept": 11522,
+    "mesh_near_lod2": 5673,
+    "mesh_inside": 709,
+    "mesh_crown": 9059,
+    "fill_faces": 12018,
+    "superstructures": 23,
+    "superstructure_faces": 230,
+    "seconds": 139.8
+   },
+   "superstructure_area_m2": [
+    2.0,
+    1.25,
+    1.25,
+    2.0,
+    3.25,
+    16.75,
+    2.0,
+    1.25,
+    1.25,
+    3.0,
+    1.25,
+    2.0,
+    1.25,
+    1.25,
+    5.25,
+    2.0,
+    2.0,
+    1.25,
+    2.0,
+    2.0,
+    5.75,
+    4.0,
+    3.25
+   ],
+   "bake_base": {
+    "faces": 24089,
+    "texels": 10909404,
+    "coverage": 0.6718,
+    "texel_m": null,
+    "atlas": null,
+    "seconds": 405.0
+   },
+   "step_seconds": {
+    "als": 4,
+    "canopy": 16,
+    "shell": 141,
+    "trees": 15,
+    "bake": 406,
+    "bake-flux2": 401,
+    "convert": 3
+   }
+  },
+  "kw": {
+   "name": "Kollwitzkiez (Prenzlauer Berg)",
+   "tile": "3926_58218_-002",
+   "character": "Gründerzeit, Blockrand, Straßenbäume",
+   "las": [
+    "392_5821",
+    "392_5822"
+   ],
+   "lod2": [
+    "392_5821",
+    "392_5822"
+   ],
+   "crop_utm": [
+    392840.0,
+    5821908.0,
+    392990.0,
+    5822058.0
+   ],
+   "area_m2": 22500.0,
+   "laser": {
+    "points_block_and_margin": 651008,
+    "ground_share": 0.297,
+    "offset_to_mesh_m": 0.131
+   },
+   "trees": {
+    "crowns": 85,
+    "from_register": 43,
+    "with_laser_points": 84,
+    "laser_points_per_tree_median": 1207,
+    "crown_base_m_median": 2.49,
+    "triangles": 312564,
+    "tiles_bytes": {
+     "wood": 1319924,
+     "leaves": 3229600
+    }
+   },
+   "shell": {
+    "lod2_faces": 1643,
+    "lod2_ground_dropped": 527,
+    "lod2_shared_walls": 511,
+    "lod2_recessed_walls": 543,
+    "mesh_faces_in": 72697,
+    "mesh_faces_kept": 18941,
+    "mesh_near_lod2": 23538,
+    "mesh_inside": 87,
+    "mesh_crown": 31658,
+    "fill_faces": 34332,
+    "superstructures": 58,
+    "superstructure_faces": 580,
+    "seconds": 25.6
+   },
+   "superstructure_area_m2": [
+    2.0,
+    4.75,
+    1.25,
+    1.25,
+    2.0,
+    1.25,
+    3.75,
+    2.0,
+    18.5,
+    2.5,
+    1.25,
+    2.75,
+    1.25,
+    12.75,
+    1.25,
+    1.25,
+    2.5,
+    3.75,
+    1.25,
+    1.25,
+    1.25,
+    2.0,
+    5.5,
+    1.25,
+    6.25,
+    4.25,
+    2.0,
+    2.75,
+    9.0,
+    5.25,
+    12.0,
+    2.5,
+    7.75,
+    1.25,
+    12.25,
+    3.5,
+    4.75,
+    2.0,
+    1.25,
+    15.25,
+    5.0,
+    2.75,
+    2.5,
+    1.25,
+    1.25,
+    1.25,
+    9.75,
+    10.5,
+    1.25,
+    1.25,
+    1.25,
+    1.25,
+    9.75,
+    2.0,
+    4.0,
+    2.5,
+    1.25,
+    9.25
+   ],
+   "bake_base": {
+    "faces": 55496,
+    "texels": 10665929,
+    "coverage": 0.4858,
+    "texel_m": null,
+    "atlas": null,
+    "seconds": 231.0
+   },
+   "step_seconds": {
+    "als": 9,
+    "canopy": 22,
+    "shell": 27,
+    "trees": 32,
+    "bake": 232,
+    "convert": 4
+   }
+  },
+  "kma": {
+   "name": "Karl-Marx-Allee (Mitte)",
+   "tile": "3926_58196_-002",
+   "character": "Plattenbau-Zeilen, Grünflächen",
+   "las": [
+    "392_5819",
+    "393_5819"
+   ],
+   "lod2": [
+    "392_5819",
+    "393_5819"
+   ],
+   "crop_utm": [
+    392880.0,
+    5819790.0,
+    393040.0,
+    5819950.0
+   ],
+   "area_m2": 25600.0,
+   "laser": {
+    "points_block_and_margin": 889655,
+    "ground_share": 0.452,
+    "offset_to_mesh_m": 0.074
+   },
+   "trees": {
+    "crowns": 123,
+    "from_register": 35,
+    "with_laser_points": 122,
+    "laser_points_per_tree_median": 2036,
+    "crown_base_m_median": 3.5,
+    "triangles": 719482,
+    "tiles_bytes": {
+     "wood": 2831440,
+     "leaves": 7606052
+    }
+   },
+   "shell": {
+    "lod2_faces": 524,
+    "lod2_ground_dropped": 239,
+    "lod2_shared_walls": 264,
+    "lod2_recessed_walls": 491,
+    "mesh_faces_in": 76366,
+    "mesh_faces_kept": 15659,
+    "mesh_near_lod2": 8916,
+    "mesh_inside": 1,
+    "mesh_crown": 53476,
+    "fill_faces": 75188,
+    "superstructures": 5,
+    "superstructure_faces": 50,
+    "seconds": 1298.8
+   },
+   "superstructure_area_m2": [
+    9.75,
+    1.25,
+    1.25,
+    1.25,
+    1.25
+   ],
+   "bake_base": {
+    "faces": 91421,
+    "texels": 10705196,
+    "coverage": 0.6164,
+    "texel_m": null,
+    "atlas": null,
+    "seconds": 219.9
+   },
+   "step_seconds": {
+    "views": 164,
+    "als": 7,
+    "canopy": 20,
+    "shell": 1299,
+    "trees": 78,
+    "bake": 220,
+    "convert": 4
+   }
+  }
+ },
+ "findings": [
+  "Bäume: 220 von 222 Kronen haben genug Laserechos (Median je Block 1.200 bis 3.900 pro Krone); Stamm, Kronenansatz und Astverteilung folgen den gemessenen Punkten, die Kronen wirken gegliedert statt als Klumpen.",
+  "Laubfarbe: Kronen im Gebäudeschatten des Luftbilds wurden dunkelblau; sie bekommen jetzt den Median des Blocks. Insgesamt wirkt das Laub etwas dunkler als die sonnigen Fotomesh-Kronen.",
+  "Dachaufbauten: 23, 58 und 5 Quader (Schornsteine, Gauben, Aufzugsschächte) ersetzen Fotomesh-Klumpen auf LoD2-Dächern. Statuen und Antennen (unter 3 m², über 3 m hoch) bleiben Fotomesh.",
+  "Laserscan und Fotomesh liegen in der Höhe auf 0,1 bis 0,2 m gleich (DHHN2016); der Versatz wird pro Block über die Dächer bestimmt.",
+  "Kachelgrenzen: Blöcke an einer Kilometergrenze brauchen zwei Laserscan- und LoD2-Kacheln; das muss die Pipeline künftig selbst erkennen.",
+  "Laufzeit: Die Hülle brauchte 11 bis 21 Minuten, weil jedes Lesen eines Rasters aus der npz-Datei neu entpackt wurde; behoben, jetzt etwa 30 Sekunden. Der Engpass ist jetzt das Zurückbacken (4 bis 7 Minuten pro Block auf 4 Kernen).",
+  "Größe: Die Bäume der Karl-Marx-Allee (123 Kronen) haben 0,72 Mio. Dreiecke und 10 MB; für größere Flächen braucht es Detailstufen für die Baummodelle.",
+  "Fassaden bleiben flach (LoD2) oder Fotomesh (Loggien, Säulen); Fenster als Laibungen kommen erst mit Phase B."
+ ],
+ "cost_eur": 0
+}
