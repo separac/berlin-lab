@@ -219,6 +219,16 @@ Nach funktionierender Mesh-Pipeline: 3 bis 5 Orte aus eigenen Aufnahmen als Spla
 
 **Aufgaben:** B-059.
 
+### E-AI-10 – Berlin-Restorer (LoRA aus Paaren Render/Foto)
+
+**Frage:** Erfindet FLUX.2 Klein weniger und trifft den Ort besser, wenn eine LoRA auf Paaren aus Fotomesh-Render und echtem Foto derselben Kamera trainiert ist?
+
+**Methode:** `bl-restorer bank/align/pairs` auf Fotos von Wikimedia Commons und Panoramax rund um die Alte Nationalgalerie, LoRA per `mflux-train` auf dem Mac mini, Messung auf zurückgehaltenen Fotos (`bl-restorer evaluate`, LPIPS und L1 gegen das Foto) für Render, FLUX.2 und FLUX.2 mit LoRA; danach dieselben 105 Ansichten wie in E-AI-7, zurückgebacken, A/B im Viewer gegen „KI FLUX.2“.
+
+**Schwelle:** Kein Gate. Weiterverfolgen, wenn LPIPS mit LoRA niedriger ist als ohne und Caspar im Viewer die LoRA-Variante an mindestens zwei von drei Ansichten vorzieht.
+
+**Aufgaben:** B-060.
+
 ## Standardformat für einen Versuch
 
     ID:

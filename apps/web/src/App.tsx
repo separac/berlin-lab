@@ -68,6 +68,7 @@ const FEATURES: Features = {
   block: config.block !== null,
   seedvr2: config.seedvr2 !== null,
   flux2: config.flux2 !== null,
+  flux2berlin: config.flux2berlin !== null,
   hybrid: config.hybrid !== null,
   hybridflux: config.hybridflux !== null,
 };
@@ -81,6 +82,7 @@ const TEXTURE_SOURCE: Record<TextureOption, TilesetSource | null> = {
   block: config.alt,
   seedvr2: config.alt,
   flux2: config.alt,
+  flux2berlin: config.alt,
   hybrid: config.alt,
   hybridflux: config.alt,
 };
@@ -93,6 +95,7 @@ const PATCH_SOURCE: Record<TextureOption, TilesetSource | null> = {
   block: config.block,
   seedvr2: config.seedvr2,
   flux2: config.flux2,
+  flux2berlin: config.flux2berlin,
   hybrid: config.hybrid,
   hybridflux: config.hybridflux,
 };
@@ -622,15 +625,20 @@ export function App() {
             können erfunden sein. Test, keine Messung.
           </div>
         )}
-        {active.geometry !== "lod2" && ["block", "seedvr2", "flux2"].includes(textureShown) && (
-          <div className="row small badge">
-            {textureShown === "block"
-              ? "Block Alte Nationalgalerie/Kolonnadenhof: Textur ohne KI neu in 5 cm gebacken, als fairer Vergleich zu den KI-Varianten."
-              : `KI-verändert: Im Block Alte Nationalgalerie/Kolonnadenhof hat ${
-                  textureShown === "seedvr2" ? "SeedVR2" : "FLUX.2 Klein"
-                } 105 gerenderte Ansichten geschärft, das Ergebnis ist in die Textur zurückgebacken. Details sind plausibel, nicht gemessen. Test.`}
-          </div>
-        )}
+        {active.geometry !== "lod2" &&
+          ["block", "seedvr2", "flux2", "flux2berlin"].includes(textureShown) && (
+            <div className="row small badge">
+              {textureShown === "block"
+                ? "Block Alte Nationalgalerie/Kolonnadenhof: Textur ohne KI neu in 5 cm gebacken, als fairer Vergleich zu den KI-Varianten."
+                : `KI-verändert: Im Block Alte Nationalgalerie/Kolonnadenhof hat ${
+                    textureShown === "seedvr2"
+                      ? "SeedVR2"
+                      : textureShown === "flux2berlin"
+                        ? "FLUX.2 Klein mit Berlin-LoRA (gelernt aus 18 Paaren Render/Foto dieses Ortes)"
+                        : "FLUX.2 Klein"
+                  } 105 gerenderte Ansichten geschärft, das Ergebnis ist in die Textur zurückgebacken. Details sind plausibel, nicht gemessen. Test.`}
+            </div>
+          )}
         {active.geometry !== "lod2" && ["hybrid", "hybridflux"].includes(textureShown) && (
           <div className="row small badge">
             {textureShown === "hybrid"

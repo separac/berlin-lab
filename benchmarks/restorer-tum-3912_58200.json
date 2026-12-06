@@ -1,0 +1,129 @@
+{
+ "schema": "berlin-lab/experiment@1",
+ "created": "2026-12-06",
+ "task": "B-060",
+ "decision": "D-036",
+ "experiment": "E-AI-10",
+ "question": "Does a FLUX.2 Klein edit LoRA trained on pairs (photomesh render -> real photo of the same place) add detail with fewer invented things than the prompted model of B-057?",
+ "block": {
+  "name": "Alte Nationalgalerie / Kolonnadenhof / Kolonnade",
+  "crop_utm": [
+   391265.0,
+   5820120.0,
+   391385.0,
+   5820235.0
+  ]
+ },
+ "photos": {
+  "sources": {
+   "wikimedia_commons": 147,
+   "panoramax": 5
+  },
+  "note": "Commons download stopped at 147 images: upload.wikimedia.org requires a contact in the User-Agent (robot policy)",
+  "bank_cameras": 10781,
+  "bank_seconds": 638,
+  "aligned_default": 43,
+  "aligned_relaxed": 58,
+  "align": "LightGlue (DISK) + DINOv2 retrieval, PnP RANSAC on render depth, 2 refinement rounds, about 9 s per photo; relaxed: min_inliers 25, max_err 4 px",
+  "pairs_train": 18,
+  "pairs_holdout": 5,
+  "excluded": "3 historic photos (1870s photochrom); min_cover 0.4",
+  "selftest": "12 synthetic photos, 8 m GPS noise: 8 aligned to 0.06-0.14 m and under 0.1 deg, 1 to 1.2 m, 3 failed"
+ },
+ "training": {
+  "tool": "mflux 0.24.0 mflux-train",
+  "model": "flux2-klein-base-4b (Apache-2.0)",
+  "machine": "Mac mini M4 16 GB",
+  "params": {
+   "rank": 16,
+   "learning_rate": 0.0001,
+   "quantize": 8,
+   "low_ram": true,
+   "gradient_checkpointing": true,
+   "max_resolution": 768,
+   "steps": 200
+  },
+  "seconds_per_step_mean": 76,
+  "peak_gb_smoketest": 13.8,
+  "wall_clock": "4 h 13 min",
+  "lora_mb": 96
+ },
+ "holdout": {
+  "n": 5,
+  "note": "against the real photo, lower is better",
+  "table": {
+   "render": {
+    "n": 5,
+    "l1": 0.2424,
+    "lpips": 0.62
+   },
+   "flux2": {
+    "n": 5,
+    "l1": 0.2715,
+    "lpips": 0.5859
+   },
+   "flux2-berlin": {
+    "n": 5,
+    "l1": 0.2232,
+    "lpips": 0.4653
+   }
+  },
+  "base_vs_distilled_2_images": {
+   "render": {
+    "n": 2,
+    "l1": 0.2495,
+    "lpips": 0.5566
+   },
+   "flux2": {
+    "n": 2,
+    "l1": 0.2858,
+    "lpips": 0.5876
+   },
+   "flux2-berlin (klein 4 steps)": {
+    "n": 2,
+    "l1": 0.2399,
+    "lpips": 0.4275
+   },
+   "flux2-berlin base 24 steps": {
+    "n": 2,
+    "l1": 0.1957,
+    "lpips": 0.4452
+   }
+  }
+ },
+ "enhance": {
+  "model": "FLUX.2 Klein 4B distilled + LoRA v1, 4 steps, 8 bit, 1024 px, LoRA scale 1.0",
+  "seconds_per_image_median": 146.0,
+  "views": 105,
+  "wall_clock": "4 h 18 min",
+  "mlx_peak_gb": 13.63
+ },
+ "bake": {
+  "crop_faces": 27315,
+  "tree_faces": 5378,
+  "texels": 13447904,
+  "texels_from_views": 11757856,
+  "coverage": 0.8743,
+  "views_used": 105,
+  "seconds": 125.9,
+  "texel_m": 0.05,
+  "atlas": [
+   4522,
+   4497
+  ],
+  "mode": "full",
+  "detail_sigma": 3.0,
+  "sharpness": 4.0,
+  "trees": "/home/user/work/trees.json"
+ },
+ "tiles": {
+  "patch_glb_bytes": 3703076,
+  "artifact_json_bytes": 4937562
+ },
+ "cost_eur": 0,
+ "result": {
+  "metrics": "LPIPS 0.465 with the LoRA vs 0.586 plain FLUX.2 and 0.620 raw render; L1 0.223 vs 0.272 and 0.242",
+  "visual": "Without the LoRA FLUX.2 turns the Nationalgalerie into a generic old building (other ashlar, tiled roofs, half-timbering); with it sandstone colour, column portico, pediment and proportions match the photos, stairs, balustrades and trees stay closer to the geometry.",
+  "limits": "18 training pairs, 5 holdout photos; photos carry real sun and shadows while renders are delit; one block; geometry unchanged"
+ }
+}

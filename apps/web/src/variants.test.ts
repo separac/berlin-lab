@@ -21,6 +21,7 @@ const ALL: Features = {
   block: true,
   seedvr2: true,
   flux2: true,
+  flux2berlin: true,
   hybrid: true,
   hybridflux: true,
 };
@@ -33,6 +34,7 @@ const MESH_ONLY: Features = {
   block: false,
   seedvr2: false,
   flux2: false,
+  flux2berlin: false,
   hybrid: false,
   hybridflux: false,
 };
@@ -124,5 +126,15 @@ describe("variants", () => {
 
   it("keeps axis keys unique", () => {
     expect(new Set(AXES.map((a) => a.key)).size).toBe(AXES.length);
+  });
+
+  it("falls back from FLUX.2 Berlin to FLUX.2 and offers its comparisons", () => {
+    expect(normalize({ ...BEST, texture: "flux2berlin" }, { ...ALL, flux2berlin: false }).texture).toBe(
+      "flux2",
+    );
+    expect(availableComparisons(ALL).map((c) => c.id)).toContain("detail-restorer");
+    expect(availableComparisons({ ...ALL, flux2berlin: false }).map((c) => c.id)).not.toContain(
+      "detail-restorer",
+    );
   });
 });

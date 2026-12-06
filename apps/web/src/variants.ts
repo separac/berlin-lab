@@ -11,7 +11,7 @@
 export type ShadowOption = "lod2" | "mesh" | "off";
 export type GeometryOption = "mesh" | "splats" | "lod2";
 export type TextureOption =
-  "original" | "delit" | "ai" | "block" | "seedvr2" | "flux2" | "hybrid" | "hybridflux";
+  "original" | "delit" | "ai" | "block" | "seedvr2" | "flux2" | "flux2berlin" | "hybrid" | "hybridflux";
 export type LeavesOption = "auto" | "on" | "off";
 
 export interface Variant {
@@ -25,7 +25,17 @@ export type AxisKey = keyof Variant;
 
 /** Data that is loaded for this build (from the URL configuration). */
 export type Feature =
-  "lod2" | "splats" | "alt" | "ai" | "trees" | "block" | "seedvr2" | "flux2" | "hybrid" | "hybridflux";
+  | "lod2"
+  | "splats"
+  | "alt"
+  | "ai"
+  | "trees"
+  | "block"
+  | "seedvr2"
+  | "flux2"
+  | "flux2berlin"
+  | "hybrid"
+  | "hybridflux";
 export type Features = Record<Feature, boolean>;
 
 export interface AxisOption {
@@ -128,6 +138,14 @@ export const AXES: readonly Axis[] = [
         title:
           "Test: Block-Textur aus 105 Ansichten zurückgebacken, die FLUX.2 Klein per Prompt geschärft hat; generativer, Details können erfunden sein",
         needs: "flux2",
+      },
+      {
+        value: "flux2berlin",
+        label: "KI FLUX.2 Berlin",
+        fallback: "flux2",
+        title:
+          "Test: wie KI FLUX.2, aber mit einer LoRA, die auf Paaren aus Fotomesh-Render und echtem Foto dieses Ortes trainiert ist (Berlin-Restorer); Details können erfunden sein",
+        needs: "flux2berlin",
       },
       {
         value: "hybrid",
@@ -233,6 +251,12 @@ export const PRESETS: readonly Preset[] = [
     variant: { ...BEST, texture: "flux2" },
   },
   {
+    id: "restorer",
+    label: "KI Berlin",
+    title: "Block Alte Nationalgalerie mit FLUX.2 und Berlin-Restorer-LoRA (Test)",
+    variant: { ...BEST, texture: "flux2berlin" },
+  },
+  {
     id: "hybrid",
     label: "Hybrid",
     title: "Block Alte Nationalgalerie: LoD2-Hülle, Baummodelle und FLUX.2-Textur (Test)",
@@ -270,6 +294,18 @@ export const COMPARISONS: readonly Comparison[] = [
     label: "KI-Detail: SeedVR2 ↔ FLUX.2",
     a: { ...BEST, texture: "seedvr2" },
     b: { ...BEST, texture: "flux2" },
+  },
+  {
+    id: "detail-restorer",
+    label: "KI-Detail: FLUX.2 Berlin ↔ FLUX.2",
+    a: { ...BEST, texture: "flux2berlin" },
+    b: { ...BEST, texture: "flux2" },
+  },
+  {
+    id: "restorer-block",
+    label: "KI-Detail FLUX.2 Berlin ↔ ohne KI",
+    a: { ...BEST, texture: "flux2berlin" },
+    b: { ...BEST, texture: "block" },
   },
   {
     id: "hybrid-geometry",
