@@ -397,6 +397,34 @@ def cmd_import(args: argparse.Namespace) -> None:
     print(json.dumps({**stats, "tileset": str(ts), "bytes": result["content_bytes"]}))
 
 
+def composite(black: np.ndarray, white: np.ndarray, under: np.ndarray) -> np.ndarray:
+    """Splat render over ``under``: alpha from the same view on black and on white."""
+    k = black.astype(np.float32)
+    w = white.astype(np.float32)
+    alpha = np.clip(1 - (w - k).mean(axis=2, keepdims=True) / 255, 0, 1)
+    return np.clip(k + (1 - alpha) * under.astype(np.float32), 0, 255).astype(np.uint8)
+
+
+def cmd_composite(args: argparse.Namespace) -> None:
+    """Splat renders of the training views (NAME_k.png on black, NAME_w.png on white)
+    over the mesh renders, as input for the next restorer round."""
+    from PIL import Image
+
+    args.out.mkdir(parents=True, exist_ok=True)
+    n = 0
+    for kpath in sorted(args.renders.glob("*_k.png")):
+        name = kpath.name[:-6]
+        wpath, under = kpath.with_name(f"{name}_w.png"), args.under / f"{name}.png"
+        if not (wpath.exists() and under.exists()):
+            continue
+        k = np.asarray(Image.open(kpath).convert("RGB"))
+        w = np.asarray(Image.open(wpath).convert("RGB"))
+        u = np.asarray(Image.open(under).convert("RGB").resize(k.shape[1::-1]))
+        Image.fromarray(composite(k, w, u)).save(args.out / f"{name}.png")
+        n += 1
+    print(json.dumps({"composited": n, "out": str(args.out)}))
+
+
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(prog="bl-splat-views", description=__doc__.splitlines()[0])
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -423,6 +451,11 @@ def main(argv: list[str] | None = None) -> None:
     i.add_argument("--embed", action="store_true", help="glTF JSON with embedded buffer (.json)")
     i.add_argument("--trainer", default="brush", help="recorded in the manifest")
     i.set_defaults(fn=cmd_import)
+    c = sub.add_parser("composite", help="splat renders over mesh renders (next round input)")
+    c.add_argument("--renders", type=Path, required=True)
+    c.add_argument("--under", type=Path, required=True, help="mesh renders view_NNN.png")
+    c.add_argument("--out", type=Path, required=True)
+    c.set_defaults(fn=cmd_composite)
     args = p.parse_args(argv)
     args.fn(args)
 

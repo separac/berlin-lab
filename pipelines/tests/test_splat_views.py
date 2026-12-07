@@ -52,3 +52,14 @@ def test_bake_sh_degree1_follows_view_direction():
     up = bake_sh(np.zeros((1, 3)), np.zeros((1, 3)), rest, np.array([[0.0, 0, -5]]))
     down = bake_sh(np.zeros((1, 3)), np.zeros((1, 3)), rest, np.array([[0.0, 0, 5]]))
     assert up[0, 0] > 0.5 > down[0, 0]
+
+
+def test_composite_recovers_alpha():
+    from berlin_lab_pipeline.splat_views import composite
+
+    colour, a = np.array([200.0, 100, 50]), 0.25
+    black = np.full((2, 2, 3), colour * a).astype(np.uint8)
+    white = np.full((2, 2, 3), colour * a + 255 * (1 - a)).astype(np.uint8)
+    under = np.full((2, 2, 3), 80, np.uint8)
+    out = composite(black, white, under)
+    assert np.allclose(out[0, 0], colour * a + 80 * (1 - a), atol=2)
