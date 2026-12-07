@@ -1,0 +1,42 @@
+{
+  "experiment": "E-AI-11",
+  "task": "B-061",
+  "date": "2026-12-07",
+  "block": "Alte Nationalgalerie/Kolonnadenhof, tile 3912_58200_-002, crop_utm [391265, 5820120, 391385, 5820235]",
+  "inputs": {
+    "views": "105 views from bl-detail views (B-057), FLUX.2 Klein 4B + Berlin restorer LoRA outputs (B-060), 1024 px",
+    "seed_points": 468527,
+    "export": "bl-splat-views export --voxel 0.3"
+  },
+  "training": {
+    "trainer": "Brush 0.3.0 (macOS arm64 release)",
+    "hardware": "Mac mini M4, 16 GB",
+    "command": "brush_app splat-data --total-steps 30000 --export-every 5000 --max-resolution 1024 --max-splats 5000000 --eval-every 1000000",
+    "seconds": 10636,
+    "seconds_per_1000_steps": {"start": 115, "after_splat_cap": "380-420"},
+    "splats": 5000000,
+    "sh_degree": 3,
+    "ply_bytes": 1180000000,
+    "cost_eur": 0
+  },
+  "import": {
+    "command": "bl-splat-views import --seed points3D.txt --embed (SH bands baked into base colour)",
+    "axis_map": "identity",
+    "median_distance_to_seed_m": 0.246,
+    "in_crop": 3722958,
+    "variants": [
+      {"splats": 335000, "content_bytes": 8496351},
+      {"splats": 1500000, "content_bytes": 37880324, "published": "tiles/detail-3912_58200/splats-berlin (4 tiles)"},
+      {"splats": 3722958, "content_bytes": 93482638}
+    ],
+    "seconds": 32,
+    "peak_memory_gb": 6.1
+  },
+  "observations": [
+    "Position matches the mesh; trees clearly better than mesh blobs.",
+    "Facades and ground look grimy and streaky even from training cameras: the restored views disagree in detail, training averages them.",
+    "About 28 % of splats are near black (luminance < 0.15), unchanged by baking SH bands; looks like floaters/inconsistency, not a colour bug.",
+    "Thinning to 335k splats makes it clearly worse; 1.5M is close to the full set."
+  ],
+  "verdict": "open, Caspar's judgement pending"
+}
