@@ -32,3 +32,23 @@ def test_colmap_pose_projects_centre_point():
     R = quat_to_rotmat(q[None])[0]
     pc = R @ np.zeros(3) + t
     assert np.allclose(pc, [0, 0, 20])
+
+
+def test_bake_sh_without_rest_matches_dc():
+    from berlin_lab_pipeline.splat_views import SH_C0, bake_sh
+
+    pos = np.zeros((2, 3))
+    dc = np.array([[0.5, -0.5, 0.0], [1.0, 0.0, -1.0]])
+    rest = np.zeros((2, 3, 15))
+    cams = np.array([[0.0, 0, 10], [10, 0, 0]])
+    assert np.allclose(bake_sh(pos, dc, rest, cams), np.clip(dc * SH_C0 + 0.5, 0, 1))
+
+
+def test_bake_sh_degree1_follows_view_direction():
+    from berlin_lab_pipeline.splat_views import bake_sh
+
+    rest = np.zeros((1, 3, 3))
+    rest[0, :, 1] = 1.0  # coefficient of +z
+    up = bake_sh(np.zeros((1, 3)), np.zeros((1, 3)), rest, np.array([[0.0, 0, -5]]))
+    down = bake_sh(np.zeros((1, 3)), np.zeros((1, 3)), rest, np.array([[0.0, 0, 5]]))
+    assert up[0, 0] > 0.5 > down[0, 0]

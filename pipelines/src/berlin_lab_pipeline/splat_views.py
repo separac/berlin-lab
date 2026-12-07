@@ -222,6 +222,48 @@ def grid_to_yup(chain, centre: np.ndarray, origin_local: np.ndarray):
     return to_yup, M @ Rg, T
 
 
+C1 = 0.4886025119029199
+C2 = (1.0925484305920792, -1.0925484305920792, 0.31539156525252005, -1.0925484305920792,
+      0.5462742152960396)
+C3 = (-0.5900435899266435, 2.890611442640554, -0.4570457994644658, 0.3731763325901154,
+      -0.4570457994644658, 1.445305721320277, -0.5900435899266435)
+
+
+def sh_basis(d: np.ndarray, degree: int) -> np.ndarray:
+    """Real SH basis without the DC term as in 3DGS, (..., 3) unit dirs -> (..., n)."""
+    x, y, z = d[..., 0], d[..., 1], d[..., 2]
+    out = [-C1 * y, C1 * z, -C1 * x]
+    if degree >= 2:
+        xx, yy, zz, xy, yz, xz = x * x, y * y, z * z, x * y, y * z, x * z
+        out += [C2[0] * xy, C2[1] * yz, C2[2] * (2 * zz - xx - yy), C2[3] * xz, C2[4] * (xx - yy)]
+    if degree >= 3:
+        out += [C3[0] * y * (3 * xx - yy), C3[1] * xy * z, C3[2] * y * (4 * zz - xx - yy),
+                C3[3] * z * (2 * zz - 3 * xx - 3 * yy), C3[4] * x * (4 * zz - xx - yy),
+                C3[5] * z * (xx - yy), C3[6] * x * (xx - 3 * yy)]
+    return np.stack(out, axis=-1)
+
+
+def bake_sh(pos: np.ndarray, dc: np.ndarray, rest: np.ndarray, cams: np.ndarray,
+            chunk: int = 100_000) -> np.ndarray:
+    """Colour (0..1) averaged over the directions from the training cameras.
+
+    SPZ v2 in Cesium carries only the DC term. Dropping the higher bands of a
+    trainer that put colour into them leaves dark speckles, so their mean over
+    the views goes into the base colour instead. ``rest`` is (N, 3, n) channel-major.
+    """
+    n = rest.shape[2]
+    degree = {3: 1, 8: 2, 15: 3}[n]
+    out = np.empty_like(dc)
+    for a in range(0, len(pos), chunk):
+        p = pos[a:a + chunk]
+        d = p[:, None, :] - cams[None, :, :]
+        d /= np.linalg.norm(d, axis=2, keepdims=True)
+        basis = sh_basis(d, degree).mean(axis=1)  # (m, n)
+        out[a:a + chunk] = dc[a:a + chunk] * SH_C0 + np.einsum("mcn,mn->mc", rest[a:a + chunk],
+                                                               basis)
+    return np.clip(out + 0.5, 0, 1)
+
+
 def proper_axis_maps() -> list[np.ndarray]:
     """The 24 signed axis permutations with determinant +1."""
     import itertools
@@ -272,7 +314,11 @@ def cmd_import(args: argparse.Namespace) -> None:
     quat = np.column_stack([g["rot_0"], g["rot_1"], g["rot_2"], g["rot_3"]])  # w, x, y, z
     quat /= np.linalg.norm(quat, axis=1, keepdims=True)
     dc = np.column_stack([g["f_dc_0"], g["f_dc_1"], g["f_dc_2"]])
-    colour = np.clip(dc * SH_C0 + 0.5, 0, 1)
+    n_rest = sum(1 for k in g if k.startswith("f_rest_"))
+    rest = None
+    if n_rest and not args.dc_only:
+        rest = np.stack([g[f"f_rest_{k}"] for k in range(n_rest)], axis=1).reshape(-1, 3,
+                                                                                   n_rest // 3)
     del g
 
     axes = np.eye(3)
@@ -289,7 +335,16 @@ def cmd_import(args: argparse.Namespace) -> None:
             & (alpha >= args.min_alpha) & (scale.max(axis=1) <= args.max_scale)
             & np.isfinite(pos).all(axis=1))
     stats = {"input": int(len(pos)), "in_crop": int(keep.sum())}
-    pos, alpha, scale, quat, colour = pos[keep], alpha[keep], scale[keep], quat[keep], colour[keep]
+    pos, alpha, scale, quat, dc = pos[keep], alpha[keep], scale[keep], quat[keep], dc[keep]
+    if rest is not None:
+        rest = rest[keep]
+        # SH live in the trainer's frame: views frame = axes @ trainer frame.
+        cams = np.array([v["pos"] for v in meta["views"]], dtype=np.float64)
+        cams = cams[np.linspace(0, len(cams) - 1, min(24, len(cams))).astype(int)]
+        colour = bake_sh(pos @ axes, dc, rest, cams @ axes)
+        del rest
+    else:
+        colour = np.clip(dc * SH_C0 + 0.5, 0, 1)
     if args.max_splats and len(pos) > args.max_splats:
         # Keep the splats that cover most: opacity times the two largest axes.
         s2 = np.sort(scale, axis=1)
@@ -331,6 +386,7 @@ def cmd_import(args: argparse.Namespace) -> None:
         "ply_sha256": hashlib.sha256(args.ply.read_bytes()).hexdigest(),
         "trainer": args.trainer,
         "axis_map": axes.astype(int).tolist(),
+        "sh_baked": not args.dc_only,
         "params": {"max_splats": args.max_splats, "margin": m, "min_alpha": args.min_alpha,
                    "max_scale": args.max_scale, "tiles": args.tiles, "embed": args.embed},
         "stats": stats,
@@ -362,6 +418,7 @@ def main(argv: list[str] | None = None) -> None:
     i.add_argument("--max-scale", type=float, default=4.0, help="drop splats larger than this (m)")
     i.add_argument("--seed", type=Path, help="sparse/0/points3D.txt: detect the trainer's axes")
     i.add_argument("--max-splats", type=int, default=0, help="keep the N most covering splats")
+    i.add_argument("--dc-only", action="store_true", help="ignore higher SH bands")
     i.add_argument("--tiles", type=int, default=1)
     i.add_argument("--embed", action="store_true", help="glTF JSON with embedded buffer (.json)")
     i.add_argument("--trainer", default="brush", help="recorded in the manifest")
