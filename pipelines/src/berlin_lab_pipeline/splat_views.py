@@ -222,6 +222,42 @@ def grid_to_yup(chain, centre: np.ndarray, origin_local: np.ndarray):
     return to_yup, M @ Rg, T
 
 
+def proper_axis_maps() -> list[np.ndarray]:
+    """The 24 signed axis permutations with determinant +1."""
+    import itertools
+
+    out = []
+    for perm in itertools.permutations(range(3)):
+        for signs in itertools.product((1, -1), repeat=3):
+            M = np.zeros((3, 3))
+            for r, (c, sg) in enumerate(zip(perm, signs, strict=True)):
+                M[r, c] = sg
+            if np.linalg.det(M) > 0:
+                out.append(M)
+    return out
+
+
+def detect_axes(pos: np.ndarray, seed: np.ndarray, sample: int = 20000) -> tuple[np.ndarray, float]:
+    """Axis map that brings trainer positions closest to the seed points (median NN distance)."""
+    from scipy.spatial import cKDTree
+
+    rng = np.random.default_rng(0)
+    pick = pos[rng.choice(len(pos), min(sample, len(pos)), replace=False)]
+    tree = cKDTree(seed)
+    best, best_d = np.eye(3), float("inf")
+    for M in proper_axis_maps():
+        d = float(np.median(tree.query(pick @ M.T, k=1)[0]))
+        if d < best_d:
+            best, best_d = M, d
+    return best, best_d
+
+
+def read_points3d(path: Path) -> np.ndarray:
+    rows = [ln.split()[1:4] for ln in path.read_text(encoding="utf-8").splitlines()
+            if ln and not ln.startswith("#")]
+    return np.array(rows, dtype=np.float64)
+
+
 def cmd_import(args: argparse.Namespace) -> None:
     from berlin_lab_pipeline.georef import build_chain
     from berlin_lab_pipeline.mesh_to_splats import write_tileset
@@ -237,14 +273,29 @@ def cmd_import(args: argparse.Namespace) -> None:
     quat /= np.linalg.norm(quat, axis=1, keepdims=True)
     dc = np.column_stack([g["f_dc_0"], g["f_dc_1"], g["f_dc_2"]])
     colour = np.clip(dc * SH_C0 + 0.5, 0, 1)
+    del g
+
+    axes = np.eye(3)
+    if args.seed:
+        axes, med = detect_axes(pos, read_points3d(args.seed))
+        print(f"axis map {axes.astype(int).tolist()}, median distance to seed {med:.3f} m")
+        if not np.allclose(axes, np.eye(3)):
+            pos = pos @ axes.T
+            quat = quat_mul(np.broadcast_to(rotmat_to_quat(axes), quat.shape), quat)
 
     m = args.margin
     keep = ((pos[:, 0] > crop[0] - m) & (pos[:, 0] < crop[2] + m)
             & (pos[:, 1] > crop[1] - m) & (pos[:, 1] < crop[3] + m)
             & (alpha >= args.min_alpha) & (scale.max(axis=1) <= args.max_scale)
             & np.isfinite(pos).all(axis=1))
-    stats = {"input": int(len(pos)), "kept": int(keep.sum())}
+    stats = {"input": int(len(pos)), "in_crop": int(keep.sum())}
     pos, alpha, scale, quat, colour = pos[keep], alpha[keep], scale[keep], quat[keep], colour[keep]
+    if args.max_splats and len(pos) > args.max_splats:
+        # Keep the splats that cover most: opacity times the two largest axes.
+        s2 = np.sort(scale, axis=1)
+        top = np.argsort(-(alpha * s2[:, 1] * s2[:, 2]))[: args.max_splats]
+        pos, alpha, scale, quat, colour = pos[top], alpha[top], scale[top], quat[top], colour[top]
+    stats["kept"] = int(len(pos))
 
     chain = build_chain()
     mid_z = float(np.median(pos[:, 2]))
@@ -279,8 +330,9 @@ def cmd_import(args: argparse.Namespace) -> None:
         "ply": str(args.ply),
         "ply_sha256": hashlib.sha256(args.ply.read_bytes()).hexdigest(),
         "trainer": args.trainer,
-        "params": {"margin": m, "min_alpha": args.min_alpha, "max_scale": args.max_scale,
-                   "tiles": args.tiles, "embed": args.embed},
+        "axis_map": axes.astype(int).tolist(),
+        "params": {"max_splats": args.max_splats, "margin": m, "min_alpha": args.min_alpha,
+                   "max_scale": args.max_scale, "tiles": args.tiles, "embed": args.embed},
         "stats": stats,
         "result": result,
     }
@@ -308,6 +360,8 @@ def main(argv: list[str] | None = None) -> None:
     i.add_argument("--margin", type=float, default=2.0, help="keep splats this far past the crop")
     i.add_argument("--min-alpha", type=float, default=0.03)
     i.add_argument("--max-scale", type=float, default=4.0, help="drop splats larger than this (m)")
+    i.add_argument("--seed", type=Path, help="sparse/0/points3D.txt: detect the trainer's axes")
+    i.add_argument("--max-splats", type=int, default=0, help="keep the N most covering splats")
     i.add_argument("--tiles", type=int, default=1)
     i.add_argument("--embed", action="store_true", help="glTF JSON with embedded buffer (.json)")
     i.add_argument("--trainer", default="brush", help="recorded in the manifest")
