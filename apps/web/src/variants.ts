@@ -20,7 +20,8 @@ export type TextureOption =
   | "flux2berlin"
   | "splatsberlin"
   | "hybrid"
-  | "hybridflux";
+  | "hybridflux"
+  | "hybridselect";
 export type LeavesOption = "auto" | "on" | "off";
 
 export interface Variant {
@@ -45,7 +46,8 @@ export type Feature =
   | "flux2berlin"
   | "splatsberlin"
   | "hybrid"
-  | "hybridflux";
+  | "hybridflux"
+  | "hybridselect";
 export type Features = Record<Feature, boolean>;
 
 export interface AxisOption {
@@ -181,6 +183,14 @@ export const AXES: readonly Axis[] = [
           "Test: Hybrid-Geometrie mit der FLUX.2-Textur; Äste und Blätter der Bäume sind generiert, Details können erfunden sein",
         needs: "hybridflux",
       },
+      {
+        value: "hybridselect",
+        label: "Hybrid + KI je Fläche",
+        fallback: "hybridflux",
+        title:
+          "Test: Hybrid-Geometrie, jede Fläche trägt genau ein KI-Bild (FLUX.2 Berlin) statt eines Mittelwerts aus allen Ansichten; schärfer, an Nähten Sprünge möglich, Details können erfunden sein",
+        needs: "hybridselect",
+      },
     ],
   },
   {
@@ -286,6 +296,12 @@ export const PRESETS: readonly Preset[] = [
     title: "Block Alte Nationalgalerie: LoD2-Hülle, Baummodelle und FLUX.2-Textur (Test)",
     variant: { ...BEST, texture: "hybridflux" },
   },
+  {
+    id: "hybridselect",
+    label: "KI je Fläche",
+    title: "Block Alte Nationalgalerie: Hybrid-Geometrie, je Fläche ein KI-Bild (Test)",
+    variant: { ...BEST, texture: "hybridselect" },
+  },
 ];
 
 export interface Comparison {
@@ -342,6 +358,18 @@ export const COMPARISONS: readonly Comparison[] = [
     label: "Hybrid ↔ Fotomesh (beide FLUX.2)",
     a: { ...BEST, texture: "hybridflux" },
     b: { ...BEST, texture: "flux2" },
+  },
+  {
+    id: "select-mix",
+    label: "KI je Fläche ↔ KI gemischt (Hybrid)",
+    a: { ...BEST, texture: "hybridselect" },
+    b: { ...BEST, texture: "hybridflux" },
+  },
+  {
+    id: "select-splats",
+    label: "KI je Fläche ↔ KI-Splats",
+    a: { ...BEST, texture: "hybridselect" },
+    b: { ...BEST, texture: "splatsberlin" },
   },
   {
     id: "hybrid-ai",

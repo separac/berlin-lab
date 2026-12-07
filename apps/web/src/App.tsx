@@ -72,6 +72,7 @@ const FEATURES: Features = {
   splatsberlin: config.splatsberlin !== null,
   hybrid: config.hybrid !== null,
   hybridflux: config.hybridflux !== null,
+  hybridselect: config.hybridselect !== null,
 };
 
 /** Tileset behind each texture option; null is the first tileset itself. */
@@ -87,6 +88,7 @@ const TEXTURE_SOURCE: Record<TextureOption, TilesetSource | null> = {
   splatsberlin: config.alt,
   hybrid: config.alt,
   hybridflux: config.alt,
+  hybridselect: config.alt,
 };
 
 /** Patch over the mesh for each texture option (bl-detail), null for none. */
@@ -101,6 +103,7 @@ const PATCH_SOURCE: Record<TextureOption, TilesetSource | null> = {
   splatsberlin: config.splatsberlin,
   hybrid: config.hybrid,
   hybridflux: config.hybridflux,
+  hybridselect: config.hybridselect,
 };
 
 const DEFAULT_VARIANT = normalize(config.shadows ? BEST : { ...BEST, shadow: "off" }, FEATURES);
@@ -647,6 +650,14 @@ export function App() {
             KI-verändert: Im Block Alte Nationalgalerie/Kolonnadenhof ersetzen Gaussian Splats das Mesh. Sie
             sind direkt auf 105 Ansichten trainiert, die FLUX.2 Klein mit Berlin-LoRA geschärft hat. Details
             sind plausibel, nicht gemessen; abseits der Trainingsblickwinkel können Schlieren auftreten. Test.
+          </div>
+        )}
+        {active.geometry !== "lod2" && textureShown === "hybridselect" && (
+          <div className="row small badge">
+            KI-verändert: Hybrid-Geometrie (LoD2, Laserscan 2025, Fotomesh bei Säulen und Vorbauten), jede
+            Fläche trägt genau eines der 105 Bilder, die FLUX.2 Klein mit Berlin-LoRA geschärft hat, statt
+            eines Mittelwerts. Details plausibel, nicht gemessen; an Nähten zwischen zwei Bildern sind Sprünge
+            möglich. Test.
           </div>
         )}
         {active.geometry !== "lod2" && ["hybrid", "hybridflux"].includes(textureShown) && (

@@ -25,6 +25,7 @@ const ALL: Features = {
   splatsberlin: true,
   hybrid: true,
   hybridflux: true,
+  hybridselect: true,
 };
 const MESH_ONLY: Features = {
   lod2: false,
@@ -39,6 +40,7 @@ const MESH_ONLY: Features = {
   splatsberlin: false,
   hybrid: false,
   hybridflux: false,
+  hybridselect: false,
 };
 
 describe("variants", () => {
