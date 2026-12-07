@@ -13,7 +13,10 @@
     "hardware": "Mac mini M4, 16 GB",
     "command": "brush_app splat-data --total-steps 30000 --export-every 5000 --max-resolution 1024 --max-splats 5000000 --eval-every 1000000",
     "seconds": 10636,
-    "seconds_per_1000_steps": {"start": 115, "after_splat_cap": "380-420"},
+    "seconds_per_1000_steps": {
+      "start": 115,
+      "after_splat_cap": "380-420"
+    },
     "splats": 5000000,
     "sh_degree": 3,
     "ply_bytes": 1180000000,
@@ -25,9 +28,19 @@
     "median_distance_to_seed_m": 0.246,
     "in_crop": 3722958,
     "variants": [
-      {"splats": 335000, "content_bytes": 8496351},
-      {"splats": 1500000, "content_bytes": 37880324, "published": "tiles/detail-3912_58200/splats-berlin (4 tiles)"},
-      {"splats": 3722958, "content_bytes": 93482638}
+      {
+        "splats": 335000,
+        "content_bytes": 8496351
+      },
+      {
+        "splats": 1500000,
+        "content_bytes": 37880324,
+        "published": "tiles/detail-3912_58200/splats-berlin (4 tiles)"
+      },
+      {
+        "splats": 3722958,
+        "content_bytes": 93482638
+      }
     ],
     "seconds": 32,
     "peak_memory_gb": 6.1
@@ -38,5 +51,14 @@
     "About 28 % of splats are near black (luminance < 0.15), unchanged by baking SH bands; looks like floaters/inconsistency, not a colour bug.",
     "Thinning to 335k splats makes it clearly worse; 1.5M is close to the full set."
   ],
-  "verdict": "open, Caspar's judgement pending"
+  "verdict": "open, Caspar's judgement pending",
+  "round1": {
+    "date": "2026-12-07",
+    "method": "splat renders of the 105 views (Cesium headless, 4 browsers, ~70 min) composited over mesh renders outside the block, FLUX.2 Klein + Berlin LoRA again (4 h 07 min, 140 s/image), Brush 20000 steps (1 h 42 min), import 2.5M splats, min-alpha 0.01, 3x3 tiles",
+    "in_crop": 3905952,
+    "kept": 2500000,
+    "content_bytes": 62418740,
+    "published": "tiles/detail-3912_58200/splats-berlin (replaces round 0)",
+    "observation": "Close views cleaner (windows, ashlar more coherent, warmer colour), aerial views only slightly better; still grimy, consistency round helps but does not solve it."
+  }
 }
