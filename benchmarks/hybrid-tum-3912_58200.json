@@ -121,5 +121,60 @@
   "Boden unter den Kronen: Luftbild mit gefüllten Kronen, wirkt noch fleckig; Kandidat für Inpainting.",
   "Wände ohne Ansicht und ohne Fotomesh dahinter bekommen die Farbe der nächsten gesehenen Wand (rund 18 % der Texel, meist außerhalb des Blocks)."
  ],
- "cost_eur": 0
+ "cost_eur": 0,
+ "trellis_b062": {
+  "date": "2026-12-07",
+  "experiment": "E-AI-12",
+  "model": {
+   "tool": "TRELLIS.2-4B via trellis2mlx 449bfbc",
+   "machine": "Mac mini M4 16 GB",
+   "inputs": "3 FLUX.2-Berlin views",
+   "seconds_per_run": 780,
+   "memory_gb": 21.5,
+   "faces": 482000
+  },
+  "fit": {
+   "scale": [
+    0.994,
+    1.135,
+    1.094
+   ],
+   "shift_m": [
+    0.22,
+    -0.56,
+    -4.0
+   ],
+   "median_m": 1.293,
+   "model_length_m": 64.3,
+   "footprint_m": [
+    76.5,
+    32.2
+   ],
+   "model_faces_after_decimation": 79998,
+   "shell_faces_removed": 2292
+  },
+  "bake_default_tol": {
+   "faces": 101795,
+   "texels": 10653388,
+   "texels_from_views": 5899694,
+   "texels_fallback_original_or_ortho": 2226244,
+   "texels_fallback_nearest_wall": 2527450,
+   "coverage": 0.5538,
+   "views_used": 105,
+   "seconds": 826.4
+  },
+  "bake_front_tol_2m": {
+   "faces": 101795,
+   "texels": 10653388,
+   "texels_from_views": 7403313,
+   "texels_fallback_original_or_ortho": 1225235,
+   "texels_fallback_nearest_wall": 2024840,
+   "coverage": 0.6949,
+   "views_used": 105,
+   "seconds": 832.5
+  },
+  "artifact_tile_bytes": 5865186,
+  "tile_options": "--max-texture 3072 --meshopt",
+  "verdict": "Glasdach sauberer, Fassaden etwas ruhiger; Säulen weich, Treppe fehlt im Modell; kein klarer Gewinn gegenüber select"
+ }
 }

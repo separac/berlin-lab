@@ -239,6 +239,16 @@ Nach funktionierender Mesh-Pipeline: 3 bis 5 Orte aus eigenen Aufnahmen als Spla
 
 **Aufgaben:** B-061.
 
+### E-AI-12 – Prinzip umdrehen: KI-Bild je Fläche und KI-3D-Modell
+
+**Frage:** Wird es schärfer, wenn die KI-Bilder die Wahrheit sind und die Geometrie nur stützt, statt dass Backen oder Splats widersprüchliche Ansichten mitteln?
+
+**Methode:** (a) `bl-hybrid bake --select`: jede Fläche der Hybrid-Hülle trägt genau eine der 105 KI-Ansichten, geglättet und mit Helligkeitsabgleich. (b) TRELLIS.2-4B (MLX) baut die Alte Nationalgalerie aus drei KI-Ansichten, `scripts/i23d_fit.py` passt das Modell auf LoD2 und Fotomesh ein, dann (a) darauf. Vergleich an festen Ansichten und im Viewer.
+
+**Schwelle:** Kein Gate. Weiterverfolgen, wenn Caspar eine Variante klar schärfer findet als „Hybrid + FLUX.2“ und die Nähte nicht stören.
+
+**Aufgaben:** B-062.
+
 ## Standardformat für einen Versuch
 
     ID:

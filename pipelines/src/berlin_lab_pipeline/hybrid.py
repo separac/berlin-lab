@@ -1028,7 +1028,7 @@ def cmd_bake(args: argparse.Namespace) -> None:
             # one-sided: in front by at most 0.35 m, behind by up to --old-tol
             dz = old_depth[oy, ox] - zi
             tight = np.abs(dz) < np.maximum(0.08, 0.006 * zi)
-            loose = (dz > -0.35) & (dz < np.maximum(args.old_tol, 0.012 * zi))
+            loose = (dz > -args.front_tol) & (dz < np.maximum(args.old_tol, 0.012 * zi))
             vis_old = np.where(src_t[ii] == SOURCE_MESH, tight, loose)
             ii = ii[vis_new & vis_old]
             viewdir = cam.pos - pos[ii]
@@ -1118,7 +1118,8 @@ def cmd_bake(args: argparse.Namespace) -> None:
                   "enhancer": args.enhancer},
         "parameters": {"texel_m": round(texel_m, 4), "atlas": list(size),
                        "sharpness": args.sharpness, "transfer_m": args.transfer,
-                       "old_depth_tol_m": args.old_tol, "select": args.select,
+                       "old_depth_tol_m": args.old_tol, "front_tol_m": args.front_tol,
+                       "select": args.select,
                        "smooth": args.smooth, "smooth_weight": args.smooth_weight},
         "result": {"faces": int(len(F)), "texels": int(len(pos)),
                    "texels_from_views": int(covered.sum()),
@@ -1234,6 +1235,8 @@ def main(argv: list[str] | None = None) -> None:
                    help="search distance for the original texture behind LoD2, m")
     b.add_argument("--old-tol", type=float, default=1.2,
                    help="how far the old surface may lie behind a LoD2 texel, m")
+    b.add_argument("--front-tol", type=float, default=0.35,
+                   help="new surface may lie this far in front of the old render, m")
     b.add_argument("--select", action="store_true",
                    help="one view per face instead of a weighted mix (B-062)")
     b.add_argument("--smooth", type=int, default=8, help="--select: smoothing rounds")

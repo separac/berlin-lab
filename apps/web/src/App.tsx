@@ -73,6 +73,7 @@ const FEATURES: Features = {
   hybrid: config.hybrid !== null,
   hybridflux: config.hybridflux !== null,
   hybridselect: config.hybridselect !== null,
+  hybridtrellis: config.hybridtrellis !== null,
 };
 
 /** Tileset behind each texture option; null is the first tileset itself. */
@@ -89,6 +90,7 @@ const TEXTURE_SOURCE: Record<TextureOption, TilesetSource | null> = {
   hybrid: config.alt,
   hybridflux: config.alt,
   hybridselect: config.alt,
+  hybridtrellis: config.alt,
 };
 
 /** Patch over the mesh for each texture option (bl-detail), null for none. */
@@ -104,6 +106,7 @@ const PATCH_SOURCE: Record<TextureOption, TilesetSource | null> = {
   hybrid: config.hybrid,
   hybridflux: config.hybridflux,
   hybridselect: config.hybridselect,
+  hybridtrellis: config.hybridtrellis,
 };
 
 const DEFAULT_VARIANT = normalize(config.shadows ? BEST : { ...BEST, shadow: "off" }, FEATURES);
@@ -658,6 +661,13 @@ export function App() {
             Fläche trägt genau eines der 105 Bilder, die FLUX.2 Klein mit Berlin-LoRA geschärft hat, statt
             eines Mittelwerts. Details plausibel, nicht gemessen; an Nähten zwischen zwei Bildern sind Sprünge
             möglich. Test.
+          </div>
+        )}
+        {active.geometry !== "lod2" && textureShown === "hybridtrellis" && (
+          <div className="row small badge">
+            KI-verändert: Die Alte Nationalgalerie ist ein KI-3D-Modell (TRELLIS.2 aus drei FLUX.2-Ansichten),
+            auf LoD2 und Fotomesh eingepasst; die Freitreppe stammt aus dem Bestand. Jede Fläche trägt eines
+            der 105 KI-Bilder. Form und Details plausibel, nicht gemessen. Test.
           </div>
         )}
         {active.geometry !== "lod2" && ["hybrid", "hybridflux"].includes(textureShown) && (

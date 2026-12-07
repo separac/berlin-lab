@@ -21,7 +21,8 @@ export type TextureOption =
   | "splatsberlin"
   | "hybrid"
   | "hybridflux"
-  | "hybridselect";
+  | "hybridselect"
+  | "hybridtrellis";
 export type LeavesOption = "auto" | "on" | "off";
 
 export interface Variant {
@@ -47,7 +48,8 @@ export type Feature =
   | "splatsberlin"
   | "hybrid"
   | "hybridflux"
-  | "hybridselect";
+  | "hybridselect"
+  | "hybridtrellis";
 export type Features = Record<Feature, boolean>;
 
 export interface AxisOption {
@@ -191,6 +193,14 @@ export const AXES: readonly Axis[] = [
           "Test: Hybrid-Geometrie, jede Fläche trägt genau ein KI-Bild (FLUX.2 Berlin) statt eines Mittelwerts aus allen Ansichten; schärfer, an Nähten Sprünge möglich, Details können erfunden sein",
         needs: "hybridselect",
       },
+      {
+        value: "hybridtrellis",
+        label: "Hybrid + TRELLIS",
+        fallback: "hybridselect",
+        title:
+          "Test: wie Hybrid + KI je Fläche, aber die Alte Nationalgalerie selbst ist ein KI-3D-Modell (TRELLIS.2 aus drei KI-Bildern), eingepasst auf LoD2 und Fotomesh; Form plausibel, nicht gemessen, Freitreppe aus dem Bestand",
+        needs: "hybridtrellis",
+      },
     ],
   },
   {
@@ -302,6 +312,12 @@ export const PRESETS: readonly Preset[] = [
     title: "Block Alte Nationalgalerie: Hybrid-Geometrie, je Fläche ein KI-Bild (Test)",
     variant: { ...BEST, texture: "hybridselect" },
   },
+  {
+    id: "hybridtrellis",
+    label: "TRELLIS",
+    title: "Block Alte Nationalgalerie: Gebäude als KI-3D-Modell (TRELLIS.2), je Fläche ein KI-Bild (Test)",
+    variant: { ...BEST, texture: "hybridtrellis" },
+  },
 ];
 
 export interface Comparison {
@@ -364,6 +380,12 @@ export const COMPARISONS: readonly Comparison[] = [
     label: "KI je Fläche ↔ KI gemischt (Hybrid)",
     a: { ...BEST, texture: "hybridselect" },
     b: { ...BEST, texture: "hybridflux" },
+  },
+  {
+    id: "trellis-select",
+    label: "TRELLIS ↔ KI je Fläche",
+    a: { ...BEST, texture: "hybridtrellis" },
+    b: { ...BEST, texture: "hybridselect" },
   },
   {
     id: "select-splats",
