@@ -115,6 +115,7 @@ def main() -> None:
         Image.fromarray((inp * 255 + 0.5).astype(np.uint8)).save(src)
         img = run("flux2", model, src, args)
         img.save(str(args.out / "outputs" / f"{name}.png"))
+        img = getattr(img, "image", img)  # newer mflux returns a GeneratedImage wrapper
         enh = np.asarray(img.convert("RGB").resize(texmap.shape[::-1], Image.LANCZOS),
                          dtype=np.float32) / 255.0
         g = gain_from_overlap(enh, inp, texmap, written)
