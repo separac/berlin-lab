@@ -68,8 +68,12 @@ const FEATURES: Features = {
   block: config.block !== null,
   seedvr2: config.seedvr2 !== null,
   flux2: config.flux2 !== null,
+  flux2berlin: config.flux2berlin !== null,
+  splatsberlin: config.splatsberlin !== null,
   hybrid: config.hybrid !== null,
   hybridflux: config.hybridflux !== null,
+  hybridselect: config.hybridselect !== null,
+  hybridtrellis: config.hybridtrellis !== null,
 };
 
 /** Tileset behind each texture option; null is the first tileset itself. */
@@ -81,8 +85,12 @@ const TEXTURE_SOURCE: Record<TextureOption, TilesetSource | null> = {
   block: config.alt,
   seedvr2: config.alt,
   flux2: config.alt,
+  flux2berlin: config.alt,
+  splatsberlin: config.alt,
   hybrid: config.alt,
   hybridflux: config.alt,
+  hybridselect: config.alt,
+  hybridtrellis: config.alt,
 };
 
 /** Patch over the mesh for each texture option (bl-detail), null for none. */
@@ -93,8 +101,12 @@ const PATCH_SOURCE: Record<TextureOption, TilesetSource | null> = {
   block: config.block,
   seedvr2: config.seedvr2,
   flux2: config.flux2,
+  flux2berlin: config.flux2berlin,
+  splatsberlin: config.splatsberlin,
   hybrid: config.hybrid,
   hybridflux: config.hybridflux,
+  hybridselect: config.hybridselect,
+  hybridtrellis: config.hybridtrellis,
 };
 
 const DEFAULT_VARIANT = normalize(config.shadows ? BEST : { ...BEST, shadow: "off" }, FEATURES);
@@ -622,13 +634,40 @@ export function App() {
             können erfunden sein. Test, keine Messung.
           </div>
         )}
-        {active.geometry !== "lod2" && ["block", "seedvr2", "flux2"].includes(textureShown) && (
+        {active.geometry !== "lod2" &&
+          ["block", "seedvr2", "flux2", "flux2berlin"].includes(textureShown) && (
+            <div className="row small badge">
+              {textureShown === "block"
+                ? "Block Alte Nationalgalerie/Kolonnadenhof: Textur ohne KI neu in 5 cm gebacken, als fairer Vergleich zu den KI-Varianten."
+                : `KI-verändert: Im Block Alte Nationalgalerie/Kolonnadenhof hat ${
+                    textureShown === "seedvr2"
+                      ? "SeedVR2"
+                      : textureShown === "flux2berlin"
+                        ? "FLUX.2 Klein mit Berlin-LoRA (gelernt aus 18 Paaren Render/Foto dieses Ortes)"
+                        : "FLUX.2 Klein"
+                  } 105 gerenderte Ansichten geschärft, das Ergebnis ist in die Textur zurückgebacken. Details sind plausibel, nicht gemessen. Test.`}
+            </div>
+          )}
+        {active.geometry !== "lod2" && textureShown === "splatsberlin" && (
           <div className="row small badge">
-            {textureShown === "block"
-              ? "Block Alte Nationalgalerie/Kolonnadenhof: Textur ohne KI neu in 5 cm gebacken, als fairer Vergleich zu den KI-Varianten."
-              : `KI-verändert: Im Block Alte Nationalgalerie/Kolonnadenhof hat ${
-                  textureShown === "seedvr2" ? "SeedVR2" : "FLUX.2 Klein"
-                } 105 gerenderte Ansichten geschärft, das Ergebnis ist in die Textur zurückgebacken. Details sind plausibel, nicht gemessen. Test.`}
+            KI-verändert: Im Block Alte Nationalgalerie/Kolonnadenhof ersetzen Gaussian Splats das Mesh. Sie
+            sind direkt auf 105 Ansichten trainiert, die FLUX.2 Klein mit Berlin-LoRA geschärft hat. Details
+            sind plausibel, nicht gemessen; abseits der Trainingsblickwinkel können Schlieren auftreten. Test.
+          </div>
+        )}
+        {active.geometry !== "lod2" && textureShown === "hybridselect" && (
+          <div className="row small badge">
+            KI-verändert: Hybrid-Geometrie (LoD2, Laserscan 2025, Fotomesh bei Säulen und Vorbauten), jede
+            Fläche trägt genau eines der 105 Bilder, die FLUX.2 Klein mit Berlin-LoRA geschärft hat, statt
+            eines Mittelwerts. Details plausibel, nicht gemessen; an Nähten zwischen zwei Bildern sind Sprünge
+            möglich. Test.
+          </div>
+        )}
+        {active.geometry !== "lod2" && textureShown === "hybridtrellis" && (
+          <div className="row small badge">
+            KI-verändert: Die Alte Nationalgalerie ist ein KI-3D-Modell (TRELLIS.2 aus drei FLUX.2-Ansichten),
+            auf LoD2 und Fotomesh eingepasst; die Freitreppe stammt aus dem Bestand. Jede Fläche trägt eines
+            der 105 KI-Bilder. Form und Details plausibel, nicht gemessen. Test.
           </div>
         )}
         {active.geometry !== "lod2" && ["hybrid", "hybridflux"].includes(textureShown) && (

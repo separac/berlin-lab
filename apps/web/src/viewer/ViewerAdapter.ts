@@ -373,14 +373,18 @@ export class ViewerAdapter {
       let pending = this.patches.get(source.url);
       if (!pending) {
         pending = this.loadTileset(source).then((t) => {
-          const ring = (t.extras as { clipPolygon?: number[][] } | undefined)?.clipPolygon;
+          const extras = t.extras as { clipPolygon?: number[][]; splats?: boolean } | undefined;
+          const ring = extras?.clipPolygon;
           if (!ring || ring.length < 3) throw new Error(`${source.label}: tileset ohne extras.clipPolygon`);
           const positions = Cartesian3.fromDegreesArray(ring.flat());
           // The patch itself is clipped to the inside, so faces reaching over the outline do not overlap.
-          t.clippingPolygons = new ClippingPolygonCollection({
-            polygons: [new ClippingPolygon({ positions })],
-            inverse: true,
-          });
+          // Splat patches are cropped in the pipeline; clipping is not applied to splat primitives.
+          if (!extras?.splats) {
+            t.clippingPolygons = new ClippingPolygonCollection({
+              polygons: [new ClippingPolygon({ positions })],
+              inverse: true,
+            });
+          }
           this.patchOutline = positions;
           this.patchTilesets.push(t);
           return this.loadCompanions(t, source).then(() => t);

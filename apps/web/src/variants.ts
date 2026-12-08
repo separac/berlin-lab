@@ -11,7 +11,18 @@
 export type ShadowOption = "lod2" | "mesh" | "off";
 export type GeometryOption = "mesh" | "splats" | "lod2";
 export type TextureOption =
-  "original" | "delit" | "ai" | "block" | "seedvr2" | "flux2" | "hybrid" | "hybridflux";
+  | "original"
+  | "delit"
+  | "ai"
+  | "block"
+  | "seedvr2"
+  | "flux2"
+  | "flux2berlin"
+  | "splatsberlin"
+  | "hybrid"
+  | "hybridflux"
+  | "hybridselect"
+  | "hybridtrellis";
 export type LeavesOption = "auto" | "on" | "off";
 
 export interface Variant {
@@ -25,7 +36,20 @@ export type AxisKey = keyof Variant;
 
 /** Data that is loaded for this build (from the URL configuration). */
 export type Feature =
-  "lod2" | "splats" | "alt" | "ai" | "trees" | "block" | "seedvr2" | "flux2" | "hybrid" | "hybridflux";
+  | "lod2"
+  | "splats"
+  | "alt"
+  | "ai"
+  | "trees"
+  | "block"
+  | "seedvr2"
+  | "flux2"
+  | "flux2berlin"
+  | "splatsberlin"
+  | "hybrid"
+  | "hybridflux"
+  | "hybridselect"
+  | "hybridtrellis";
 export type Features = Record<Feature, boolean>;
 
 export interface AxisOption {
@@ -130,6 +154,22 @@ export const AXES: readonly Axis[] = [
         needs: "flux2",
       },
       {
+        value: "flux2berlin",
+        label: "KI FLUX.2 Berlin",
+        fallback: "flux2",
+        title:
+          "Test: wie KI FLUX.2, aber mit einer LoRA, die auf Paaren aus Fotomesh-Render und echtem Foto dieses Ortes trainiert ist (Berlin-Restorer); Details können erfunden sein",
+        needs: "flux2berlin",
+      },
+      {
+        value: "splatsberlin",
+        label: "KI-Splats Berlin",
+        fallback: "flux2berlin",
+        title:
+          "Test: Gaussian Splats, direkt auf den 105 KI-Ansichten (FLUX.2 Berlin) mit ihren Kameras trainiert statt aufs Mesh gebacken; Details können erfunden sein",
+        needs: "splatsberlin",
+      },
+      {
         value: "hybrid",
         label: "Hybrid",
         fallback: "block",
@@ -144,6 +184,22 @@ export const AXES: readonly Axis[] = [
         title:
           "Test: Hybrid-Geometrie mit der FLUX.2-Textur; Äste und Blätter der Bäume sind generiert, Details können erfunden sein",
         needs: "hybridflux",
+      },
+      {
+        value: "hybridselect",
+        label: "Hybrid + KI je Fläche",
+        fallback: "hybridflux",
+        title:
+          "Test: Hybrid-Geometrie, jede Fläche trägt genau ein KI-Bild (FLUX.2 Berlin) statt eines Mittelwerts aus allen Ansichten; schärfer, an Nähten Sprünge möglich, Details können erfunden sein",
+        needs: "hybridselect",
+      },
+      {
+        value: "hybridtrellis",
+        label: "Hybrid + TRELLIS",
+        fallback: "hybridselect",
+        title:
+          "Test: wie Hybrid + KI je Fläche, aber die Alte Nationalgalerie selbst ist ein KI-3D-Modell (TRELLIS.2 aus drei KI-Bildern), eingepasst auf LoD2 und Fotomesh; Form plausibel, nicht gemessen, Freitreppe aus dem Bestand",
+        needs: "hybridtrellis",
       },
     ],
   },
@@ -233,10 +289,34 @@ export const PRESETS: readonly Preset[] = [
     variant: { ...BEST, texture: "flux2" },
   },
   {
+    id: "restorer",
+    label: "KI Berlin",
+    title: "Block Alte Nationalgalerie mit FLUX.2 und Berlin-Restorer-LoRA (Test)",
+    variant: { ...BEST, texture: "flux2berlin" },
+  },
+  {
+    id: "splatsberlin",
+    label: "KI-Splats",
+    title: "Block Alte Nationalgalerie als Splats aus den KI-Ansichten (Test)",
+    variant: { ...BEST, texture: "splatsberlin" },
+  },
+  {
     id: "hybrid",
     label: "Hybrid",
     title: "Block Alte Nationalgalerie: LoD2-Hülle, Baummodelle und FLUX.2-Textur (Test)",
     variant: { ...BEST, texture: "hybridflux" },
+  },
+  {
+    id: "hybridselect",
+    label: "KI je Fläche",
+    title: "Block Alte Nationalgalerie: Hybrid-Geometrie, je Fläche ein KI-Bild (Test)",
+    variant: { ...BEST, texture: "hybridselect" },
+  },
+  {
+    id: "hybridtrellis",
+    label: "TRELLIS",
+    title: "Block Alte Nationalgalerie: Gebäude als KI-3D-Modell (TRELLIS.2), je Fläche ein KI-Bild (Test)",
+    variant: { ...BEST, texture: "hybridtrellis" },
   },
 ];
 
@@ -272,10 +352,46 @@ export const COMPARISONS: readonly Comparison[] = [
     b: { ...BEST, texture: "flux2" },
   },
   {
+    id: "detail-restorer",
+    label: "KI-Detail: FLUX.2 Berlin ↔ FLUX.2",
+    a: { ...BEST, texture: "flux2berlin" },
+    b: { ...BEST, texture: "flux2" },
+  },
+  {
+    id: "splats-restorer",
+    label: "KI-Splats ↔ KI FLUX.2 Berlin gebacken",
+    a: { ...BEST, texture: "splatsberlin" },
+    b: { ...BEST, texture: "flux2berlin" },
+  },
+  {
+    id: "restorer-block",
+    label: "KI-Detail FLUX.2 Berlin ↔ ohne KI",
+    a: { ...BEST, texture: "flux2berlin" },
+    b: { ...BEST, texture: "block" },
+  },
+  {
     id: "hybrid-geometry",
     label: "Hybrid ↔ Fotomesh (beide FLUX.2)",
     a: { ...BEST, texture: "hybridflux" },
     b: { ...BEST, texture: "flux2" },
+  },
+  {
+    id: "select-mix",
+    label: "KI je Fläche ↔ KI gemischt (Hybrid)",
+    a: { ...BEST, texture: "hybridselect" },
+    b: { ...BEST, texture: "hybridflux" },
+  },
+  {
+    id: "trellis-select",
+    label: "TRELLIS ↔ KI je Fläche",
+    a: { ...BEST, texture: "hybridtrellis" },
+    b: { ...BEST, texture: "hybridselect" },
+  },
+  {
+    id: "select-splats",
+    label: "KI je Fläche ↔ KI-Splats",
+    a: { ...BEST, texture: "hybridselect" },
+    b: { ...BEST, texture: "splatsberlin" },
   },
   {
     id: "hybrid-ai",

@@ -219,6 +219,36 @@ Nach funktionierender Mesh-Pipeline: 3 bis 5 Orte aus eigenen Aufnahmen als Spla
 
 **Aufgaben:** B-059.
 
+### E-AI-10 – Berlin-Restorer (LoRA aus Paaren Render/Foto)
+
+**Frage:** Erfindet FLUX.2 Klein weniger und trifft den Ort besser, wenn eine LoRA auf Paaren aus Fotomesh-Render und echtem Foto derselben Kamera trainiert ist?
+
+**Methode:** `bl-restorer bank/align/pairs` auf Fotos von Wikimedia Commons und Panoramax rund um die Alte Nationalgalerie, LoRA per `mflux-train` auf dem Mac mini, Messung auf zurückgehaltenen Fotos (`bl-restorer evaluate`, LPIPS und L1 gegen das Foto) für Render, FLUX.2 und FLUX.2 mit LoRA; danach dieselben 105 Ansichten wie in E-AI-7, zurückgebacken, A/B im Viewer gegen „KI FLUX.2“.
+
+**Schwelle:** Kein Gate. Weiterverfolgen, wenn LPIPS mit LoRA niedriger ist als ohne und Caspar im Viewer die LoRA-Variante an mindestens zwei von drei Ansichten vorzieht.
+
+**Aufgaben:** B-060.
+
+### E-AI-11 – Splats aus den KI-Ansichten
+
+**Frage:** Kommt die Bildqualität der KI-Ansichten (E-AI-10) in 3D an, wenn Gaussian Splats direkt auf den Ansichten mit bekannten Kameras trainiert werden statt aufs Fotomesh gebacken?
+
+**Methode:** `bl-splat-views export` (105 KI-Ansichten, exakte Kameras, Startpunkte aus der Render-Tiefe), Training mit Brush auf dem Mac mini, `bl-splat-views import` zu einem SPZ-Tileset; A/B im Viewer gegen „KI FLUX.2 Berlin“ (gebacken) aus denselben und aus neuen Blickwinkeln.
+
+**Schwelle:** Kein Gate. Weiterverfolgen, wenn Caspar die Splats aus Trainingsblickwinkeln klar vorzieht und abseits davon keine störenden Schlieren sieht; Datei unter 30 MB für den Block.
+
+**Aufgaben:** B-061.
+
+### E-AI-12 – Prinzip umdrehen: KI-Bild je Fläche und KI-3D-Modell
+
+**Frage:** Wird es schärfer, wenn die KI-Bilder die Wahrheit sind und die Geometrie nur stützt, statt dass Backen oder Splats widersprüchliche Ansichten mitteln?
+
+**Methode:** (a) `bl-hybrid bake --select`: jede Fläche der Hybrid-Hülle trägt genau eine der 105 KI-Ansichten, geglättet und mit Helligkeitsabgleich. (b) TRELLIS.2-4B (MLX) baut die Alte Nationalgalerie aus drei KI-Ansichten, `scripts/i23d_fit.py` passt das Modell auf LoD2 und Fotomesh ein, dann (a) darauf. Vergleich an festen Ansichten und im Viewer.
+
+**Schwelle:** Kein Gate. Weiterverfolgen, wenn Caspar eine Variante klar schärfer findet als „Hybrid + FLUX.2“ und die Nähte nicht stören.
+
+**Aufgaben:** B-062, B-063 (schrittweises Texturieren als Variante c).
+
 ## Standardformat für einen Versuch
 
     ID:

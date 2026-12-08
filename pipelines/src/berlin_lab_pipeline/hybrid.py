@@ -858,6 +858,68 @@ def colour_match(src: np.ndarray, ref: np.ndarray) -> tuple[np.ndarray, np.ndarr
     return gain, mr - gain * ms
 
 
+
+def select_views(score: np.ndarray, faces: np.ndarray, iters: int = 8,
+                 weight: float = 0.3) -> np.ndarray:
+    """One view per face (B-062): best coverage, smoothed so neighbours share a view.
+
+    ``score`` is (faces, views). A few rounds of iterated conditional modes with a
+    Potts term over faces that share a corner: each face takes the view maximising
+    its normalised score plus ``weight`` times the share of neighbours with that view.
+    """
+    norm = score / np.maximum(score.max(axis=1, keepdims=True), 1e-9)
+    labels = score.argmax(axis=1)
+    if iters <= 0:
+        return labels
+    # face adjacency through shared vertices
+    nf = len(faces)
+    fv = np.repeat(np.arange(nf), 3)
+    vv = faces.reshape(-1)
+    order = np.argsort(vv, kind="stable")
+    vv, fv = vv[order], fv[order]
+    starts = np.flatnonzero(np.r_[True, vv[1:] != vv[:-1]])
+    pairs = []
+    for a, b in zip(starts, np.r_[starts[1:], len(vv)], strict=True):
+        group = fv[a:b]
+        if len(group) > 1:
+            g1, g2 = np.meshgrid(group, group)
+            m = g1 != g2
+            pairs.append(np.column_stack([g1[m], g2[m]]))
+    if not pairs:
+        return labels
+    edges = np.unique(np.vstack(pairs), axis=0)
+    deg = np.bincount(edges[:, 0], minlength=nf).astype(np.float32)
+    has = norm > 0
+    for _ in range(iters):
+        votes = np.zeros_like(norm)
+        np.add.at(votes, (edges[:, 0], labels[edges[:, 1]]), 1.0)
+        votes /= np.maximum(deg[:, None], 1)
+        total = np.where(has, norm + weight * votes, -np.inf)
+        new = total.argmax(axis=1)
+        new[~has.any(axis=1)] = labels[~has.any(axis=1)]
+        if np.array_equal(new, labels):
+            break
+        labels = new
+    return labels
+
+
+def level_seams(sel: np.ndarray, view: np.ndarray, blend: np.ndarray,
+                covered: np.ndarray) -> np.ndarray:
+    """Even out exposure between the chosen views: per view a per-channel gain that
+    brings its texels' mean onto the blended mean there (detail stays from one view)."""
+    out = sel.astype(np.float64).copy()
+    for v in np.unique(view[covered & (view >= 0)]):
+        m = covered & (view == v)
+        if m.sum() < 50:
+            continue
+        gain = np.clip(blend[m].mean(axis=0) / np.maximum(out[m].mean(axis=0), 1e-4),
+                       0.8, 1.25)
+        out[m] *= gain
+    missing = covered & (view < 0)
+    out[missing] = blend[missing]
+    return np.clip(out, 0, 1)
+
+
 def cmd_bake(args: argparse.Namespace) -> None:
     import trimesh
     from PIL import Image
@@ -932,60 +994,96 @@ def cmd_bake(args: argparse.Namespace) -> None:
     have |= up
     print(f"fallback: original/ortho {have.mean():.1%} {time.time() - t0:.0f}s", flush=True)
 
+    img_dir = args.enhanced or (args.views / "views")
+
+    def view_samples():
+        """Per view: visible texel indices, their weight and colour."""
+        for vi, v in enumerate(vdoc["views"]):
+            src = None
+            for ext in (".png", ".jpg", ".jpeg", ".webp"):
+                cands = sorted(p for p in img_dir.glob(f"{v['name']}*{ext}")
+                               if "_depth" not in p.name)
+                if cands:
+                    src = cands[0]
+                    break
+            if src is None:
+                continue
+            cam0 = Camera.from_json(v)
+            enh = np.asarray(Image.open(src).convert("RGB"), dtype=np.float32) / 255.0
+            cam = cam0.scaled(enh.shape[1], enh.shape[0])
+            old_depth = np.load(args.views / "views" / f"{v['name']}_depth.npy").astype(
+                np.float32)
+            new_depth = depth_map(nray, cam0.scaled(cam0.width // 2, cam0.height // 2))
+            px, py, z = cam.project(pos)
+            ok = (z > 0.5) & (px >= 0) & (px < cam.width) & (py >= 0) & (py < cam.height)
+            ii = np.nonzero(ok)[0]
+            ox = np.clip((px[ii] * cam0.width / cam.width).astype(int), 0, cam0.width - 1)
+            oy = np.clip((py[ii] * cam0.height / cam.height).astype(int), 0, cam0.height - 1)
+            nx_, ny_ = ox // 2, oy // 2
+            zi = z[ii]
+            vis_new = zi - new_depth[ny_, nx_] < np.maximum(0.1, 0.008 * zi)
+            # kept photomesh faces are in the old renders exactly: tight test as in bl-detail.
+            # LoD2 and fill faces lie up to --near off the old surface; anything in the old
+            # render clearly in front of them (a column, a crown) occludes, so the test is
+            # one-sided: in front by at most 0.35 m, behind by up to --old-tol
+            dz = old_depth[oy, ox] - zi
+            tight = np.abs(dz) < np.maximum(0.08, 0.006 * zi)
+            loose = (dz > -args.front_tol) & (dz < np.maximum(args.old_tol, 0.012 * zi))
+            vis_old = np.where(src_t[ii] == SOURCE_MESH, tight, loose)
+            if args.export_progressive:
+                # progressive texturing renders the new geometry itself: only it occludes
+                vis_old = np.ones_like(vis_new)
+            ii = ii[vis_new & vis_old]
+            viewdir = cam.pos - pos[ii]
+            dist = np.linalg.norm(viewdir, axis=1)
+            cosang = np.einsum("ij,ij->i", viewdir / dist[:, None], nrm[ii])
+            facing = cosang > 0.15
+            ii, cosang, dist = ii[facing], cosang[facing], dist[facing]
+            dens = cosang * (cam.focal / dist) * texel_m
+            bx = np.minimum(px[ii], cam.width - px[ii]) / cam.width
+            by = np.minimum(py[ii], cam.height - py[ii]) / cam.height
+            edge = np.clip(np.minimum(bx, by) / 0.08, 0.05, 1)
+            w = (np.minimum(dens, 1.5) ** args.sharpness) * edge
+            print(f"{v['name']} {len(ii)} texels {time.time() - t0:.0f}s", flush=True)
+            yield vi, ii, w, (lambda ii=ii, enh=enh, px=px, py=py:
+                              sample_bilinear(enh, px[ii], py[ii])), (px[ii], py[ii])
+
     acc = np.zeros((len(pos), 3), dtype=np.float64)
     wsum = np.zeros(len(pos), dtype=np.float64)
     seen = 0
-    img_dir = args.enhanced or (args.views / "views")
-    for v in vdoc["views"]:
-        src = None
-        for ext in (".png", ".jpg", ".jpeg", ".webp"):
-            cands = sorted(p for p in img_dir.glob(f"{v['name']}*{ext}")
-                           if "_depth" not in p.name)
-            if cands:
-                src = cands[0]
-                break
-        if src is None:
-            continue
-        cam0 = Camera.from_json(v)
-        enh = np.asarray(Image.open(src).convert("RGB"), dtype=np.float32) / 255.0
-        cam = cam0.scaled(enh.shape[1], enh.shape[0])
-        old_depth = np.load(args.views / "views" / f"{v['name']}_depth.npy").astype(np.float32)
-        new_depth = depth_map(nray, cam0.scaled(cam0.width // 2, cam0.height // 2))
-        px, py, z = cam.project(pos)
-        ok = (z > 0.5) & (px >= 0) & (px < cam.width) & (py >= 0) & (py < cam.height)
-        ii = np.nonzero(ok)[0]
-        ox = np.clip((px[ii] * cam0.width / cam.width).astype(int), 0, cam0.width - 1)
-        oy = np.clip((py[ii] * cam0.height / cam.height).astype(int), 0, cam0.height - 1)
-        nx_, ny_ = ox // 2, oy // 2
-        zi = z[ii]
-        vis_new = zi - new_depth[ny_, nx_] < np.maximum(0.1, 0.008 * zi)
-        # kept photomesh faces are in the old renders exactly: tight test as in bl-detail.
-        # LoD2 and fill faces lie up to --near off the old surface; anything in the old
-        # render clearly in front of them (a column, a crown) occludes, so the test is
-        # one-sided: in front by at most 0.35 m, behind by up to --old-tol
-        dz = old_depth[oy, ox] - zi
-        tight = np.abs(dz) < np.maximum(0.08, 0.006 * zi)
-        loose = (dz > -0.35) & (dz < np.maximum(args.old_tol, 0.012 * zi))
-        vis_old = np.where(src_t[ii] == SOURCE_MESH, tight, loose)
-        ii = ii[vis_new & vis_old]
-        viewdir = cam.pos - pos[ii]
-        dist = np.linalg.norm(viewdir, axis=1)
-        cosang = np.einsum("ij,ij->i", viewdir / dist[:, None], nrm[ii])
-        facing = cosang > 0.15
-        ii, cosang, dist = ii[facing], cosang[facing], dist[facing]
-        dens = cosang * (cam.focal / dist) * texel_m
-        bx = np.minimum(px[ii], cam.width - px[ii]) / cam.width
-        by = np.minimum(py[ii], cam.height - py[ii]) / cam.height
-        edge = np.clip(np.minimum(bx, by) / 0.08, 0.05, 1)
-        w = (np.minimum(dens, 1.5) ** args.sharpness) * edge
-        acc[ii] += w[:, None] * sample_bilinear(enh, px[ii], py[ii])
+    labels = None
+    if args.select:
+        # pass 1: how well each view covers each face (weight per texel of the face)
+        n_views = len(vdoc["views"])
+        face_texels = np.bincount(ts.fi, minlength=len(F)).astype(np.float64)
+        score = np.zeros((len(F), n_views), dtype=np.float32)
+        for vi, ii, w, _, _ in view_samples():
+            score[:, vi] = np.bincount(ts.fi[ii], weights=w, minlength=len(F)) / np.maximum(
+                face_texels, 1)
+        labels = select_views(score, F, args.smooth, args.smooth_weight)
+        best = np.zeros(len(pos), dtype=np.float64)
+        sel_col = np.zeros((len(pos), 3), dtype=np.float32)
+        sel_view = np.full(len(pos), -1, dtype=np.int32)
+    for vi, ii, w, colour_of, _ in view_samples():
+        col = colour_of()
+        acc[ii] += w[:, None] * col
         wsum[ii] += w
         seen += 1
-        print(f"{v['name']} {len(ii)} texels {time.time() - t0:.0f}s", flush=True)
+        if labels is not None:
+            # the face's own view wins wherever it sees the texel; elsewhere the best view
+            own = labels[ts.fi[ii]] == vi
+            better = own | (w > best[ii])  # best is inf once the own view has painted
+            take = ii[better]
+            sel_col[take] = col[better]
+            best[take] = np.where(own[better], np.inf, w[better])
+            sel_view[take] = vi
     # fill ground: views see crowns there in the old renders, so only the ortho is honest
     covered = (wsum > 0) & (src_t != SOURCE_FILL)
     colour = fallback.astype(np.float64)
     colour[covered] = acc[covered] / wsum[covered, None]
+    if labels is not None:
+        blend = colour.copy()
+        colour[covered] = level_seams(sel_col, sel_view, blend, covered)[covered]
     # walls no view sees and no photomesh backs: colour of the nearest seen wall texel
     rest = ~covered & ~have
     seen_wall = covered & (np.abs(nrm[:, 2]) < 0.5)
@@ -1023,7 +1121,9 @@ def cmd_bake(args: argparse.Namespace) -> None:
                   "enhancer": args.enhancer},
         "parameters": {"texel_m": round(texel_m, 4), "atlas": list(size),
                        "sharpness": args.sharpness, "transfer_m": args.transfer,
-                       "old_depth_tol_m": args.old_tol},
+                       "old_depth_tol_m": args.old_tol, "front_tol_m": args.front_tol,
+                       "select": args.select,
+                       "smooth": args.smooth, "smooth_weight": args.smooth_weight},
         "result": {"faces": int(len(F)), "texels": int(len(pos)),
                    "texels_from_views": int(covered.sum()),
                    "texels_fallback_original_or_ortho": int((~covered & have).sum()),
@@ -1038,6 +1138,107 @@ def cmd_bake(args: argparse.Namespace) -> None:
     }
     (out / "build-manifest-hybrid.json").write_text(json.dumps(manifest, indent=1))
     print(json.dumps(manifest["result"]))
+    if args.export_progressive:
+        export_progressive(args.export_progressive, vdoc, view_samples, nray, ts, F, face_uv,
+                           size, src_t, colour, args.min_share, out / tex_name, manifest)
+
+
+def progressive_order(score: np.ndarray, area: np.ndarray, share: float = 0.5):
+    """Greedy view order for progressive texturing (B-063).
+
+    A face goes to the first view in the order that sees it with at least `share` of its
+    best score; the next view is the one that claims the most still unclaimed area.
+    Returns (order, position of each face's view in the order; faces no view sees: 0).
+    """
+    n_faces, n_views = score.shape
+    best = score.max(axis=1)
+    good = (score >= share * best[:, None]) & (best[:, None] > 0)
+    open_ = best > 0
+    order: list[int] = []
+    pos = np.zeros(n_faces, dtype=np.int32)
+    left = list(range(n_views))
+    while left:
+        gain = [(area * (good[:, v] & open_)).sum() for v in left]
+        k = int(np.argmax(gain))
+        v = left.pop(k)
+        claim = good[:, v] & open_
+        pos[claim] = len(order)
+        open_ &= ~claim
+        order.append(v)
+    return order, pos
+
+
+def export_progressive(out: Path, vdoc: dict, view_samples, nray, ts, F, face_uv, size,
+                       src_t, base_colour, share: float, base_tex: Path, manifest: dict) -> None:
+    """Per-view data for progressive texturing on the Mac (B-063).
+
+    For each view in the greedy order: the texel shown at every pixel (texmap, -1 where
+    the block is not hit) to render the current texture as the FLUX input, and the texels
+    this view writes with their pixel positions. A texel is written by the first view that
+    sees it once its face's own view has come (faces keep one view where possible).
+    """
+    from scipy import ndimage
+
+    out.mkdir(parents=True, exist_ok=True)
+    w_, h_ = size
+    tid = np.full((h_, w_), -1, dtype=np.int32)
+    tid[ts.ys, ts.xs] = np.arange(len(ts.ys), dtype=np.int32)
+    # pixels that land just outside a chart take the nearest texel
+    _, (iy, ix) = ndimage.distance_transform_edt(tid < 0, return_indices=True)
+    tid = tid[iy, ix]
+    face_texels = np.bincount(ts.fi, minlength=len(F)).astype(np.float64)
+    n_views = len(vdoc["views"])
+    score = np.zeros((len(F), n_views), dtype=np.float32)
+    for vi, ii, w, _, _ in view_samples():
+        score[:, vi] = np.bincount(ts.fi[ii], weights=w, minlength=len(F)) / np.maximum(
+            face_texels, 1)
+    order, fpos = progressive_order(score, face_texels, share)
+    rank = {v: k for k, v in enumerate(order)}
+    written = np.zeros(len(ts.ys), dtype=bool)
+    samples = {vi: (ii, pxy) for vi, ii, _, _, pxy in view_samples()}
+    views = []
+    for vi in order:
+        v = vdoc["views"][vi]
+        if vi not in samples:
+            continue
+        ii, (px, py) = samples[vi]
+        ok = ~written[ii] & (fpos[ts.fi[ii]] <= rank[vi])
+        written[ii[ok]] = True
+        cam = Camera.from_json(v)
+        o, d = cam.rays()
+        fi, ri, loc = nray.intersects_id(o, d, multiple_hits=False, return_locations=True)
+        tri = nray.mesh.vertices[nray.mesh.faces[fi]]
+        bary = trimesh_bary(tri, loc)
+        uv = np.einsum("nk,nkj->nj", bary, face_uv[fi])
+        tx = np.clip(uv[:, 0].astype(np.int64), 0, w_ - 1)
+        ty = np.clip(uv[:, 1].astype(np.int64), 0, h_ - 1)
+        texmap = np.full(cam.width * cam.height, -1, dtype=np.int32)
+        texmap[ri] = tid[ty, tx]
+        np.savez_compressed(out / f"{v['name']}.npz",
+                            texmap=texmap.reshape(cam.height, cam.width),
+                            write=ii[ok].astype(np.int32), px=px[ok].astype(np.float32),
+                            py=py[ok].astype(np.float32))
+        views.append({"name": v["name"], "writes": int(ok.sum())})
+        print(f"progressive {len(views)}/{len(order)} {v['name']} writes {ok.sum()}",
+              flush=True)
+    np.savez_compressed(out / "atlas.npz", ys=ts.ys.astype(np.uint16),
+                        xs=ts.xs.astype(np.uint16), size=np.array(size),
+                        colour=(np.clip(base_colour, 0, 1) * 255 + 0.5).astype(np.uint8))
+    import shutil
+
+    shutil.copy(base_tex, out / "base.jpg")
+    doc = {"task": "B-063", "order": views, "share": share, "texels": int(len(ts.ys)),
+           "texels_written": int(written.sum()), "atlas": list(size),
+           "base_manifest": manifest["id"]}
+    (out / "progressive.json").write_text(json.dumps(doc, indent=1))
+    print(json.dumps({k: doc[k] for k in ("texels", "texels_written")}))
+
+
+def trimesh_bary(tri: np.ndarray, pts: np.ndarray) -> np.ndarray:
+    import trimesh
+
+    b = np.clip(trimesh.triangles.points_to_barycentric(tri, pts), 0, 1)
+    return b / np.maximum(b.sum(axis=1, keepdims=True), 1e-12)
 
 
 def write_hybrid_obj(path: Path, vertices: np.ndarray, faces: np.ndarray, face_uv: np.ndarray,
@@ -1138,6 +1339,17 @@ def main(argv: list[str] | None = None) -> None:
                    help="search distance for the original texture behind LoD2, m")
     b.add_argument("--old-tol", type=float, default=1.2,
                    help="how far the old surface may lie behind a LoD2 texel, m")
+    b.add_argument("--export-progressive", type=Path,
+                   help="also write per-view data for progressive texturing (B-063)")
+    b.add_argument("--min-share", type=float, default=0.5,
+                   help="--export-progressive: a face's view sees it with this share of its best")
+    b.add_argument("--front-tol", type=float, default=0.35,
+                   help="new surface may lie this far in front of the old render, m")
+    b.add_argument("--select", action="store_true",
+                   help="one view per face instead of a weighted mix (B-062)")
+    b.add_argument("--smooth", type=int, default=8, help="--select: smoothing rounds")
+    b.add_argument("--smooth-weight", type=float, default=0.3,
+                   help="--select: pull towards the neighbours' view")
 
     k = sub.add_parser("clip", help="outline and companion tilesets for the viewer")
     k.add_argument("tileset", type=Path)

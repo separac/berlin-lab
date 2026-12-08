@@ -330,6 +330,18 @@ Alle Pipeline- und AI-Schritte laufen zuerst lokal auf Caspars Mac mini M4 (PyTo
 
 **Folgen:** Bäume, Gelände und Dachaufbauten kommen aus Messungen und skalieren ohne GPU über die Stadt. Blätter und feine Zweige bleiben generiert. Der Laserscan ist unbelaubt, die Kronenausdehnung im Sommer kommt deshalb weiter aus dem Infrarot-Luftbild. Klasse 5 trennt Gebäude und Bäume nicht, das übernehmen LoD2-Grundrisse und NDVI. Betroffen: B-059, B-058, D-034.
 
+## D-036 — Bildmodell auf Paaren Render/Foto dieses Ortes nachtrainieren
+
+**Status:** entschieden (als Testweg) · **Datum:** 2026-12-06
+
+**Kontext:** FLUX.2 Klein bringt im Bildraum viel Detail (D-033), erfindet aber Dinge: Herbstlaub, ein Kupferdach wird Glas, die Nationalgalerie wird zum beliebigen Altbau. Das Modell hat nie gesehen, wie dieser Ort aussieht. Orbit2Ground (CVPR 2026) trainiert seinen Restorer deshalb auf Paaren aus schwachem und gutem Render. Wir haben keine guten Renders, aber viele echte Fotos des Ortes mit offener Lizenz. Die Methodenrecherche vom 5. Dezember 2026 setzt diesen Weg auf Platz 1.
+
+**Optionen:** (a) Prompt und Maskierung weiter verfeinern; (b) LoRA auf Paaren *Fotomesh-Render → echtes Foto*, gleiche Kamera; (c) Mehransichts- oder Video-Restorer (FixAnything, Wan 14B) mit LoRA, braucht eine H100; (d) synthetische Paare aus degradierten 3D-Modellen.
+
+**Entscheidung:** (b). `bl-restorer` richtet Fotos ohne genaue Pose gegen das Fotomesh aus: Kandidatenkameras auf freiem Boden und in einem Ring über dem Block, Vorauswahl per GPS und DINOv2, Merkmale per LightGlue (SIFT als Rückfall), Pose per PnP RANSAC auf der Tiefe des Renders, zwei Verfeinerungsrunden. Die Paare gehen im Edit-Format an `mflux-train` (FLUX.2 Klein base 4B, Rang 16, 8 bit, 768 px), das auf dem Mac mini läuft (D-018). Die LoRA wirkt auch am destillierten Klein mit 4 Schritten, das ist fünfmal schneller als base. Bewertet wird gegen zurückgehaltene Fotos (LPIPS, L1), nicht nur nach Augenmaß.
+
+**Folgen:** Eine LoRA kann für viele Blöcke gelten: Training einmal pro Stadt oder Stilraum, nicht pro Gebäude. Fotos tragen echte Sonne und Schatten, die Renders sind entschattet; das LoRA kann Schatten mitlernen. Fotos mit Personen oder Baustellen verrauschen die Paare. Die Menge hängt an offenen Fotos: Wikimedia verlangt für Massendownloads einen Kontakt im User-Agent. KI-veränderte Texturen bleiben gekennzeichnet (Regel 4). Rückfall: „KI FLUX.2“ ohne LoRA. Betroffen: B-060, B-057, D-033.
+
 ## Offene Entscheidungen
 
 - ~~O-001: Darf das amtliche 2025er Mesh in einer frei zugänglichen App und einem CDN als Ableitung bereitgestellt werden?~~ Entfällt bis zur Veröffentlichung (D-012).
