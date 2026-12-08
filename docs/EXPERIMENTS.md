@@ -247,7 +247,7 @@ Nach funktionierender Mesh-Pipeline: 3 bis 5 Orte aus eigenen Aufnahmen als Spla
 
 **Schwelle:** Kein Gate. Weiterverfolgen, wenn Caspar eine Variante klar schärfer findet als „Hybrid + FLUX.2“ und die Nähte nicht stören.
 
-**Aufgaben:** B-062.
+**Aufgaben:** B-062, B-063 (schrittweises Texturieren als Variante c).
 
 ## Standardformat für einen Versuch
 

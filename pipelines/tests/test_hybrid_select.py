@@ -23,3 +23,17 @@ def test_level_seams_matches_mean():
     blend = np.full((100, 3), 0.5)
     out = level_seams(sel, view, blend, np.ones(100, bool))
     assert np.allclose(out, 0.5)
+
+
+def test_progressive_order_claims_faces_once():
+    import numpy as np
+
+    from berlin_lab_pipeline.hybrid import progressive_order
+
+    score = np.array([[1.0, 0.2, 0.0], [0.9, 1.0, 0.0], [0.0, 0.1, 0.0], [0.0, 0.0, 0.0]])
+    order, pos = progressive_order(score, np.ones(4), share=0.5)
+    assert sorted(order) == [0, 1, 2]
+    assert order[0] == 0  # claims faces 0 and 1
+    assert pos[0] == 0 and pos[1] == 0
+    assert pos[2] == order.index(1)
+    assert pos[3] == 0  # unseen face
