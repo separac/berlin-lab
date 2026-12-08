@@ -102,6 +102,13 @@ class Grid:
         out = sample_bilinear(a.astype(np.float32), px, py)
         return out if img.ndim == 3 else out[:, 0]
 
+    def window(self, r0: int, r1: int, c0: int, c1: int) -> Grid:
+        """Grid of the sub-raster [r0:r1, c0:c1]."""
+        g = Grid.__new__(Grid)
+        g.x0, g.y1, g.res = self.x0 + c0 * self.res, self.y1 - r0 * self.res, self.res
+        g.w, g.h = c1 - c0, r1 - r0
+        return g
+
     def to_json(self) -> dict:
         return {"x0": self.x0, "y1": self.y1, "res": self.res, "w": self.w, "h": self.h}
 
@@ -259,9 +266,130 @@ def tree_points(pts: dict, grid: Grid, crown: np.ndarray, offset: float, ground:
 # ---------------------------------------------------------------- canopy
 
 
-def cmd_canopy(args: argparse.Namespace) -> None:
+def segment_crowns(grid: Grid, chm: np.ndarray, ground: np.ndarray, canopy: np.ndarray,
+                   wfs: list[dict], centre: np.ndarray, peak_window: float, min_height: float,
+                   als_pts: dict | None = None, als_off: float = 0.0,
+                   bmask: np.ndarray | None = None,
+                   keep_points: bool = False) -> tuple[list[dict], np.ndarray]:
+    """Single crowns from a canopy mask: register trees (WFS features) and canopy height
+    maxima away from them seed a watershed. Returns one row per crown and the label image.
+    With laser points the height, trunk and crown base come from the echoes (B-059);
+    ``keep_points`` keeps them per row under ``_points`` (not JSON)."""
     from scipy import ndimage
     from skimage.segmentation import watershed
+
+    px = max(1, int(round(1.0 / grid.res)))
+    if bmask is None:
+        bmask = np.zeros(canopy.shape, dtype=bool)
+    # seeds: register trees inside the canopy, then canopy height maxima away from them
+    smooth = ndimage.gaussian_filter(np.where(canopy, chm, 0.0), 0.8 / grid.res)
+    near_canopy = ndimage.binary_dilation(canopy, iterations=px * 2)
+    seeds: list[tuple[float, float, dict | None]] = []
+    for f in wfs:
+        if f.get("geometry", {}).get("type") != "Point":
+            continue
+        e, nn = f["geometry"]["coordinates"][:2]
+        xy = np.array([[e - centre[0], nn - centre[1]]])
+        c, r, inside = grid.index(xy)
+        if inside[0] and near_canopy[r[0], c[0]]:
+            seeds.append((xy[0, 0], xy[0, 1], f["properties"]))
+    win = int(round(peak_window / grid.res)) | 1
+    peaks = (smooth == ndimage.maximum_filter(smooth, size=win)) & (smooth > min_height)
+    pk = np.argwhere(peaks)
+    pxy = np.column_stack([grid.x0 + (pk[:, 1] + 0.5) * grid.res,
+                           grid.y1 - (pk[:, 0] + 0.5) * grid.res])
+    if seeds and len(pxy):
+        from scipy.spatial import cKDTree
+
+        d, _ = cKDTree(np.array([(sx, sy) for sx, sy, _ in seeds])).query(pxy)
+        pxy = pxy[d > peak_window * 0.6]
+    seeds.extend((float(x), float(y), None) for x, y in pxy)
+    markers = np.zeros(canopy.shape, dtype=np.int32)
+    for i, (x, y, _) in enumerate(seeds):
+        c, r, inside = grid.index(np.array([[x, y]]))
+        if inside[0]:
+            markers[r[0], c[0]] = i + 1
+    crowns = watershed(-smooth, markers, mask=canopy)
+
+    veg = None
+    if als_pts is not None:  # class-5 echoes sorted by northing, cut into bands per crown
+        m5 = als_pts["cls"] == 5
+        order = np.argsort(als_pts["y"][m5], kind="stable")
+        veg = {k: als_pts[k][m5][order] for k in ("x", "y", "z", "cls")}
+    pad = max(1, int(round(1.0 / grid.res))) + 1
+    boxes = ndimage.find_objects(crowns)
+    rows = []
+    for i, (x, y, props) in enumerate(seeds):
+        if i >= len(boxes) or boxes[i] is None:
+            continue
+        r0, r1 = max(boxes[i][0].start - pad, 0), min(boxes[i][0].stop + pad, grid.h)
+        c0, c1 = max(boxes[i][1].start - pad, 0), min(boxes[i][1].stop + pad, grid.w)
+        sel = crowns[r0:r1, c0:c1] == i + 1
+        area = float(sel.sum()) * grid.res ** 2
+        if area < 2.0:
+            continue
+        rr, cc = np.nonzero(sel)
+        rr, cc = rr + r0, cc + c0
+        wts = chm[rr, cc].clip(0.1)
+        cx = float(np.average(grid.x0 + (cc + 0.5) * grid.res, weights=wts))
+        cy = float(np.average(grid.y1 - (rr + 0.5) * grid.res, weights=wts))
+        if props is not None:  # the register stands at the trunk
+            cx, cy = x, y
+        cc0, rr0, _ = grid.index(np.array([[cx, cy]]))
+        g = float(ground[rr0[0], cc0[0]])
+        top = float(np.percentile(chm[rr, cc], 98))
+        reg_h = (props or {}).get("baumhoehe") or 0
+        height = max(top, 0.8 * reg_h) if reg_h else top
+        radius = float(np.sqrt(area / np.pi))
+        extra = {}
+        if als_pts is not None:
+            sub = grid.window(r0, r1, c0, c1)
+            lo, hi = np.searchsorted(veg["y"], [sub.y1 - sub.h * sub.res, sub.y1])
+            tp = tree_points({k: v[lo:hi] for k, v in veg.items()}, sub, sel, als_off,
+                             ground[r0:r1, c0:c1], bmask[r0:r1, c0:c1])
+            if len(tp) >= 40:
+                from berlin_lab_pipeline import als as als_mod
+
+                als_top = float(np.percentile(tp[:, 2], 99.5)) - g
+                height = max(height, als_top)
+                tb = als_mod.trunk_and_base(tp, g, np.array([cx, cy]), height, radius)
+                if props is None:  # the register position is surveyed, keep it
+                    cx, cy = (float(v) for v in tb["trunk"])
+                    cc0, rr0, _ = grid.index(np.array([[cx, cy]]))
+                    g = float(ground[rr0[0], cc0[0]])
+                extra = {"crown_base": round(tb["crown_base"], 2), "als_points": int(len(tp)),
+                         "trunk_points": tb["trunk_points"]}
+                if keep_points:
+                    extra["_points"] = tp
+        # bounding radius per direction for asymmetric crowns
+        ang = np.arctan2(grid.y1 - (rr + 0.5) * grid.res - cy, grid.x0 + (cc + 0.5) * grid.res
+                         - cx)
+        dist = np.hypot(grid.x0 + (cc + 0.5) * grid.res - cx, grid.y1 - (rr + 0.5) *
+                        grid.res - cy)
+        sectors = []
+        for a in range(8):
+            lo = -np.pi + a * np.pi / 4
+            s_ = (ang >= lo) & (ang < lo + np.pi / 4)
+            sectors.append(round(float(np.percentile(dist[s_], 95)) if s_.sum() > 3 else
+                                 radius, 2))
+        rows.append({
+            "id": (props or {}).get("gisid") or f"chm-{i}",
+            "x": round(cx, 3), "y": round(cy, 3), "ground": round(g, 3),
+            "height": round(height, 2), "crown_radius": round(radius, 2),
+            "sectors": sectors,
+            "genus": (props or {}).get("gattung_deutsch"),
+            "genus_bot": (props or {}).get("gattung"),
+            "species": (props or {}).get("art_dtsch"),
+            "conifer": (props or {}).get("art_gruppe") == "Nadelbäume",
+            "from_register": props is not None,
+            "label": i + 1,
+            **extra,
+        })
+    return rows, crowns
+
+
+def cmd_canopy(args: argparse.Namespace) -> None:
+    from scipy import ndimage
 
     t0 = time.time()
     vdoc = json.loads((args.views / "views.json").read_text())
@@ -320,93 +448,12 @@ def cmd_canopy(args: argparse.Namespace) -> None:
     sizes = ndimage.sum(canopy, lab, range(1, n + 1)) * grid.res ** 2
     canopy = np.isin(lab, np.nonzero(sizes >= args.min_area)[0] + 1)
 
-    # seeds: register trees inside the canopy, then canopy height maxima away from them
-    smooth = ndimage.gaussian_filter(np.where(canopy, chm, 0.0), 0.8 / grid.res)
     wfs = json.loads(args.wfs.read_text()) if args.wfs else None
     if wfs is None:
         from berlin_lab_pipeline.trees import fetch_wfs
         wfs = fetch_wfs(bbox_utm)
-    seeds: list[tuple[float, float, dict | None]] = []
-    for f in wfs:
-        if f.get("geometry", {}).get("type") != "Point":
-            continue
-        e, nn = f["geometry"]["coordinates"][:2]
-        xy = np.array([[e - centre[0], nn - centre[1]]])
-        c, r, inside = grid.index(xy)
-        if inside[0] and ndimage.binary_dilation(canopy, iterations=px * 2)[r[0], c[0]]:
-            seeds.append((xy[0, 0], xy[0, 1], f["properties"]))
-    win = int(round(args.peak_window / grid.res)) | 1
-    peaks = (smooth == ndimage.maximum_filter(smooth, size=win)) & (smooth > args.min_height)
-    for r, c in np.argwhere(peaks):
-        x = grid.x0 + (c + 0.5) * grid.res
-        y = grid.y1 - (r + 0.5) * grid.res
-        if all((x - sx) ** 2 + (y - sy) ** 2 > (args.peak_window * 0.6) ** 2
-               for sx, sy, _ in seeds):
-            seeds.append((x, y, None))
-    markers = np.zeros(canopy.shape, dtype=np.int32)
-    for i, (x, y, _) in enumerate(seeds):
-        c, r, inside = grid.index(np.array([[x, y]]))
-        if inside[0]:
-            markers[r[0], c[0]] = i + 1
-    crowns = watershed(-smooth, markers, mask=canopy)
-
-    rows = []
-    for i, (x, y, props) in enumerate(seeds):
-        sel = crowns == i + 1
-        area = float(sel.sum()) * grid.res ** 2
-        if area < 2.0:
-            continue
-        rr, cc = np.nonzero(sel)
-        wts = chm[rr, cc].clip(0.1)
-        cx = float(np.average(grid.x0 + (cc + 0.5) * grid.res, weights=wts))
-        cy = float(np.average(grid.y1 - (rr + 0.5) * grid.res, weights=wts))
-        if props is not None:  # the register stands at the trunk
-            cx, cy = x, y
-        cc0, rr0, _ = grid.index(np.array([[cx, cy]]))
-        g = float(ground[rr0[0], cc0[0]])
-        top = float(np.percentile(chm[rr, cc], 98))
-        reg_h = (props or {}).get("baumhoehe") or 0
-        height = max(top, 0.8 * reg_h) if reg_h else top
-        radius = float(np.sqrt(area / np.pi))
-        extra = {}
-        if als_pts is not None:
-            tp = tree_points(als_pts, grid, crowns == i + 1, als_off, ground, bmask)
-            if len(tp) >= 40:
-                from berlin_lab_pipeline import als as als_mod
-
-                als_top = float(np.percentile(tp[:, 2], 99.5)) - g
-                height = max(height, als_top)
-                tb = als_mod.trunk_and_base(tp, g, np.array([cx, cy]), height, radius)
-                if props is None:  # the register position is surveyed, keep it
-                    cx, cy = (float(v) for v in tb["trunk"])
-                    cc0, rr0, _ = grid.index(np.array([[cx, cy]]))
-                    g = float(ground[rr0[0], cc0[0]])
-                extra = {"crown_base": round(tb["crown_base"], 2), "als_points": int(len(tp)),
-                         "trunk_points": tb["trunk_points"]}
-        # bounding radius per direction for asymmetric crowns
-        ang = np.arctan2(grid.y1 - (rr + 0.5) * grid.res - cy, grid.x0 + (cc + 0.5) * grid.res
-                         - cx)
-        dist = np.hypot(grid.x0 + (cc + 0.5) * grid.res - cx, grid.y1 - (rr + 0.5) *
-                        grid.res - cy)
-        sectors = []
-        for a in range(8):
-            lo = -np.pi + a * np.pi / 4
-            s_ = (ang >= lo) & (ang < lo + np.pi / 4)
-            sectors.append(round(float(np.percentile(dist[s_], 95)) if s_.sum() > 3 else
-                                 radius, 2))
-        rows.append({
-            "id": (props or {}).get("gisid") or f"chm-{i}",
-            "x": round(cx, 3), "y": round(cy, 3), "ground": round(g, 3),
-            "height": round(height, 2), "crown_radius": round(radius, 2),
-            "sectors": sectors,
-            "genus": (props or {}).get("gattung_deutsch"),
-            "genus_bot": (props or {}).get("gattung"),
-            "species": (props or {}).get("art_dtsch"),
-            "conifer": (props or {}).get("art_gruppe") == "Nadelbäume",
-            "from_register": props is not None,
-            "label": i + 1,
-            **extra,
-        })
+    rows, crowns = segment_crowns(grid, chm, ground, canopy, wfs, centre, args.peak_window,
+                                  args.min_height, als_pts, als_off, bmask)
 
     out = args.out
     out.mkdir(parents=True, exist_ok=True)

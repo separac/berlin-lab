@@ -1,0 +1,279 @@
+{
+ "schema": "berlin-lab/benchmark@1",
+ "task": "B-065",
+ "decision": "D-038",
+ "date": "2026-12-08",
+ "machine": "cloud container, 4 vCPU, 15 GB RAM (no GPU)",
+ "command": "bl-tree-lod --bbox 390858.4 5819629.6 392778.4 5820397.6 --lod2 LoD2_33_{390..392}_{5819,5820}_1_BE.xml --data-dir ~/berlin-lab-data --out trees --meshopt",
+ "area": {
+  "bbox_utm": [
+   390858.4,
+   5819629.6,
+   392778.4,
+   5820397.6
+  ],
+  "km2": 1.475,
+  "tiles": "10 MovingDrone tiles 3908..3923 x 58196/58200 (384 m)"
+ },
+ "parameters": {
+  "tile_m": 384.0,
+  "margin_m": 15.0,
+  "res_m": 0.4,
+  "ndvi": 0.22,
+  "canopy_min_m": 2.0,
+  "near_m": 150.0,
+  "near_geometric_error": 2.771,
+  "near_budget_bytes": 2000000,
+  "near_levels": [
+   [
+    0.06,
+    120
+   ],
+   [
+    0.08,
+    90
+   ],
+   [
+    0.1,
+    64
+   ],
+   [
+    0.14,
+    44
+   ],
+   [
+    0.2,
+    30
+   ]
+  ],
+  "atlas_px": 512,
+  "meshopt": true
+ },
+ "result": {
+  "tiles": 10,
+  "trees": 2848,
+  "from_register": 1639,
+  "far_bytes_total": 1029828,
+  "near_bytes_max": 1917848,
+  "seconds": 240.8
+ },
+ "tiles": [
+  {
+   "id": "390858_5819630",
+   "seconds": 22.3,
+   "points": 3199465,
+   "canopy_m2": 17705,
+   "trees": 238,
+   "from_register": 125,
+   "register_only": 30,
+   "with_laser": 238,
+   "grow_seconds": 1.4,
+   "far_bytes": 86868,
+   "far_triangles": 16660,
+   "near_bytes": 1542080,
+   "near_triangles": 106574,
+   "near_level": {
+    "min_branch_radius_m": 0.08,
+    "leaf_cards_per_tree": 90,
+    "bark_triangles": 55164,
+    "leaf_triangles": 51410
+   }
+  },
+  {
+   "id": "391242_5819630",
+   "seconds": 16.1,
+   "points": 2635180,
+   "canopy_m2": 10196,
+   "trees": 208,
+   "from_register": 148,
+   "register_only": 29,
+   "with_laser": 208,
+   "grow_seconds": 1.0,
+   "far_bytes": 75360,
+   "far_triangles": 14560,
+   "near_bytes": 1494136,
+   "near_triangles": 110250,
+   "near_level": {
+    "min_branch_radius_m": 0.06,
+    "leaf_cards_per_tree": 120,
+    "bark_triangles": 64202,
+    "leaf_triangles": 46048
+   }
+  },
+  {
+   "id": "391626_5819630",
+   "seconds": 37.5,
+   "points": 2870406,
+   "canopy_m2": 26816,
+   "trees": 458,
+   "from_register": 328,
+   "register_only": 143,
+   "with_laser": 456,
+   "grow_seconds": 2.6,
+   "far_bytes": 165376,
+   "far_triangles": 32060,
+   "near_bytes": 1515552,
+   "near_triangles": 104974,
+   "near_level": {
+    "min_branch_radius_m": 0.14,
+    "leaf_cards_per_tree": 44,
+    "bark_triangles": 55368,
+    "leaf_triangles": 49606
+   }
+  },
+  {
+   "id": "392010_5819630",
+   "seconds": 19.0,
+   "points": 3089619,
+   "canopy_m2": 12250,
+   "trees": 220,
+   "from_register": 148,
+   "register_only": 76,
+   "with_laser": 216,
+   "grow_seconds": 1.0,
+   "far_bytes": 79488,
+   "far_triangles": 15400,
+   "near_bytes": 1570248,
+   "near_triangles": 114470,
+   "near_level": {
+    "min_branch_radius_m": 0.06,
+    "leaf_cards_per_tree": 120,
+    "bark_triangles": 64572,
+    "leaf_triangles": 49898
+   }
+  },
+  {
+   "id": "392394_5819630",
+   "seconds": 22.6,
+   "points": 3344811,
+   "canopy_m2": 22969,
+   "trees": 312,
+   "from_register": 128,
+   "register_only": 57,
+   "with_laser": 311,
+   "grow_seconds": 1.8,
+   "far_bytes": 112388,
+   "far_triangles": 21840,
+   "near_bytes": 1754772,
+   "near_triangles": 121488,
+   "near_level": {
+    "min_branch_radius_m": 0.08,
+    "leaf_cards_per_tree": 90,
+    "bark_triangles": 60096,
+    "leaf_triangles": 61392
+   }
+  },
+  {
+   "id": "390858_5820014",
+   "seconds": 16.4,
+   "points": 2709081,
+   "canopy_m2": 13691,
+   "trees": 174,
+   "from_register": 73,
+   "register_only": 40,
+   "with_laser": 173,
+   "grow_seconds": 1.0,
+   "far_bytes": 63988,
+   "far_triangles": 12180,
+   "near_bytes": 1546448,
+   "near_triangles": 112378,
+   "near_level": {
+    "min_branch_radius_m": 0.06,
+    "leaf_cards_per_tree": 120,
+    "bark_triangles": 63998,
+    "leaf_triangles": 48380
+   }
+  },
+  {
+   "id": "391242_5820014",
+   "seconds": 22.9,
+   "points": 2952144,
+   "canopy_m2": 19170,
+   "trees": 348,
+   "from_register": 163,
+   "register_only": 84,
+   "with_laser": 342,
+   "grow_seconds": 1.7,
+   "far_bytes": 125104,
+   "far_triangles": 24360,
+   "near_bytes": 1850140,
+   "near_triangles": 131678,
+   "near_level": {
+    "min_branch_radius_m": 0.08,
+    "leaf_cards_per_tree": 90,
+    "bark_triangles": 67902,
+    "leaf_triangles": 63776
+   }
+  },
+  {
+   "id": "391626_5820014",
+   "seconds": 31.6,
+   "points": 3404320,
+   "canopy_m2": 28272,
+   "trees": 380,
+   "from_register": 187,
+   "register_only": 45,
+   "with_laser": 380,
+   "grow_seconds": 2.1,
+   "far_bytes": 137068,
+   "far_triangles": 26600,
+   "near_bytes": 1644904,
+   "near_triangles": 112436,
+   "near_level": {
+    "min_branch_radius_m": 0.1,
+    "leaf_cards_per_tree": 64,
+    "bark_triangles": 55256,
+    "leaf_triangles": 57180
+   }
+  },
+  {
+   "id": "392010_5820014",
+   "seconds": 16.6,
+   "points": 2979383,
+   "canopy_m2": 7905,
+   "trees": 160,
+   "from_register": 139,
+   "register_only": 33,
+   "with_laser": 160,
+   "grow_seconds": 0.7,
+   "far_bytes": 58296,
+   "far_triangles": 11200,
+   "near_bytes": 1141948,
+   "near_triangles": 80608,
+   "near_level": {
+    "min_branch_radius_m": 0.06,
+    "leaf_cards_per_tree": 120,
+    "bark_triangles": 47538,
+    "leaf_triangles": 33070
+   }
+  },
+  {
+   "id": "392394_5820014",
+   "seconds": 23.0,
+   "points": 3155903,
+   "canopy_m2": 23789,
+   "trees": 350,
+   "from_register": 200,
+   "register_only": 78,
+   "with_laser": 342,
+   "grow_seconds": 1.8,
+   "far_bytes": 125892,
+   "far_triangles": 24500,
+   "near_bytes": 1917848,
+   "near_triangles": 134998,
+   "near_level": {
+    "min_branch_radius_m": 0.08,
+    "leaf_cards_per_tree": 90,
+    "bark_triangles": 67338,
+    "leaf_triangles": 67660
+   }
+  }
+ ],
+ "findings": [
+  "Far level for 2,848 trees: 1.03 MB in total (budget 3 MB); near level 1.13 to 1.92 MB per tile (budget 2 MB); dense park tiles step down to thicker branches and fewer, larger leaf cards.",
+  "Whole strip in 4 min on 4 cores; tree detection about 15 to 35 s per tile, growth of all skeletons under 3 s per tile.",
+  "1,639 of 1,818 register trees in the area are placed (90 %); 615 of them no crown claimed (young street trees, trees under taller crowns) and come from the register size checked against the laser echoes.",
+  "Towers, cranes and spires next to trees gave crowns of up to 145 m; heights above 40 m are dropped (non-register) or capped near the register height.",
+  "Extrapolated to all of Berlin (891 km2): the strip (1.47 km2) took 241 s, about 2.7 min per km2, so about 40 h compute on 4 cores plus about 90 h laser download (5 to 6 min per km2), which can overlap."
+ ]
+}

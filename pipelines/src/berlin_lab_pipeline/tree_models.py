@@ -146,22 +146,23 @@ def laser_attractors(rng, xyz: np.ndarray, base: float, voxel: float = 0.35,
 
 
 def grow(rng, height: float, base: float, sectors: np.ndarray, conifer: bool = False,
-         laser: np.ndarray | None = None):
+         laser: np.ndarray | None = None, step_scale: float = 1.0, max_attr: int = 1600):
     """Space colonisation; returns node positions (relative to trunk foot) and parents.
 
     ``laser``: measured attraction points (see :func:`laser_attractors`); the crown
-    envelope then only adds a thin outer layer for the leaf mass."""
+    envelope then only adds a thin outer layer for the leaf mass. ``step_scale`` and
+    ``max_attr`` coarsen the skeleton for the light near level of large areas."""
     from scipy.spatial import cKDTree
 
     radius = float(np.mean(sectors))
     vol = 4 / 3 * np.pi * radius ** 2 * (height - base) / 2
-    n_attr = int(np.clip(vol * 0.5, 350, 1600))
+    n_attr = int(np.clip(vol * 0.5, min(350, max_attr), max_attr))
     if laser is not None and len(laser) >= 60:
         shell = envelope_points(rng, max(80, n_attr // 4), base, height, sectors)
         attr = np.vstack([laser, shell])
     else:
         attr = envelope_points(rng, n_attr, base, height, sectors)
-    step = np.clip(height * 0.03, 0.35, 0.8)
+    step = np.clip(height * 0.03, 0.35, 0.8) * step_scale
     di, dk = step * 6, step * 1.6
     lean = rng.normal(0, 0.03, 2)
     nodes = [np.zeros(3)]
@@ -261,15 +262,22 @@ def tubes(nodes: np.ndarray, parents: np.ndarray, radii: np.ndarray, min_r: floa
 
 def leaf_cards(rng, nodes: np.ndarray, radii: np.ndarray, height: float, centre: np.ndarray,
                extent: tuple[float, float] = (5.0, 5.0), max_r: float = 0.06,
-               extra: float = 0.7, inner_from: float = 0.25):
+               extra: float = 0.7, inner_from: float = 0.25, cards: int | None = None):
     """Quads at the outer twigs: vertices, faces, uvs, normals.
 
     ``extra``: chance of a second card per twig; ``inner_from``: relative depth from
     which cards take the shaded clusters. Laser-grown crowns have twigs all through
-    the volume, so they use fewer extra cards and shade only the core."""
+    the volume, so they use fewer extra cards and shade only the core. ``cards`` sets
+    the number of cards (no extra ones): with fewer twigs some twigs carry several,
+    with more twigs a sample carries larger cards so the crown keeps its cover."""
     tips = np.nonzero(radii < max_r)[0]
     tips = tips[nodes[tips, 2] > 1.5]
     size = np.clip(height / 20, 0.6, 1.3) * 1.9
+    if cards is not None and len(tips):
+        if len(tips) > cards:
+            size *= min(np.sqrt(len(tips) / cards), 3.0)
+        tips = rng.choice(tips, cards, replace=len(tips) < cards)
+        extra = 0.0
     vs, fs, uvs, ns = [], [], [], []
     cells = np.array([[0, 0.5], [0.5, 0.5], [0, 0], [0.5, 0]])  # uv origin per cell (v up)
     for i in tips:

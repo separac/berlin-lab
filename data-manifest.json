@@ -1,6 +1,42 @@
 {
   "schema": "berlin-lab/data-manifest@1",
   "files": {
+    "raw/als/3dm_33_390_5819_1_be.las": {
+      "source": "als",
+      "publisher": "Senatsverwaltung für Stadtentwicklung Berlin",
+      "license": "dl-de/zero-2-0",
+      "flight": "2025-11-23, 2025-12-02 to 2025-12-04 (leaf-off)",
+      "url": "https://gdi.berlin.de/data/a_als/atom/Mitte.zip#3dm_33_390_5819_1_be.las",
+      "crs": "EPSG:25833+7837",
+      "retrieved": "2026-12-08",
+      "bytes": 683880815,
+      "sha256": "3e8b5efccd942d43e34495728e5abd3cfbc8c1ef1a2682357f3eb5da7f11ba6a",
+      "format": "LAS"
+    },
+    "raw/als/3dm_33_390_5820_1_be.las": {
+      "source": "als",
+      "publisher": "Senatsverwaltung für Stadtentwicklung Berlin",
+      "license": "dl-de/zero-2-0",
+      "flight": "2025-11-23, 2025-12-02 to 2025-12-04 (leaf-off)",
+      "url": "https://gdi.berlin.de/data/a_als/atom/Mitte.zip#3dm_33_390_5820_1_be.las",
+      "crs": "EPSG:25833+7837",
+      "retrieved": "2026-12-08",
+      "bytes": 673204563,
+      "sha256": "59cf455ab6fe1491cd033d2e99e93ea5777671074cff7ecefed3b5107e77c7bd",
+      "format": "LAS"
+    },
+    "raw/als/3dm_33_391_5819_1_be.las": {
+      "source": "als",
+      "publisher": "Senatsverwaltung für Stadtentwicklung Berlin",
+      "license": "dl-de/zero-2-0",
+      "flight": "2025-11-23, 2025-12-02 to 2025-12-04 (leaf-off)",
+      "url": "https://gdi.berlin.de/data/a_als/atom/Mitte.zip#3dm_33_391_5819_1_be.las",
+      "crs": "EPSG:25833+7837",
+      "retrieved": "2026-12-08",
+      "bytes": 684504395,
+      "sha256": "a06f0aab47fbb2371e46bcec86db287f108d90e8a72f24907ed9e42c21160ea6",
+      "format": "LAS"
+    },
     "raw/als/3dm_33_392_5819_1_be.las": {
       "source": "als",
       "publisher": "Senatsverwaltung für Stadtentwicklung Berlin",
@@ -11,6 +47,18 @@
       "retrieved": "2026-12-05",
       "bytes": 701077715,
       "sha256": "b74a47b8bd2c910cdcd5c6dfceabd5debb25fa7f987f5be23493fab0d6823324",
+      "format": "LAS"
+    },
+    "raw/als/3dm_33_392_5820_1_be.las": {
+      "source": "als",
+      "publisher": "Senatsverwaltung für Stadtentwicklung Berlin",
+      "license": "dl-de/zero-2-0",
+      "flight": "2025-11-23, 2025-12-02 to 2025-12-04 (leaf-off)",
+      "url": "https://gdi.berlin.de/data/a_als/atom/Mitte.zip#3dm_33_392_5820_1_be.las",
+      "crs": "EPSG:25833+7837",
+      "retrieved": "2026-12-08",
+      "bytes": 735643959,
+      "sha256": "b94b14a09edfcd1771ade15a3dc0d47085a51572820d99750292d95e42631c7e",
       "format": "LAS"
     },
     "raw/als/3dm_33_392_5821_1_be.las": {

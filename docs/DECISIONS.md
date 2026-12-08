@@ -342,6 +342,18 @@ Alle Pipeline- und AI-Schritte laufen zuerst lokal auf Caspars Mac mini M4 (PyTo
 
 **Folgen:** Eine LoRA kann für viele Blöcke gelten: Training einmal pro Stadt oder Stilraum, nicht pro Gebäude. Fotos tragen echte Sonne und Schatten, die Renders sind entschattet; das LoRA kann Schatten mitlernen. Fotos mit Personen oder Baustellen verrauschen die Paare. Die Menge hängt an offenen Fotos: Wikimedia verlangt für Massendownloads einen Kontakt im User-Agent. KI-veränderte Texturen bleiben gekennzeichnet (Regel 4). Rückfall: „KI FLUX.2“ ohne LoRA. Betroffen: B-060, B-057, D-033.
 
+## D-038 — Bäume für ganze Gebiete in zwei Detailstufen
+
+**Status:** entschieden · **Datum:** 2026-12-08
+
+**Kontext:** Die Baummodelle aus B-058/B-059 sehen gut aus, kosten aber an der Karl-Marx-Allee rund 10 MB pro Block und brauchen das Fotomesh, die Hybrid-Hülle und je Block eine Handvoll Schritte. Die Empfehlung für ganz Berlin (Fotomesh mit Delighting, LoD2 und Bäume als Schattengeometrie, Sonnenstundenkarte) braucht Bäume für Tausende Kacheln im Stapellauf, mit festem Budget pro Kachel.
+
+**Optionen:** (a) Ellipsoide aus dem Kataster wie B-034, ohne Nahstufe; (b) volle Baummodelle aus B-059 pro Kachel; (c) zwei Stufen: Kronenkörper als Grobstufe, grobes Astgerüst mit wenigen Blattkarten als Nahstufe, Detail nach Budget; (d) Impostor-Billboards pro Baum.
+
+**Entscheidung:** (c) mit `bl-tree-lod`. Kronen werden ohne Fotomesh gefunden: NDVI aus dem Sommer-Orthofoto (TrueDOP 2025 CIR) und Kronenhöhe aus dem unbelaubten Laserscan, außerhalb der LoD2-Dächer, Saat aus Kataster und Höhenmaxima wie in B-058 (`hybrid.segment_crowns`). Katasterbäume ohne eigene Krone kommen aus der Katastergröße und den Echos um den Stamm; ohne Echos über 2 m gilt ein über 6 m hoher Katasterbaum als gefällt. Höhen über 40 m stammen von Türmen oder Kränen und werden verworfen oder begrenzt. Jeder Baum gehört zur Kachel seines Stamms. Pro Kachel ein Knoten mit der Grobstufe (refine REPLACE, geometricError für etwa 150 m bei SSE 16 und 1000 px), darunter die Nahstufe. Die Nahstufe probiert fünf Stufen (dünnster Ast 6 bis 20 cm, 120 bis 30 Blattkarten für eine Krone von 4 m Radius), bis die Kachel ins Budget passt. Blattfarben stehen als COLOR_0 an den Vertices, so reicht ein Material pro Kachel.
+
+**Folgen:** Ein Befehl pro Gebiet, kein Mesh nötig, rund 2,7 min pro km² auf 4 Kernen plus Laserdownload; das Budget hält auch in dichten Parkkacheln. Nah sind die Kronen gröber als in B-059 (weniger, größere Karten), aus der Ferne sind es glatte Körper. Kronen unter Bäumen, die das Orthofoto verdeckt, fehlen weiter. Der unbelaubte Scan unterschätzt die Kronendichte im Sommer, ein Belaubungsfaktor je Gattung fehlt noch. Betroffen: B-065, D-035.
+
 ## Offene Entscheidungen
 
 - ~~O-001: Darf das amtliche 2025er Mesh in einer frei zugänglichen App und einem CDN als Ableitung bereitgestellt werden?~~ Entfällt bis zur Veröffentlichung (D-012).
