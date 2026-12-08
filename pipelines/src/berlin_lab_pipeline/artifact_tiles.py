@@ -59,7 +59,7 @@ def convert_tileset(src: Path, out: Path, name: str | None = None) -> dict:
             continue
         uri = content["uri"]
         if uri.endswith(".json"):  # external tileset
-            sub = convert_tileset(src.parent / uri, out, Path(uri).name)
+            sub = convert_tileset(src.parent / uri, out / Path(uri).parent, Path(uri).name)
             files += sub["files"]
             bytes_out += sub["bytes"]
             continue

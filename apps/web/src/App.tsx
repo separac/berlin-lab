@@ -289,6 +289,11 @@ export function App() {
         })
         .catch((e: unknown) => setStatus(`Bäume nicht geladen: ${String(e)}`));
     }
+    if (config.treeTiles) {
+      adapter
+        .addTreeModels(config.treeTiles)
+        .catch((e: unknown) => setStatus(`Baummodelle nicht geladen: ${String(e)}`));
+    }
     if (config.analysis) {
       fetchJson<HeightGridDoc>(config.analysis)
         .then((doc) => setGrid(decodeHeightGrid(doc)))
