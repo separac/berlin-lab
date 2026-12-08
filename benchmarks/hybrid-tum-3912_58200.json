@@ -176,5 +176,31 @@
   "artifact_tile_bytes": 5865186,
   "tile_options": "--max-texture 3072 --meshopt",
   "verdict": "Glasdach sauberer, Fassaden etwas ruhiger; Säulen weich, Treppe fehlt im Modell; kein klarer Gewinn gegenüber select"
+ },
+ "progressive_b063": {
+  "date": "2026-12-08",
+  "machine": "Mac mini M4 16 GB",
+  "model": "FLUX.2 Klein 4B edit, 8 bit, 4 steps, LoRA berlin-restorer-200",
+  "views": 105,
+  "total_seconds": 14254.7,
+  "mlx_peak_gb": 13.63,
+  "written_share": 0.8954,
+  "gain_range": [
+   0.81,
+   1.05
+  ],
+  "alignment_flow_test": {
+   "edge_offset_px_before": [
+    2.52,
+    4.59,
+    3.45
+   ],
+   "after_dis_flow": [
+    2.73,
+    4.92,
+    2.89
+   ]
+  },
+  "verdict": "etwas einheitlicher als select, kein Sprung; Nahansichten: FLUX verlässt Bildausschnitt"
  }
 }
