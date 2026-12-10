@@ -178,6 +178,10 @@ export function App() {
     const [h, m] = INITIAL.time.slice(11).split(":").map(Number);
     return h * 60 + m;
   });
+  // Small screens start with only the time row, so the city stays visible (B-066).
+  const [more, setMore] = useState(
+    () => typeof matchMedia !== "function" || !matchMedia("(max-width: 600px)").matches,
+  );
   const [playing, setPlaying] = useState(false);
   const [compare, setCompare] = useState<Compare>(() => ({
     a: normalize(INITIAL.a, FEATURES),
@@ -212,6 +216,7 @@ export function App() {
       basemap: config.basemap,
       shadowMapSize: config.shadowMapSize,
       tileCacheMb: config.tileCacheMb,
+      tileSse: config.tileSse,
     });
     adapterRef.current = adapter;
     adapter.setShadows(config.shadows);
@@ -466,7 +471,7 @@ export function App() {
   return (
     <>
       <div ref={container} className="viewer" />
-      <div className="panel">
+      <div className={`panel${more ? "" : " compact"}`}>
         {timeline && (
           <SunCard
             timeline={timeline}
@@ -480,7 +485,7 @@ export function App() {
             onClose={() => setPoint(null)}
           />
         )}
-        <div className="row">
+        <div className="row keep">
           <button
             type="button"
             className="play"
@@ -512,6 +517,15 @@ export function App() {
               }}
             />
           </label>
+          <button
+            type="button"
+            className="more"
+            aria-expanded={more}
+            aria-label={more ? "Einstellungen ausblenden" : "Einstellungen zeigen"}
+            onClick={() => setMore((m) => !m)}
+          >
+            {more ? "▾" : "▴"}
+          </button>
         </div>
         <div className="row">
           <input type="date" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} />

@@ -6,7 +6,7 @@ export default tseslint.config(
   {
     ignores: [
       "**/dist/**",
-      "**/dist-artifact/**",
+      "**/dist-artifact*/**",
       "**/node_modules/**",
       "pipelines/**",
       ".venv/**",

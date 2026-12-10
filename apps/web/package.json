@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit",
     "flight": "playwright test --trace off",
     "test:e2e": "playwright test --trace off",
-    "build:artifact-mitte": "BL_BASE=./ VITE_DEFAULT_QUERY='?tiles=mitte:tiles/mitte/tileset-delit.json&alt=delit:tiles/mitte/tileset-delit.json&lod2=lod2:tiles/mitte-lod2/tileset.json&treetiles=trees:tiles/mitte-trees/tileset-far.json&focus=1&basemap=0' vite build --outDir dist-artifact-mitte"
+    "build:artifact-mitte": "BL_BASE=./ VITE_DEFAULT_QUERY='?tiles=mitte:tiles/mitte/tileset-delit.json&alt=delit:tiles/mitte/tileset-delit.json&lod2=lod2:tiles/mitte-lod2/tileset.json&treetiles=trees:tiles/mitte-trees/tileset.json&focus=1&basemap=0' vite build --outDir dist-artifact-mitte"
   },
   "dependencies": {
     "@berlin-lab/solar-core": "0.1.0",

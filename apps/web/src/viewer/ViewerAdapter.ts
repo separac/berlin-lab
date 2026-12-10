@@ -74,6 +74,8 @@ export interface ViewerOptions {
   shadowMapSize: number;
   /** Tile cache budget in MB; above it Cesium coarsens the detail levels on its own (B-054). */
   tileCacheMb: number;
+  /** maximumScreenSpaceError of the photomesh levels (16 desktop, 24 touch). */
+  tileSse?: number;
 }
 
 /**
@@ -216,6 +218,7 @@ export class ViewerAdapter {
   private activePatch: Cesium3DTileset | null = null;
   private lod2: Cesium3DTileset | null = null;
   private readonly tileCacheBytes: number;
+  private readonly tileSse: number;
   private shadowSource: ShadowSource = "mesh";
   private analysisView = false;
   private lod2Bias = 1;
@@ -313,6 +316,7 @@ export class ViewerAdapter {
     const sm = scene.shadowMap;
     sm.size = opts.shadowMapSize;
     this.tileCacheBytes = opts.tileCacheMb * 1024 * 1024;
+    this.tileSse = opts.tileSse ?? 16;
     sm.maximumDistance = 2000;
     sm.softShadows = false;
     sm.normalOffset = true;
@@ -346,6 +350,8 @@ export class ViewerAdapter {
   async showAlternative(source: TilesetSource | null): Promise<void> {
     const first = this.tilesets[0];
     if (!first) return;
+    // An alternative with the base URL is the base itself: loading it twice doubles memory (B-066).
+    if (source?.url === first.source.url) source = null;
     let alt: Cesium3DTileset | undefined;
     if (source) {
       let pending = this.alternatives.get(source.url);
@@ -728,7 +734,7 @@ export class ViewerAdapter {
   private async loadTileset(source: TilesetSource): Promise<Cesium3DTileset> {
     // With texture levels (bl-texture-lod) the cache decides how much detail a device keeps.
     const tileset = await Cesium3DTileset.fromUrl(source.url, {
-      maximumScreenSpaceError: 16,
+      maximumScreenSpaceError: this.tileSse,
       cacheBytes: this.tileCacheBytes,
       maximumCacheOverflowBytes: this.tileCacheBytes / 2,
     });
