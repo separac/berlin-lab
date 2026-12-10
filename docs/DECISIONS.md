@@ -342,6 +342,18 @@ Alle Pipeline- und AI-Schritte laufen zuerst lokal auf Caspars Mac mini M4 (PyTo
 
 **Folgen:** Eine LoRA kann für viele Blöcke gelten: Training einmal pro Stadt oder Stilraum, nicht pro Gebäude. Fotos tragen echte Sonne und Schatten, die Renders sind entschattet; das LoRA kann Schatten mitlernen. Fotos mit Personen oder Baustellen verrauschen die Paare. Die Menge hängt an offenen Fotos: Wikimedia verlangt für Massendownloads einen Kontakt im User-Agent. KI-veränderte Texturen bleiben gekennzeichnet (Regel 4). Rückfall: „KI FLUX.2“ ohne LoRA. Betroffen: B-060, B-057, D-033.
 
+## D-037 — Standardkette für ganz Berlin ohne KI-Detail
+
+**Status:** entschieden (Caspar, 2026-12-08) · **Datum:** 2026-12-08
+
+**Kontext:** Bildraum-KI (D-033, D-036), Splats und Image-to-3D (B-061 bis B-063) haben das Fotomesh nicht auf ein ansprechendes Niveau gebracht: Ansichten widersprechen sich, die krumme Fotomesh-Textur wird übernommen, Nahansichten kippen. Für den Use Case Sonne und Schatten zählen Lage, Schattenwerfer und ruhiges Licht mehr als Fassadendetail. Die Empfehlung vom 8. Dezember 2026 (Claude Doc „Berlin Lab: Empfehlung für ganz Berlin“) wägt Qualität, Aufwand, Kosten und Zeit ab.
+
+**Optionen:** (a) KI-Detail weiter verfolgen (LoRA v2, Video-Modelle auf Miet-GPU); (b) Fotomesh 2025 mit geometrischem Delighting, LoD2 und Bäumen als Schattenwerfer, Sonnenstundenkarte offline; (c) nur LoD2 mit Luftbild-Dächern.
+
+**Entscheidung:** (b). Jede Kachel läuft mit denselben Parametern durch `scripts/batch_tiles.py` (Laden, `bl-delight-geo`, `bl-texture-lod --meshopt`), LoD2 und Bäume (`bl-tree-lod`) kommen als eigene Tilesets dazu. Erst ein Stapellauf über 10 Kacheln (B-064), dann ganz Berlin.
+
+**Folgen:** Der KI-Detail-Zweig ist geschlossen (B-057 bis B-063 bleiben als Versuche dokumentiert). Rechenzeit ~256 s je Kachel auf 4 vCPU, ~430 h für ~6.000 Kacheln; das passt in die Cloud-Deckel aus D-018 oder läuft über rund zwei Wochen auf dem Mac mini. Entschattete Texturen bleiben gekennzeichnet (Regel 4). Betroffen: B-064, D-027, D-028.
+
 ## Offene Entscheidungen
 
 - ~~O-001: Darf das amtliche 2025er Mesh in einer frei zugänglichen App und einem CDN als Ableitung bereitgestellt werden?~~ Entfällt bis zur Veröffentlichung (D-012).
