@@ -365,6 +365,18 @@ Alle Pipeline- und AI-Schritte laufen zuerst lokal auf Caspars Mac mini M4 (PyTo
 
 **Folgen:** Ein Befehl pro Gebiet, kein Mesh nötig, rund 2,7 min pro km² auf 4 Kernen plus Laserdownload; das Budget hält auch in dichten Parkkacheln. Nah sind die Kronen gröber als in B-059 (weniger, größere Karten), aus der Ferne sind es glatte Körper. Kronen unter Bäumen, die das Orthofoto verdeckt, fehlen weiter. Der unbelaubte Scan unterschätzt die Kronendichte im Sommer, ein Belaubungsfaktor je Gattung fehlt noch. Betroffen: B-065, B-064, D-035, D-037.
 
+## D-039 — TUM-Spiegel als Mesh-Quelle, solange das Portal fehlt
+
+**Status:** entschieden (Caspar, 2026-12-10) · **Datum:** 2026-12-10
+
+**Kontext:** Das Berliner Downloadportal und der 3D-Viewer der Stadt melden seit dem 2. Dezember 2026 Wartungsarbeiten; die Stadt kann laut Caspar derzeit nicht sagen, wann sie zurückkommen. Einen anderen Zugang zum Portal-Mesh gibt es nicht (kein ATOM-Dienst für das Mesh). Der TUM-Spiegel (D-025) hat laut Verzeichnis 717 Kacheln zu je 384 m, zusammen 105,7 km² oder rund 12 % Berlins. Unsere Sonnenschätzung (B-064) ergab für alle zehn Mitte-Kacheln Juni gegen 15:40, passend zum Bildflug Juni 2025 des Portals. Recherche zu Alternativen: Konzeptseite „Berlin Lab Konzept“ (Claude-Artefakt, 2026-12-10).
+
+**Optionen:** (a) auf das Portal warten; (b) Google Photorealistic 3D Tiles; (c) andere Stadt mit offenem Mesh (NRW, Zürich 2025, Helsinki 2017); (d) TUM-Spiegel für die abgedeckten Gebiete, LoD2 mit Luftbild-Dächern als Rückfall für den Rest.
+
+**Entscheidung:** (d). `bl-fetch-tum --list` schreibt das Verzeichnis als `benchmarks/tum-coverage.json` mit zusammenhängenden Gebieten; `--area N` und `--bbox` laden ganze Gebiete. Die Rohdaten der Innenstadt werden außerhalb des Spiegels gesichert. Google-Kacheln scheiden als Basis aus, weil Zwischenspeichern, Herauslösen und Verändern verboten sind; sie bleiben Vergleich. Eine andere Stadt kommt erst als Skalierungsbeleg, weil nur Berlin neben dem Mesh auch LoD2, den unbelaubten Laserscan 2025, ein Baumkataster mit Arten und ein Infrarot-Orthofoto offen hat.
+
+**Folgen:** Größtes Gebiet: Charlottenburg bis Spandau (231 Kacheln, 34 km²), dann die Innenstadt von Tiergarten bis Friedrichshain-West (207 Kacheln, 30,5 km²), daneben Charlottenburg-Ost (50), BER (45) und Spandau-Nord (37). Rest Berlins braucht die Rückfallebene. Ob das Portal-Mesh schärfer ist, bleibt offen (R-007). Betroffen: B-002, B-064, B-068, D-025.
+
 ## Offene Entscheidungen
 
 - ~~O-001: Darf das amtliche 2025er Mesh in einer frei zugänglichen App und einem CDN als Ableitung bereitgestellt werden?~~ Entfällt bis zur Veröffentlichung (D-012).
