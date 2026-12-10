@@ -53,6 +53,8 @@ export const MUSEUMSINSEL = { latitude: 52.5192, longitude: 13.3989, elevation: 
 
 /** Explore mode keeps the camera above roofs; aerial meshes blur close to the ground. */
 const MIN_CAMERA_DISTANCE_M = 80;
+/** Farther out the city is a speck; on a phone a pinch too many used to lose it in space. */
+const MAX_CAMERA_DISTANCE_M = 12_000;
 
 export interface LoadedTileset {
   label: string;
@@ -308,9 +310,13 @@ export class ViewerAdapter {
       infoBox: false,
       selectionIndicator: false,
       shadows: false,
+      // Render errors are shown by the app (onGraphicsFailure), in German and with a reload button.
+      showRenderLoopErrors: false,
     });
     const scene = this.viewer.scene;
-    scene.screenSpaceCameraController.minimumZoomDistance = MIN_CAMERA_DISTANCE_M;
+    const ctrl = scene.screenSpaceCameraController;
+    ctrl.minimumZoomDistance = MIN_CAMERA_DISTANCE_M;
+    ctrl.maximumZoomDistance = MAX_CAMERA_DISTANCE_M;
     scene.globe.enableLighting = true;
     // The base map lies on the ellipsoid, metres below the mesh ground; shadows there would look detached.
     scene.globe.shadows = ShadowMode.DISABLED;
@@ -827,19 +833,45 @@ export class ViewerAdapter {
     return tileset;
   }
 
-  /** Look at the first tileset from the south-west, 30 degrees down, framing its bounding sphere. */
-  focusFirstTileset(): void {
+  /**
+   * Look at the first tileset from the south-west, 30 degrees down, framing its bounding sphere.
+   * With fly the camera moves there in a short flight (the "home" button) instead of jumping.
+   */
+  focusFirstTileset(fly = false): void {
     const first = this.tilesets[0];
     if (!first) return;
     const r = first.tileset.boundingSphere.radius;
-    void this.viewer.zoomTo(
-      first.tileset,
-      new HeadingPitchRange(
-        CesiumMath.toRadians(45),
-        CesiumMath.toRadians(-30),
-        Math.max(r * 2.2, MIN_CAMERA_DISTANCE_M),
-      ),
+    const offset = new HeadingPitchRange(
+      CesiumMath.toRadians(45),
+      CesiumMath.toRadians(-30),
+      Math.min(Math.max(r * 2.2, MIN_CAMERA_DISTANCE_M), MAX_CAMERA_DISTANCE_M),
     );
+    if (fly) void this.viewer.flyTo(first.tileset, { offset, duration: 1.2 });
+    else void this.viewer.zoomTo(first.tileset, offset);
+  }
+
+  /**
+   * Called when rendering stops: the browser dropped the WebGL context (on phones
+   * usually because GPU memory ran out) or a frame threw. Cesium stops its loop then.
+   */
+  onGraphicsFailure(cb: (kind: "context" | "render", message: string) => void): () => void {
+    const canvas = this.viewer.canvas;
+    const lost = (e: Event) => {
+      e.preventDefault();
+      this.viewer.useDefaultRenderLoop = false;
+      cb("context", "WebGL-Kontext verloren");
+    };
+    canvas.addEventListener("webglcontextlost", lost);
+    const offRender = this.viewer.scene.renderError.addEventListener((_scene: unknown, error: unknown) => {
+      // A lost context makes the next frame throw too; report the cause, not the symptom.
+      const gl = canvas.getContext("webgl2") ?? canvas.getContext("webgl");
+      const isLost = gl?.isContextLost() ?? false;
+      cb(isLost ? "context" : "render", error instanceof Error ? error.message : String(error));
+    });
+    return () => {
+      canvas.removeEventListener("webglcontextlost", lost);
+      offRender();
+    };
   }
 
   loadedTilesets(): LoadedTileset[] {
