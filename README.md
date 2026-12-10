@@ -47,6 +47,7 @@ Eine erste Fotomesh-Kachel (Museumsinsel, TUM-Spiegel des Berliner Meshs) ist um
 | [Risiken](docs/RISKS.md) | Pre-Mortem und Risikoregister |
 | [Backlog](docs/BACKLOG.md) | Einzige Aufgabenliste mit Abhängigkeiten und Zeitrahmen |
 | [Entscheidungen](docs/DECISIONS.md) | Getroffene, vorläufige und offene Architekturentscheidungen |
+| [Learnings](docs/LEARNINGS.md) | Was die Versuche gezeigt haben: was trägt, was nicht, und warum |
 
 ## Lokale Entwicklung (Mac mini M4)
 
