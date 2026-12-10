@@ -48,6 +48,7 @@ bl-detail = "berlin_lab_pipeline.detail_bake:main"
 bl-hybrid = "berlin_lab_pipeline.hybrid:main"
 bl-tree-models = "berlin_lab_pipeline.tree_models:main"
 bl-als = "berlin_lab_pipeline.als:main"
+bl-tree-lod = "berlin_lab_pipeline.tree_lod:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
