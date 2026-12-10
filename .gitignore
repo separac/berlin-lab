@@ -28,7 +28,7 @@ output/
 # Node / Web
 node_modules/
 dist/
-dist-artifact/
+dist-artifact*/
 .vite/
 *.log
 coverage/

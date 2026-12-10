@@ -439,6 +439,20 @@ export class ViewerAdapter {
     this.applyGeometry();
   }
 
+  /**
+   * Tree models with their own detail levels (bl-tree-lod): crown bodies far away, bark and
+   * leaves near. Visible everywhere and casting their own shadows (B-064, B-065).
+   */
+  async addTreeModels(source: TilesetSource): Promise<void> {
+    const tileset = await this.loadTileset(source);
+    tileset.customShader = this.treeShader;
+    tileset.shadows = ShadowMode.ENABLED;
+    this.treeModels = tileset;
+    this.applyGeometry();
+  }
+
+  private treeModels: Cesium3DTileset | null = null;
+
   /** Broadleaf crowns carry leaves (cast shadows) or not (winter). */
   setLeaves(on: boolean): void {
     this.leaves = on;
@@ -686,6 +700,7 @@ export class ViewerAdapter {
         lod2.shadows = ShadowMode.CAST_ONLY;
       }
     }
+    if (this.treeModels) this.treeModels.show = true;
     if (this.trees) {
       for (const [kind, t] of Object.entries(this.trees)) {
         if (!t) continue;

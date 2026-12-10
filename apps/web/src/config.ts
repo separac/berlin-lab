@@ -53,6 +53,8 @@ export interface AppConfig {
   splatBias: number;
   /** Tree crowns from the tree register (bl-trees trees.json): shadow casters and analysis. */
   trees: string | null;
+  /** Tree models with detail levels (bl-tree-lod), always shown and casting shadows. */
+  treeTiles: TilesetSource | null;
   /** LoD2 roof height map in the photomesh frame for the sun timeline of a tapped point. */
   analysis: string | null;
 }
@@ -136,6 +138,7 @@ export function readConfig(
     heights: q.get("heights")?.trim() || null,
     splatBias: q.has("splatbias") && Number.isFinite(splatBias) && splatBias >= 0 ? splatBias : 0.3,
     trees: q.get("trees")?.trim() || null,
+    treeTiles: q.get("treetiles")?.trim() ? parseSource(q.get("treetiles")!.trim(), "treetiles") : null,
     analysis: q.get("analysis")?.trim() || null,
   };
 }

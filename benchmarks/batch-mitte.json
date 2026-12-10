@@ -1,0 +1,219 @@
+{
+ "experiment": "B-064",
+ "date": "2026-12-08",
+ "machine": "cloud container, 4 vCPU, 15 GB, no GPU",
+ "area": "10 TUM MovingDrone tiles 3908..3923 x 58196..58200 (Museumsinsel to Alexanderplatz), 0.77 x 1.92 km",
+ "pipeline": [
+  "bl-fetch-tum",
+  "bl-delight-geo",
+  "bl-texture-lod --name tileset-delit --meshopt"
+ ],
+ "parameters": {
+  "levels": 3,
+  "leaf_scale": 0.5,
+  "quality": 88
+ },
+ "totals": {
+  "fetch_s": 140.0,
+  "delight_s": 2169.9,
+  "texture_lod_s": 245.9,
+  "raw_bytes": 715643800,
+  "tile_bytes": 235575754,
+  "wall_s": 2555.8,
+  "per_tile_s": 255.6
+ },
+ "tiles": {
+  "3912_58200_-002": {
+   "raw_bytes": 67784951,
+   "delight_s": 196.3,
+   "sun_at_capture": {
+    "azimuth": 239.0,
+    "elevation": 49.0,
+    "correlation": -0.5137821348116828,
+    "coarse_best": [
+     240.0,
+     50.0
+    ],
+    "samples": 80000
+   },
+   "texture_lod_s": 24.9,
+   "tile_bytes": 24072732
+  },
+  "3912_58196_-002": {
+   "fetch_s": 13.9,
+   "raw_bytes": 55997546,
+   "delight_s": 181.1,
+   "sun_at_capture": {
+    "azimuth": 240.0,
+    "elevation": 48.0,
+    "correlation": -0.49948948602304516,
+    "coarse_best": [
+     240.0,
+     45.0
+    ],
+    "samples": 80000
+   },
+   "texture_lod_s": 22.3,
+   "tile_bytes": 19753376
+  },
+  "3908_58200_-002": {
+   "fetch_s": 17.4,
+   "raw_bytes": 66277187,
+   "delight_s": 193.5,
+   "sun_at_capture": {
+    "azimuth": 239.0,
+    "elevation": 49.0,
+    "correlation": -0.45885862024608165,
+    "coarse_best": [
+     240.0,
+     50.0
+    ],
+    "samples": 80000
+   },
+   "texture_lod_s": 24.1,
+   "tile_bytes": 23348521
+  },
+  "3908_58196_-002": {
+   "fetch_s": 14.0,
+   "raw_bytes": 65502626,
+   "delight_s": 186.7,
+   "sun_at_capture": {
+    "azimuth": 238.0,
+    "elevation": 49.0,
+    "correlation": -0.5114408980755881,
+    "coarse_best": [
+     240.0,
+     50.0
+    ],
+    "samples": 80000
+   },
+   "texture_lod_s": 24.1,
+   "tile_bytes": 23359918
+  },
+  "3916_58200_-002": {
+   "fetch_s": 17.5,
+   "raw_bytes": 81065628,
+   "delight_s": 209.5,
+   "sun_at_capture": {
+    "azimuth": 242.0,
+    "elevation": 48.0,
+    "correlation": -0.5144537418223271,
+    "coarse_best": [
+     240.0,
+     50.0
+    ],
+    "samples": 80000
+   },
+   "texture_lod_s": 25.2,
+   "tile_bytes": 28571152
+  },
+  "3916_58196_-002": {
+   "fetch_s": 14.9,
+   "raw_bytes": 91921286,
+   "delight_s": 316.3,
+   "sun_at_capture": {
+    "azimuth": 241.0,
+    "elevation": 47.0,
+    "correlation": -0.4823202486101207,
+    "coarse_best": [
+     240.0,
+     45.0
+    ],
+    "samples": 80000
+   },
+   "texture_lod_s": 26.8,
+   "tile_bytes": 24916640
+  },
+  "3919_58200_-002": {
+   "fetch_s": 13.8,
+   "raw_bytes": 64176897,
+   "delight_s": 191.4,
+   "sun_at_capture": {
+    "azimuth": 241.0,
+    "elevation": 48.0,
+    "correlation": -0.5044187294971033,
+    "coarse_best": [
+     240.0,
+     50.0
+    ],
+    "samples": 80000
+   },
+   "texture_lod_s": 24.0,
+   "tile_bytes": 22255831
+  },
+  "3919_58196_-002": {
+   "fetch_s": 21.1,
+   "raw_bytes": 91352377,
+   "delight_s": 313.8,
+   "sun_at_capture": {
+    "azimuth": 241.0,
+    "elevation": 47.0,
+    "correlation": -0.5660520918066132,
+    "coarse_best": [
+     240.0,
+     45.0
+    ],
+    "samples": 80000
+   },
+   "texture_lod_s": 27.2,
+   "tile_bytes": 22655046
+  },
+  "3923_58200_-002": {
+   "fetch_s": 13.6,
+   "raw_bytes": 57727722,
+   "delight_s": 182.4,
+   "sun_at_capture": {
+    "azimuth": 241.0,
+    "elevation": 47.0,
+    "correlation": -0.5140657261075536,
+    "coarse_best": [
+     240.0,
+     45.0
+    ],
+    "samples": 80000
+   },
+   "texture_lod_s": 22.5,
+   "tile_bytes": 20320222
+  },
+  "3923_58196_-002": {
+   "fetch_s": 13.8,
+   "raw_bytes": 73837580,
+   "delight_s": 198.9,
+   "sun_at_capture": {
+    "azimuth": 241.0,
+    "elevation": 48.0,
+    "correlation": -0.5318956475210087,
+    "coarse_best": [
+     240.0,
+     45.0
+    ],
+    "samples": 80000
+   },
+   "texture_lod_s": 24.8,
+   "tile_bytes": 26322316
+  }
+ },
+ "artifact": {
+  "levels": 2,
+  "jpeg_quality": 80,
+  "trees": "far level only (bl-tree-lod, 2848 trees)",
+  "lod2_triangles": 116000,
+  "total_mb": 248.9,
+  "files": 192,
+  "url": "https://claude.ai/artifact/T627zHYGjCu3aXKhz4AeoT"
+ },
+ "viewer_check": {
+  "renderer": "SwiftShader headless",
+  "first_scene_ms": 36531,
+  "frame_ms": 1593,
+  "frame_p95_ms": 1639,
+  "note": "software GL, not comparable with device flights"
+ },
+ "extrapolation": {
+  "tiles": 6000,
+  "hours_4vcpu": 426,
+  "tiles_gb_3_levels": 141,
+  "raw_gb": 429
+ },
+ "cost_eur": 0
+}

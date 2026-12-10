@@ -342,6 +342,17 @@ Alle Pipeline- und AI-Schritte laufen zuerst lokal auf Caspars Mac mini M4 (PyTo
 
 **Folgen:** Eine LoRA kann für viele Blöcke gelten: Training einmal pro Stadt oder Stilraum, nicht pro Gebäude. Fotos tragen echte Sonne und Schatten, die Renders sind entschattet; das LoRA kann Schatten mitlernen. Fotos mit Personen oder Baustellen verrauschen die Paare. Die Menge hängt an offenen Fotos: Wikimedia verlangt für Massendownloads einen Kontakt im User-Agent. KI-veränderte Texturen bleiben gekennzeichnet (Regel 4). Rückfall: „KI FLUX.2“ ohne LoRA. Betroffen: B-060, B-057, D-033.
 
+## D-037 — Standardkette für ganz Berlin ohne KI-Detail
+
+**Status:** entschieden (Caspar, 2026-12-08) · **Datum:** 2026-12-08
+
+**Kontext:** Bildraum-KI (D-033, D-036), Splats und Image-to-3D (B-061 bis B-063) haben das Fotomesh nicht auf ein ansprechendes Niveau gebracht: Ansichten widersprechen sich, die krumme Fotomesh-Textur wird übernommen, Nahansichten kippen. Für den Use Case Sonne und Schatten zählen Lage, Schattenwerfer und ruhiges Licht mehr als Fassadendetail. Die Empfehlung vom 8. Dezember 2026 (Claude Doc „Berlin Lab: Empfehlung für ganz Berlin“) wägt Qualität, Aufwand, Kosten und Zeit ab.
+
+**Optionen:** (a) KI-Detail weiter verfolgen (LoRA v2, Video-Modelle auf Miet-GPU); (b) Fotomesh 2025 mit geometrischem Delighting, LoD2 und Bäumen als Schattenwerfer, Sonnenstundenkarte offline; (c) nur LoD2 mit Luftbild-Dächern.
+
+**Entscheidung:** (b). Jede Kachel läuft mit denselben Parametern durch `scripts/batch_tiles.py` (Laden, `bl-delight-geo`, `bl-texture-lod --meshopt`), LoD2 und Bäume (`bl-tree-lod`) kommen als eigene Tilesets dazu. Erst ein Stapellauf über 10 Kacheln (B-064), dann ganz Berlin.
+
+**Folgen:** Der KI-Detail-Zweig ist geschlossen (B-057 bis B-063 bleiben als Versuche dokumentiert). Rechenzeit ~256 s je Kachel auf 4 vCPU, ~430 h für ~6.000 Kacheln; das passt in die Cloud-Deckel aus D-018 oder läuft über rund zwei Wochen auf dem Mac mini. Entschattete Texturen bleiben gekennzeichnet (Regel 4). Betroffen: B-064, D-027, D-028.
 ## D-038 — Bäume für ganze Gebiete in zwei Detailstufen
 
 **Status:** entschieden · **Datum:** 2026-12-08
@@ -352,7 +363,7 @@ Alle Pipeline- und AI-Schritte laufen zuerst lokal auf Caspars Mac mini M4 (PyTo
 
 **Entscheidung:** (c) mit `bl-tree-lod`. Kronen werden ohne Fotomesh gefunden: NDVI aus dem Sommer-Orthofoto (TrueDOP 2025 CIR) und Kronenhöhe aus dem unbelaubten Laserscan, außerhalb der LoD2-Dächer, Saat aus Kataster und Höhenmaxima wie in B-058 (`hybrid.segment_crowns`). Katasterbäume ohne eigene Krone kommen aus der Katastergröße und den Echos um den Stamm; ohne Echos über 2 m gilt ein über 6 m hoher Katasterbaum als gefällt. Höhen über 40 m stammen von Türmen oder Kränen und werden verworfen oder begrenzt. Jeder Baum gehört zur Kachel seines Stamms. Pro Kachel ein Knoten mit der Grobstufe (refine REPLACE, geometricError für etwa 150 m bei SSE 16 und 1000 px), darunter die Nahstufe. Die Nahstufe probiert fünf Stufen (dünnster Ast 6 bis 20 cm, 120 bis 30 Blattkarten für eine Krone von 4 m Radius), bis die Kachel ins Budget passt. Blattfarben stehen als COLOR_0 an den Vertices, so reicht ein Material pro Kachel.
 
-**Folgen:** Ein Befehl pro Gebiet, kein Mesh nötig, rund 2,7 min pro km² auf 4 Kernen plus Laserdownload; das Budget hält auch in dichten Parkkacheln. Nah sind die Kronen gröber als in B-059 (weniger, größere Karten), aus der Ferne sind es glatte Körper. Kronen unter Bäumen, die das Orthofoto verdeckt, fehlen weiter. Der unbelaubte Scan unterschätzt die Kronendichte im Sommer, ein Belaubungsfaktor je Gattung fehlt noch. Betroffen: B-065, D-035.
+**Folgen:** Ein Befehl pro Gebiet, kein Mesh nötig, rund 2,7 min pro km² auf 4 Kernen plus Laserdownload; das Budget hält auch in dichten Parkkacheln. Nah sind die Kronen gröber als in B-059 (weniger, größere Karten), aus der Ferne sind es glatte Körper. Kronen unter Bäumen, die das Orthofoto verdeckt, fehlen weiter. Der unbelaubte Scan unterschätzt die Kronendichte im Sommer, ein Belaubungsfaktor je Gattung fehlt noch. Betroffen: B-065, B-064, D-035, D-037.
 
 ## Offene Entscheidungen
 
