@@ -234,3 +234,17 @@ body,
     display: none;
   }
 }
+
+.legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  opacity: 0.9;
+}
+.legend .ramp {
+  display: inline-block;
+  width: 120px;
+  height: 10px;
+  border-radius: 5px;
+}

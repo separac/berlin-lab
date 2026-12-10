@@ -2,6 +2,7 @@
  * ViewerAdapter (B-007): the only module that talks to CesiumJS.
  * Keeping every renderer call here keeps a later switch to three.js cheap (R-006, B-030).
  */
+import { monthMix, SUN_HOURS_GLSL, type SunHoursDoc } from "./sunHours";
 import {
   Cartesian2,
   Cartesian3,
@@ -83,12 +84,13 @@ export interface ViewerOptions {
  * comes from screen-space derivatives of the eye-space position (flat shading,
  * no extra vertex data). Cast shadows are added afterwards by Cesium's shadow map.
  */
-const SUN_SHADER_GLSL = `
+const SUN_SHADER_GLSL = `${SUN_HOURS_GLSL}
 void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
   vec3 p = fsInput.attributes.positionEC;
   vec3 n = normalize(cross(dFdx(p), dFdy(p)));
   float ndl = max(dot(n, czm_lightDirectionEC), 0.0);
   material.diffuse *= u_ambient + u_sun * ndl;
+  applySunHours(p, n, material);
 }
 `;
 
@@ -237,6 +239,13 @@ export class ViewerAdapter {
     uniforms: {
       u_ambient: { type: UniformType.VEC3, value: new Cartesian3(1, 1, 1) },
       u_sun: { type: UniformType.VEC3, value: new Cartesian3(0, 0, 0) },
+      u_sunOverlay: { type: UniformType.FLOAT, value: 0 },
+      u_eyeToMap: { type: UniformType.MAT4, value: Matrix4.IDENTITY.clone() },
+      // cell size (m), unused, width and height in cells
+      u_sunGrid: { type: UniformType.VEC4, value: new Cartesian4(1, 0, 1, 1) },
+      // month a, month b, weight of b, byte scale (value = hours * scale)
+      u_sunMonths: { type: UniformType.VEC4, value: new Cartesian4(0, 0, 0, 15) },
+      u_sunHours: { type: UniformType.SAMPLER_2D, value: placeholderTexture() },
     },
     fragmentShaderText: SUN_SHADER_GLSL,
   });
@@ -322,6 +331,7 @@ export class ViewerAdapter {
     sm.normalOffset = true;
     this.viewer.clock.shouldAnimate = false;
     scene.preRender.addEventListener(() => this.updateSplatFrame());
+    scene.preRender.addEventListener(() => this.updateSunHoursFrame());
     this.setView({
       t: 0,
       lon: MUSEUMSINSEL.longitude,
@@ -640,6 +650,80 @@ export class ViewerAdapter {
     this.viewer.scene.requestRender();
   }
 
+  /**
+   * Load the sun hours map (bl-sunhours, B-044). The PNG is decoded through a canvas
+   * so the texture rows keep the image's order (row 0 = north edge of block 0).
+   */
+  async addSunHours(url: string): Promise<void> {
+    const doc = (await (await fetch(url)).json()) as SunHoursDoc;
+    const img = new Image();
+    img.src = new URL(doc.image, new URL(url, window.location.href)).href;
+    await img.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = img.width;
+    canvas.height = img.height;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) throw new Error("kein Canvas-Kontext");
+    ctx.drawImage(img, 0, 0);
+    const pixels = ctx.getImageData(0, 0, img.width, img.height).data;
+    this.sunShader.setUniform(
+      "u_sunHours",
+      new TextureUniform({
+        typedArray: new Uint8Array(pixels.buffer),
+        width: img.width,
+        height: img.height,
+        repeat: false,
+        minificationFilter: TextureMinificationFilter.NEAREST,
+        magnificationFilter: TextureMagnificationFilter.NEAREST,
+      }),
+    );
+    this.sunShader.setUniform("u_sunGrid", new Cartesian4(doc.cell, 0, doc.size[0], doc.size[1]));
+    const a = doc.ecef_to_map;
+    // Cesium's Matrix4 constructor takes rows.
+    this.ecefToMap = new Matrix4(
+      a[0][0],
+      a[0][1],
+      a[0][2],
+      a[0][3],
+      a[1][0],
+      a[1][1],
+      a[1][2],
+      a[1][3],
+      a[2][0],
+      a[2][1],
+      a[2][2],
+      a[2][3],
+      0,
+      0,
+      0,
+      1,
+    );
+    this.sunHoursScale = doc.scale;
+    this.updateSunMonths();
+    this.viewer.scene.requestRender();
+  }
+
+  /** Colour roofs and ground by hours of direct sun on the shown day. */
+  setSunHoursVisible(on: boolean): void {
+    this.sunShader.setUniform("u_sunOverlay", on && this.ecefToMap ? 1 : 0);
+    this.viewer.scene.requestRender();
+  }
+
+  private ecefToMap: Matrix4 | null = null;
+  private sunHoursScale = 15;
+  private eyeToMap = new Matrix4();
+
+  private updateSunMonths(): void {
+    const [a, b, t] = monthMix(JulianDate.toDate(this.viewer.clock.currentTime));
+    this.sunShader.setUniform("u_sunMonths", new Cartesian4(a, b, t, this.sunHoursScale));
+  }
+
+  private updateSunHoursFrame(): void {
+    if (!this.ecefToMap) return;
+    Matrix4.multiply(this.ecefToMap, this.viewer.camera.inverseViewMatrix, this.eyeToMap);
+    this.sunShader.setUniform("u_eyeToMap", this.eyeToMap);
+  }
+
   /** Per frame: eye space to the splats' local ENU frame (camera moves). */
   private updateSplatFrame(): void {
     const s = this.splats;
@@ -792,6 +876,7 @@ export class ViewerAdapter {
     Cartesian3.negate(toSun, this.light.direction);
     this.applyLook();
     this.updateMarkerRay();
+    if (this.ecefToMap) this.updateSunMonths();
     return sun;
   }
 

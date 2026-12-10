@@ -1,3 +1,4 @@
+import { rampCss, SUN_HOURS_MAX } from "./viewer/sunHours";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fromWallClock, sunPosition, type SunPosition } from "@berlin-lab/solar-core";
 import { SunCard } from "./analysis/SunCard";
@@ -194,6 +195,8 @@ export function App() {
   // Counts tileset loads, so the texture variant is applied again once the viewer has its tilesets.
   const [tilesReady, setTilesReady] = useState(0);
   const [lod2Ready, setLod2Ready] = useState(false);
+  const [sunHoursReady, setSunHoursReady] = useState(false);
+  const [sunHoursOn, setSunHoursOn] = useState(false);
   const [splatsReady, setSplatsReady] = useState(false);
   const [sun, setSun] = useState<SunPosition | null>(null);
   const [trees, setTrees] = useState<Trees | null>(null);
@@ -293,6 +296,12 @@ export function App() {
           });
         })
         .catch((e: unknown) => setStatus(`Bäume nicht geladen: ${String(e)}`));
+    }
+    if (config.sunHours) {
+      adapter
+        .addSunHours(config.sunHours)
+        .then(() => setSunHoursReady(true))
+        .catch((e: unknown) => setStatus(`Sonnenstunden nicht geladen: ${String(e)}`));
     }
     if (config.treeTiles) {
       adapter
@@ -468,6 +477,10 @@ export function App() {
     if (!navigator.clipboard) setStatus("Link steht in der Adresszeile");
   };
 
+  useEffect(() => {
+    adapterRef.current?.setSunHoursVisible(sunHoursOn && sunHoursReady);
+  }, [sunHoursOn, sunHoursReady]);
+
   return (
     <>
       <div ref={container} className="viewer" />
@@ -550,6 +563,26 @@ export function App() {
             );
           })}
         </div>
+        {sunHoursReady && (
+          <div className="row">
+            <button
+              type="button"
+              className={`chip${sunHoursOn ? " on" : ""}`}
+              aria-pressed={sunHoursOn}
+              onClick={() => setSunHoursOn((v) => !v)}
+            >
+              Sonnenstunden
+            </button>
+            {sunHoursOn && (
+              <span
+                className="legend"
+                title="Direkte Sonne pro Tag auf Dächern und Boden, aus LoD2 und Bäumen berechnet"
+              >
+                0 h <span className="ramp" style={{ background: rampCss() }} /> {SUN_HOURS_MAX} h
+              </span>
+            )}
+          </div>
+        )}
         {presets.length > 1 && (
           <div className="row">
             <span className="label">{compare.b ? `Variante ${compare.show.toUpperCase()}` : "Variante"}</span>
