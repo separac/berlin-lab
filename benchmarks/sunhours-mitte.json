@@ -1,0 +1,122 @@
+{
+ "experiment": "B-044",
+ "date": "2026-12-10",
+ "area": "10 tiles Mitte (B-064)",
+ "grid": {
+  "cell_m": 1.0,
+  "size": [
+   1920,
+   768
+  ]
+ },
+ "days": [
+  {
+   "date": "2026-01-21",
+   "steps": 49
+  },
+  {
+   "date": "2026-02-21",
+   "steps": 61
+  },
+  {
+   "date": "2026-03-21",
+   "steps": 72
+  },
+  {
+   "date": "2026-04-21",
+   "steps": 84
+  },
+  {
+   "date": "2026-05-21",
+   "steps": 95
+  },
+  {
+   "date": "2026-06-21",
+   "steps": 99
+  },
+  {
+   "date": "2026-07-21",
+   "steps": 95
+  },
+  {
+   "date": "2026-08-21",
+   "steps": 85
+  },
+  {
+   "date": "2026-09-21",
+   "steps": 73
+  },
+  {
+   "date": "2026-10-21",
+   "steps": 61
+  },
+  {
+   "date": "2026-11-21",
+   "steps": 49
+  },
+  {
+   "date": "2026-12-21",
+   "steps": 44
+  }
+ ],
+ "step_min": 10.0,
+ "stats": {
+  "mean_hours": [
+   3.13,
+   4.88,
+   6.61,
+   8.06,
+   9.03,
+   9.58,
+   9.06,
+   7.75,
+   6.1,
+   4.38,
+   2.95,
+   2.4
+  ],
+  "roof_share": 0.2939961751302083,
+  "rays": 2006007676,
+  "seconds": 375.6
+ },
+ "ecef_to_map_max_residual_m": 0.04889075272151899,
+ "png_bytes": 6890195,
+ "machine": "cloud container, 4 vCPU, Embree via trimesh/embreex",
+ "manifest": {
+  "created": "2026-12-10T12:36:13+00:00",
+  "inputs": {
+   "/home/user/berlin-lab-data/lod2/LoD2_33_390_5819_1_BE.xml": "3c7e50ff818f16ef1e2e4f4ec7fadf734980a9cc1dda53c654d300ffe481863c",
+   "/home/user/berlin-lab-data/lod2/LoD2_33_390_5820_1_BE.xml": "c559091f77f7a752ca1720e6f2ee2c2713d63fc34cf92105bc7281a07ebd6053",
+   "/home/user/berlin-lab-data/lod2/LoD2_33_391_5819_1_BE.xml": "69d3ea9b623da2cc4fae2f4a379f9f1d631e2b9bb1e676ba2aeecee845eac338",
+   "/home/user/berlin-lab-data/lod2/LoD2_33_391_5820_1_BE.xml": "845f6a525101d96bff14d89b50cb8ceab2950986e37c1ebe4c28c8dde43324e6",
+   "/home/user/berlin-lab-data/lod2/LoD2_33_392_5819_1_BE.xml": "999665b0c58ca1b97605992c6e5cc1534c6fb027779af32928c7b631de061505",
+   "/home/user/berlin-lab-data/lod2/LoD2_33_392_5820_1_BE.xml": "515aa294b686fbdbebff8ea9946198fc06adda8d922173ec316a7288f64ab0b5",
+   "/mnt/project-files/berlin-batch/trees/trees.json": "7a443c040193e562600b954e5e023f5828ebbd3d22d00fc74030bd38856c3019"
+  },
+  "buildings": 1358,
+  "trees": 2848,
+  "leaf_transmission": {
+   "deciduous_summer": 0.2,
+   "deciduous_spring_autumn": 0.45,
+   "deciduous_winter": 0.7,
+   "conifer": 0.15
+  },
+  "ground": "LoD2 ground surfaces + tree register ground heights, 5 m median, linear",
+  "tools": {
+   "trimesh": "5.2.2",
+   "pvlib": "0.16.1"
+  },
+  "parameters": {
+   "bbox": [
+    390858.4,
+    5819629.6,
+    392778.4,
+    5820397.6
+   ],
+   "cell": 1.0,
+   "step": 10.0,
+   "margin": 150.0
+  }
+ },
+ "cost_eur": 0
+}

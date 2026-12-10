@@ -219,3 +219,32 @@ body,
 .label.axis {
   min-width: 92px;
 }
+
+/* Small screens: only the time row until "more" is opened (B-066). */
+.panel.compact > :not(.keep):not(.suncard) {
+  display: none;
+}
+.panel button.more {
+  flex: none;
+  width: 36px;
+  padding: 0;
+}
+@media (min-width: 601px) {
+  .panel button.more {
+    display: none;
+  }
+}
+
+.legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  opacity: 0.9;
+}
+.legend .ramp {
+  display: inline-block;
+  width: 120px;
+  height: 10px;
+  border-radius: 5px;
+}

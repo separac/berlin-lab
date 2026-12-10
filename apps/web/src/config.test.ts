@@ -58,7 +58,9 @@ describe("readConfig", () => {
 
   it("uses a smaller tile cache on touch devices unless one is given", () => {
     expect(readConfig("?x=1", "", false).tileCacheMb).toBe(512);
-    expect(readConfig("?x=1", "", true).tileCacheMb).toBe(192);
+    expect(readConfig("?x=1", "", true).tileCacheMb).toBe(128);
+    expect(readConfig("?x=1", "", true).tileSse).toBe(24);
+    expect(readConfig("?x=1", "", false).tileSse).toBe(16);
     expect(readConfig("?tilecache=128", "", true).tileCacheMb).toBe(128);
     expect(readConfig("?tilecache=5", "", false).tileCacheMb).toBe(512);
   });

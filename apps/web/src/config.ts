@@ -20,6 +20,8 @@ export interface AppConfig {
   shadowMapSize: number;
   /** Tile cache budget in MB (Cesium coarsens detail levels above it); smaller on touch devices. */
   tileCacheMb: number;
+  /** Screen-space error of the photomesh levels; coarser on touch devices to save memory (B-066). */
+  tileSse: number;
   /** Alternative to the first tileset, e.g. AI-delit textures (B-029); loaded on first use. */
   alt: TilesetSource | null;
   /** AI-sharpened variant of the alternative (bl-texture-upscale, B-055), labelled as AI. */
@@ -55,6 +57,8 @@ export interface AppConfig {
   trees: string | null;
   /** Tree models with detail levels (bl-tree-lod), always shown and casting shadows. */
   treeTiles: TilesetSource | null;
+  /** Sun hours map JSON from bl-sunhours (B-044). */
+  sunHours: string | null;
   /** LoD2 roof height map in the photomesh frame for the sun timeline of a tapped point. */
   analysis: string | null;
 }
@@ -119,8 +123,9 @@ export function readConfig(
       : touch
         ? 1024
         : 2048,
+    tileSse: Number(q.get("sse")) >= 1 ? Number(q.get("sse")) : touch ? 24 : 16,
     tileCacheMb:
-      q.has("tilecache") && Number.isFinite(tileCache) && tileCache >= 32 ? tileCache : touch ? 192 : 512,
+      q.has("tilecache") && Number.isFinite(tileCache) && tileCache >= 32 ? tileCache : touch ? 128 : 512,
     alt: alt ? parseSource(alt, "alt") : null,
     ai: ai ? parseSource(ai, "ai") : null,
     block: block ? parseSource(block, "block") : null,
@@ -138,6 +143,7 @@ export function readConfig(
     heights: q.get("heights")?.trim() || null,
     splatBias: q.has("splatbias") && Number.isFinite(splatBias) && splatBias >= 0 ? splatBias : 0.3,
     trees: q.get("trees")?.trim() || null,
+    sunHours: q.get("sunhours")?.trim() || null,
     treeTiles: q.get("treetiles")?.trim() ? parseSource(q.get("treetiles")!.trim(), "treetiles") : null,
     analysis: q.get("analysis")?.trim() || null,
   };
