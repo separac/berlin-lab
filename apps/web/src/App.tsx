@@ -2,6 +2,8 @@ import { rampCss, SUN_HOURS_MAX } from "./viewer/sunHours";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fromWallClock, sunPosition, type SunPosition } from "@berlin-lab/solar-core";
 import { SunCard } from "./analysis/SunCard";
+import { Fault } from "./ErrorBoundary";
+import { createHashWriter } from "./hashWriter";
 import {
   dayTimeline,
   decodeTrees,
@@ -130,6 +132,12 @@ function dayLabel(day: string): string {
   return new Date(y, m - 1, d).toLocaleDateString("de-DE", { day: "numeric", month: "long" });
 }
 
+/** Compass direction of an azimuth in German, e.g. 225 -> "SW". */
+function compass(azimuth: number): string {
+  const names = ["N", "NO", "O", "SO", "S", "SW", "W", "NW"];
+  return names[Math.round((((azimuth % 360) + 360) % 360) / 45) % 8];
+}
+
 function clock(minutes: number): string {
   const m = Math.round(minutes);
   return `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
@@ -155,6 +163,9 @@ const SCENES: { label: string; day: () => string; minutes?: number }[] = [
   { label: "21. Dez. 12:00", day: () => `${new Date().getFullYear()}-12-21`, minutes: 12 * 60 },
 ];
 
+/** Screens that start with the compact panel; keep in sync with styles.css. */
+const COMPACT_QUERY = "(max-width: 600px), (max-height: 500px)";
+
 /** Simulated minutes per real second while the day animation runs. */
 const PLAY_SPEED = 90;
 
@@ -179,10 +190,11 @@ export function App() {
     const [h, m] = INITIAL.time.slice(11).split(":").map(Number);
     return h * 60 + m;
   });
-  // Small screens start with only the time row, so the city stays visible (B-066).
+  // Small screens (also phones held sideways) start with only the time row, so the city stays visible (B-066).
   const [more, setMore] = useState(
-    () => typeof matchMedia !== "function" || !matchMedia("(max-width: 600px)").matches,
+    () => typeof matchMedia !== "function" || !matchMedia(COMPACT_QUERY).matches,
   );
+  const [failure, setFailure] = useState<{ kind: "context" | "render"; message: string } | null>(null);
   const [playing, setPlaying] = useState(false);
   const [compare, setCompare] = useState<Compare>(() => ({
     a: normalize(INITIAL.a, FEATURES),
@@ -314,6 +326,15 @@ export function App() {
         .catch((e: unknown) => setStatus(`Höhenkarte nicht geladen: ${String(e)}`));
     }
     const offPick = adapter.onPick((local) => setPoint(local));
+    // On a phone the GPU memory can run out; the canvas then stays black without this note.
+    const offLost = adapter.onGraphicsFailure((kind, message) =>
+      setFailure((f) => (f?.kind === "context" ? f : { kind, message })),
+    );
+    // Errors outside React (tile loading, workers) go to the status line instead of vanishing.
+    const onError = (e: ErrorEvent) => setStatus(`Fehler: ${e.message}`);
+    const onRejection = (e: PromiseRejectionEvent) => setStatus(`Fehler: ${String(e.reason)}`);
+    window.addEventListener("error", onError);
+    window.addEventListener("unhandledrejection", onRejection);
 
     if (config.splats) {
       adapter
@@ -336,6 +357,9 @@ export function App() {
     return () => {
       off();
       offPick();
+      offLost();
+      window.removeEventListener("error", onError);
+      window.removeEventListener("unhandledrejection", onRejection);
       adapter.destroy();
       adapterRef.current = null;
       delete window.__berlinLab;
@@ -436,12 +460,14 @@ export function App() {
   }, [playing]);
 
   // The URL hash carries variants, time and a stored camera, so a link reproduces the view.
+  // Written with a delay: Safari throws after 100 URL changes in 10 s, and a slider drag makes hundreds (B-067).
   const shown = Math.round(minutes);
+  const hashWriter = useMemo(() => createHashWriter(), []);
+  useEffect(() => () => hashWriter.flush(), [hashWriter]);
   useEffect(() => {
     if (playing) return;
-    const hash = encodeState({ ...compare, time: `${day}T${clock(shown)}`, camera });
-    window.history.replaceState(null, "", `#${hash}`);
-  }, [compare, day, shown, camera, playing]);
+    hashWriter.set(encodeState({ ...compare, time: `${day}T${clock(shown)}`, camera }));
+  }, [compare, day, shown, camera, playing, hashWriter]);
 
   // Key V flips between A and B (keys while typing in a field are left alone).
   useEffect(() => {
@@ -484,6 +510,25 @@ export function App() {
   return (
     <>
       <div ref={container} className="viewer" />
+      <button
+        type="button"
+        className="home"
+        aria-label="Zurück zur Übersicht"
+        title="Zurück zur Übersicht"
+        onClick={() => adapterRef.current?.focusFirstTileset(true)}
+      >
+        ⌂
+      </button>
+      {failure && (
+        <Fault
+          title="Die 3D-Ansicht ist stehen geblieben."
+          message={
+            failure.kind === "context"
+              ? "Das Gerät hat den Grafikspeicher freigegeben, meist weil er voll war. Neu laden hilft."
+              : `Fehler beim Zeichnen: ${failure.message}`
+          }
+        />
+      )}
       <div className={`panel${more ? "" : " compact"}`}>
         {timeline && (
           <SunCard
@@ -513,8 +558,11 @@ export function App() {
               {sun && (
                 <span className="sun">
                   {" "}
-                  · Sonne {sun.elevation.toFixed(1)}° hoch, Azimut {sun.azimuth.toFixed(0)}°
-                  {` · ${sunLook(sun.elevation).phase}`}
+                  · {sunLook(sun.elevation).phase} · Sonne {sun.elevation.toFixed(0)}°
+                  <span className="az">
+                    {" "}
+                    hoch, Azimut {sun.azimuth.toFixed(0)}° ({compass(sun.azimuth)})
+                  </span>
                 </span>
               )}
             </span>
@@ -524,6 +572,8 @@ export function App() {
               max={24 * 60 - 1}
               step={1}
               value={shown}
+              aria-label="Uhrzeit"
+              aria-valuetext={`${clock(shown)} Uhr`}
               onChange={(e) => {
                 setPlaying(false);
                 setMinutes(Number(e.target.value));

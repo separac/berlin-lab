@@ -220,19 +220,116 @@ body,
   min-width: 92px;
 }
 
-/* Small screens: only the time row until "more" is opened (B-066). */
+/* Small screens: only the time row until "more" is opened (B-066). Keep in sync with COMPACT_QUERY. */
 .panel.compact > :not(.keep):not(.suncard) {
   display: none;
 }
 .panel button.more {
   flex: none;
-  width: 36px;
+  width: 44px;
+  height: 44px;
   padding: 0;
+  font-size: 18px;
+  display: none;
 }
-@media (min-width: 601px) {
+@media (max-width: 600px), (max-height: 500px) {
   .panel button.more {
+    display: block;
+  }
+  /* Azimuth only with room for it; elevation and phase stay. */
+  .sun .az {
     display: none;
   }
+}
+
+/* The canvas owns every touch (no page scroll or zoom); the panel allows taps without double-tap zoom. */
+.viewer {
+  touch-action: none;
+}
+.panel,
+.home {
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.panel {
+  max-height: calc(100% - 80px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Back to the overview, top right, clear of Cesium's credits. */
+.home {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(11, 14, 20, 0.82);
+  color: #e8e8e8;
+  font-size: 22px;
+  line-height: 1;
+}
+
+/* Cesium's credit line sits under the panel on a phone; move it to the top left. */
+.cesium-viewer-bottom {
+  bottom: auto !important;
+  top: max(6px, env(safe-area-inset-top));
+  left: max(6px, env(safe-area-inset-left)) !important;
+  opacity: 0.6;
+  transform: scale(0.8);
+  transform-origin: top left;
+}
+
+/* Touch screens: bigger targets, and 16 px text in fields so iOS does not zoom in on focus. */
+@media (pointer: coarse) {
+  .panel button,
+  .panel select,
+  .panel input[type="date"] {
+    min-height: 40px;
+    font-size: 16px;
+  }
+  .panel .row.small button {
+    font-size: 14px;
+  }
+  .panel input[type="range"] {
+    height: 36px;
+  }
+  .panel input[type="range"]::-webkit-slider-thumb {
+    transform: scale(1.4);
+  }
+}
+
+.fault {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(320px, calc(100% - 48px));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 14px;
+  background: rgba(11, 14, 20, 0.92);
+  color: #e8e8e8;
+  font-family: system-ui, sans-serif;
+  z-index: 10;
+}
+.fault .small {
+  font-size: 13px;
+  opacity: 0.8;
+}
+.fault button {
+  font: inherit;
+  color: #1a1206;
+  background: #ffb547;
+  border: none;
+  border-radius: 8px;
+  min-height: 44px;
 }
 
 .legend {
