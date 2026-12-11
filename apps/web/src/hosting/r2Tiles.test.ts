@@ -7,7 +7,11 @@ const bucket = (data: Record<string, string>): R2BucketLike => ({
     if (text === undefined) return null;
     let bytes = new TextEncoder().encode(text);
     const r = options?.range;
-    if (r) bytes = "suffix" in r ? bytes.slice(-r.suffix) : bytes.slice(r.offset, r.length ? r.offset + r.length : undefined);
+    if (r)
+      bytes =
+        "suffix" in r
+          ? bytes.slice(-r.suffix)
+          : bytes.slice(r.offset, r.length ? r.offset + r.length : undefined);
     return { body: new Blob([bytes]).stream(), size: text.length, httpEtag: '"e1"' };
   },
 });
@@ -42,7 +46,11 @@ describe("r2Tiles", () => {
     expect(ok.headers.get("content-type")).toBe("application/json");
     expect(await ok.text()).toBe('{"asset":{}}');
 
-    const part = await serveTile(new Request("https://x/", { headers: { range: "bytes=2-6" } }), b, "mitte/tileset.json");
+    const part = await serveTile(
+      new Request("https://x/", { headers: { range: "bytes=2-6" } }),
+      b,
+      "mitte/tileset.json",
+    );
     expect(part.status).toBe(206);
     expect(part.headers.get("content-range")).toBe("bytes 2-6/12");
     expect(await part.text()).toBe("asset");
