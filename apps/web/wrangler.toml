@@ -1,0 +1,8 @@
+# Cloudflare Pages: viewer from dist/, tiles from R2 through functions/tiles (D-040, docs/HOSTING.md).
+name = "berlin-lab"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-12-01"
+
+[[r2_buckets]]
+binding = "TILES"
+bucket_name = "berlin-lab-tiles"
