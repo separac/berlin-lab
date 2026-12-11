@@ -62,7 +62,7 @@
 - [ ] **B-015: Benchmark mit Bildmetriken.** Varianten A, B, C; FLIP und LPIPS an festen Kamerapositionen (E2). *Nach:* B-012, B-013.
 - [ ] **B-016: Adaptive Qualität.** Dynamische Auflösung mit Hysterese, TAA-Upsampling. *Nach:* B-030.
 - [ ] **B-031: JS-Bundle-Budget.** Größe messen (Brotli), Budget aus der Baseline ableiten. *Nach:* B-030.
-- [ ] **B-010: Privates Test-Hosting und CI.** Cloudflare hinter Login, CI führt Tests und `scripts/check_docs.py` aus. *Stand:* GitHub-Actions-CI vorhanden (Lint, Typen, Tests, Build, Pipeline-Tests, Doku-Prüfung, Validator); Cloudflare offen.
+- [ ] **B-010: Privates Test-Hosting und CI.** Cloudflare hinter Login, CI führt Tests und `scripts/check_docs.py` aus. *Stand:* GitHub-Actions-CI vorhanden (Lint, Typen, Tests, Build, Pipeline-Tests, Doku-Prüfung, Validator); *Stand 2026-12-11:* Pages Function für Kacheln aus R2, `build:pages`, `scripts/r2_upload.sh` und Anleitung [HOSTING.md](HOSTING.md) fertig (D-040); Einrichtung im Cloudflare-Dashboard durch Caspar offen.
 
 ## M2 — AI-Kern
 

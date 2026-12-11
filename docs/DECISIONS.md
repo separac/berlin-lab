@@ -377,6 +377,18 @@ Alle Pipeline- und AI-Schritte laufen zuerst lokal auf Caspars Mac mini M4 (PyTo
 
 **Folgen:** Größtes Gebiet: Charlottenburg bis Spandau (231 Kacheln, 34 km²), dann die Innenstadt von Tiergarten bis Friedrichshain-West (207 Kacheln, 30,5 km²), daneben Charlottenburg-Ost (50), BER (45) und Spandau-Nord (37). Rest Berlins braucht die Rückfallebene. Ob das Portal-Mesh schärfer ist, bleibt offen (R-007). Betroffen: B-002, B-064, B-068, D-025.
 
+## D-040 — Viewer auf Cloudflare Pages, Kacheln in R2 hinter einer Adresse
+
+**Status:** entschieden (Caspar hat ein Cloudflare-Konto, 2026-12-11) · **Datum:** 2026-12-11
+
+**Kontext:** Das Claude-Artefakt fasst 256 MB und blockiert Abrufe von anderen Servern, für die Innenstadt (207 Kacheln, D-039) reicht das nicht. B-010 sah Cloudflare hinter Login vor. Kosten sollen bei 0 € bleiben (D-018).
+
+**Optionen:** (a) mehrere Artefakte; (b) R2 mit öffentlicher r2.dev-Adresse plus Viewer anderswo, mit CORS; (c) Viewer auf Cloudflare Pages, Kacheln in R2 über eine Pages Function unter derselben Adresse, Cloudflare Access davor; (d) GitHub Pages plus R2.
+
+**Entscheidung:** (c). `functions/tiles/[[path]].ts` streamt `/tiles/<key>` aus dem Bucket `berlin-lab-tiles` (Bindung `TILES`), mit Content-Type nach Endung, Range-Anfragen und einem Tag Browser-Cache; unsichere Pfade werden abgewiesen. Pages baut aus GitHub (`npm run build:pages`), es liegt kein Cloudflare-Schlüssel im Repo. Hochgeladen wird vom Mac mit `scripts/r2_upload.sh` (rclone). Anleitung: [HOSTING.md](HOSTING.md).
+
+**Folgen:** Eine Adresse, ein Login, keine CORS-Regeln; die Kachelpfade bleiben wie im Artefakt. Jeder Kachelabruf zählt als Function-Aufruf (100.000 am Tag frei), bei viel Besuch wäre eine öffentliche R2-Domain mit CDN der nächste Schritt. Einrichtung im Dashboard macht Caspar einmal. Betroffen: B-010, B-042, D-018.
+
 ## Offene Entscheidungen
 
 - ~~O-001: Darf das amtliche 2025er Mesh in einer frei zugänglichen App und einem CDN als Ableitung bereitgestellt werden?~~ Entfällt bis zur Veröffentlichung (D-012).
