@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite --host",
     "build": "tsc --noEmit && vite build",
-    "build:artifact": "BL_BASE=./ VITE_DEFAULT_QUERY='?tiles=tum:tiles/tum-3912_58200/lod/tileset.json&alt=delit:tiles/tum-3912_58200/lod/tileset-delit.json&lod2=lod2:tiles/lod2-3912_58200/tileset.json&splats=splats:tiles/splats-3912_58200/tileset-splats-mobile.json&heights=tiles/splats-3912_58200/lod2-heights.json&trees=tiles/trees-3912_58200/trees.json&analysis=tiles/trees-3912_58200/lod2-heights-mesh.json&flux2berlin=flux2berlin:tiles/detail-3912_58200/flux2-berlin/tileset.json&splatsberlin=splatsberlin:tiles/detail-3912_58200/splats-berlin/tileset.json&hybrid=hybrid:tiles/hybrid-3912_58200/base/tileset.json&hybridflux=hybridflux:tiles/hybrid-3912_58200/flux2/tileset.json&hybridselect=hybridselect:tiles/hybrid-3912_58200/select/tileset.json&hybridtrellis=hybridtrellis:tiles/hybrid-3912_58200/trellis/tileset.json&focus=1&basemap=0' vite build --outDir dist-artifact",
+    "build:artifact": "BL_BASE=./ VITE_DEFAULT_QUERY='?tiles=tum:tiles/tum-3912_58200/lod/tileset.json&alt=delit:tiles/tum-3912_58200/lod/tileset-delit.json&lod2=lod2:tiles/lod2-3912_58200/tileset.json&trees=tiles/trees-3912_58200/trees.json&analysis=tiles/trees-3912_58200/lod2-heights-mesh.json&hybrid=hybrid:tiles/hybrid-3912_58200/base/tileset.json&focus=1&basemap=0' vite build --outDir dist-artifact",
     "preview": "vite preview --host",
     "typecheck": "tsc --noEmit",
     "flight": "playwright test --trace off",
