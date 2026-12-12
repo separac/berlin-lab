@@ -27,12 +27,28 @@ describe("readConfig", () => {
     expect(readConfig("?basemap=0", baked).tilesets).toEqual([]);
   });
 
-  it("picks a smaller shadow map on touch devices unless one is given", () => {
+  it("keeps shadow map memory on touch devices the same for one or four cascades", () => {
     expect(readConfig("?x=1", "", false).shadowMapSize).toBe(2048);
-    expect(readConfig("?x=1", "", true).shadowMapSize).toBe(1024);
+    expect(readConfig("?x=1", "", true).shadowMapSize).toBe(2048);
+    expect(readConfig("?cascades=4", "", true).shadowMapSize).toBe(1024);
     expect(readConfig("?shadowmap=4096", "", true).shadowMapSize).toBe(4096);
     expect(readConfig("?shadowmap=999", "", false).shadowMapSize).toBe(2048);
     expect(readConfig("?shadows=0", "").shadows).toBe(false);
+  });
+
+  it("renders on demand and uses one short shadow cascade on touch devices", () => {
+    expect(readConfig("?x=1", "", false).renderOnDemand).toBe(true);
+    expect(readConfig("?ondemand=0", "", false).renderOnDemand).toBe(false);
+    expect(readConfig("?x=1", "", false)).toMatchObject({ shadowCascades: 4, shadowDistance: 2000 });
+    expect(readConfig("?x=1", "", true)).toMatchObject({ shadowCascades: 1, shadowDistance: 1000 });
+    expect(readConfig("?cascades=4&shadowdist=1500", "", true)).toMatchObject({
+      shadowCascades: 4,
+      shadowDistance: 1500,
+    });
+    expect(readConfig("?cascades=2&shadowdist=5", "", false)).toMatchObject({
+      shadowCascades: 4,
+      shadowDistance: 2000,
+    });
   });
 
   it("parses an optional alternative tileset", () => {

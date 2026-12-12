@@ -16,12 +16,18 @@ export interface AppConfig {
   focus: boolean;
   /** Cast shadows from the sun (shadow map). */
   shadows: boolean;
-  /** Shadow map cascade size in pixels; smaller on touch devices to save GPU memory. */
+  /** Shadow map cascade size in pixels; 1024 on touch devices with four cascades, else 2048. */
   shadowMapSize: number;
   /** Tile cache budget in MB (Cesium coarsens detail levels above it); smaller on touch devices. */
   tileCacheMb: number;
   /** Screen-space error of the photomesh levels; coarser on touch devices to save memory (B-066). */
   tileSse: number;
+  /** Render only when something changed (Cesium requestRenderMode); off with &ondemand=0. */
+  renderOnDemand: boolean;
+  /** Shadow map cascades, 1 or 4; one is cheaper and enough for the short touch range (&cascades=). */
+  shadowCascades: 1 | 4;
+  /** Distance in metres up to which shadows are drawn (&shadowdist=). */
+  shadowDistance: number;
   /** Alternative to the first tileset, e.g. AI-delit textures (B-029); loaded on first use. */
   alt: TilesetSource | null;
   /** AI-sharpened variant of the alternative (bl-texture-upscale, B-055), labelled as AI. */
@@ -77,6 +83,7 @@ const SHADOW_MAP_SIZES = [512, 1024, 2048, 4096];
 /**
  * ?tiles=mesh:/data/mesh/tileset.json,lod2:/data/lod2/tileset.json
  * &autorun=1 &label=iphone16pro &basemap=0 &focus=1 &shadows=0 &shadowmap=1024 &tilecache=256
+ * &ondemand=0 &cascades=1|4 &shadowdist=1000
  * &alt=delit:/data/mesh/tileset-delit.json &ai=ai:/data/mesh/tileset-delit-ai.json
  * &block=block:/data/detail/tileset-block.json &seedvr2=… &flux2=… &flux2berlin=… &splatsberlin=… &hybrid=… &hybridflux=… &hybridselect=… &hybridtrellis=…
  * &lod2=lod2:/data/lod2/tileset.json &lod2bias=1
@@ -111,6 +118,7 @@ export function readConfig(
   const splats = q.get("splats")?.trim();
   const splatBias = Number(q.get("splatbias"));
   const tileCache = Number(q.get("tilecache"));
+  const cascades: 1 | 4 = q.get("cascades") === "1" ? 1 : q.get("cascades") === "4" ? 4 : touch ? 1 : 4;
   return {
     tilesets,
     autorun: q.get("autorun") === "1",
@@ -118,12 +126,17 @@ export function readConfig(
     basemap: q.get("basemap") !== "0",
     focus: q.get("focus") === "1",
     shadows: q.get("shadows") !== "0",
+    // Touch: one 2048 cascade uses the same GPU memory as four packed 1024 cascades, but the
+    // casters are drawn once instead of four times (B-069).
     shadowMapSize: SHADOW_MAP_SIZES.includes(Number(q.get("shadowmap")))
       ? Number(q.get("shadowmap"))
-      : touch
+      : touch && cascades === 4
         ? 1024
         : 2048,
     tileSse: Number(q.get("sse")) >= 1 ? Number(q.get("sse")) : touch ? 24 : 16,
+    renderOnDemand: q.get("ondemand") !== "0",
+    shadowCascades: cascades,
+    shadowDistance: Number(q.get("shadowdist")) >= 100 ? Number(q.get("shadowdist")) : touch ? 1000 : 2000,
     tileCacheMb:
       q.has("tilecache") && Number.isFinite(tileCache) && tileCache >= 32 ? tileCache : touch ? 128 : 512,
     alt: alt ? parseSource(alt, "alt") : null,

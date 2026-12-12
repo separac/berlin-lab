@@ -30,7 +30,7 @@ Freikontingent laut [R2-Preisliste](https://developers.cloudflare.com/r2/pricing
     scripts/r2_upload.sh ~/berlin-lab-data/tiles/mitte mitte
     scripts/r2_upload.sh ~/berlin-lab-data/tiles/mitte-lod2 mitte-lod2
 
-Das Skript sendet nur geänderte Dateien. `--delete` entfernt im Bucket, was lokal unter diesem Präfix fehlt. Neue Kachelstände bekommen ein neues Präfix (etwa `innenstadt-2026-12`), damit der Browser-Cache (ein Tag) keine alten Dateien mischt.
+Das Skript sendet nur geänderte Dateien. `--delete` entfernt im Bucket, was lokal unter diesem Präfix fehlt. Neue Kachelstände bekommen ein neues Präfix (etwa `innenstadt-2026-12`), damit der Browser-Cache keine alten Dateien mischt: Kachelinhalte bleiben 30 Tage im Cache, `tileset*.json` 5 Minuten (D-041).
 
 ## Viewer bauen
 

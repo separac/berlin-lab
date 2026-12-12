@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { contentType, parseRange, serveTile, tileKey, type R2BucketLike } from "./r2Tiles";
+import { cacheControl, contentType, parseRange, serveTile, tileKey, type R2BucketLike } from "./r2Tiles";
 
 const bucket = (data: Record<string, string>): R2BucketLike => ({
   async get(key, options) {
     const text = data[key];
     if (text === undefined) return null;
+    if (options?.onlyIf?.get("if-none-match") === '"e1"') return { size: text.length, httpEtag: '"e1"' };
     let bytes = new TextEncoder().encode(text);
     const r = options?.range;
     if (r)
@@ -21,6 +22,22 @@ describe("r2Tiles", () => {
     expect(contentType("mitte/0/content.glb")).toBe("model/gltf-binary");
     expect(contentType("mitte/tileset.json")).toBe("application/json");
     expect(contentType("x.unknown")).toBe("application/octet-stream");
+  });
+
+  it("caches content long and tileset entry points short", () => {
+    expect(cacheControl("innenstadt/tileset-delit.json")).toBe("public, max-age=300");
+    expect(cacheControl("tileset.json")).toBe("public, max-age=300");
+    expect(cacheControl("innenstadt/3912_58200/L2/content.glb")).toBe("public, max-age=2592000");
+    expect(cacheControl("trees/tiles/a/near/content.json")).toBe("public, max-age=2592000");
+  });
+
+  it("answers a matching ETag with 304 and no body", async () => {
+    const b = bucket({ "mitte/a.glb": "xyz" });
+    const req = (etag: string) => new Request("https://x/", { headers: { "if-none-match": etag } });
+    const hit = await serveTile(req('"e1"'), b, "mitte/a.glb");
+    expect(hit.status).toBe(304);
+    expect(hit.headers.get("etag")).toBe('"e1"');
+    expect((await serveTile(req('"old"'), b, "mitte/a.glb")).status).toBe(200);
   });
 
   it("rejects unsafe keys", () => {

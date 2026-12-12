@@ -5,7 +5,8 @@
  */
 
 export interface R2ObjectLike {
-  body: ReadableStream;
+  /** Missing when an onlyIf condition failed (the client already has this version). */
+  body?: ReadableStream;
   size: number;
   httpEtag: string;
 }
@@ -13,7 +14,7 @@ export interface R2ObjectLike {
 export type R2RangeLike = { offset: number; length?: number } | { suffix: number };
 
 export interface R2BucketLike {
-  get(key: string, options?: { range?: R2RangeLike }): Promise<R2ObjectLike | null>;
+  get(key: string, options?: { range?: R2RangeLike; onlyIf?: Headers }): Promise<R2ObjectLike | null>;
 }
 
 const TYPES: Record<string, string> = {
@@ -29,8 +30,18 @@ const TYPES: Record<string, string> = {
   spz: "application/octet-stream",
 };
 
-/** Tiles are rebuilt under new paths, so a day of browser caching is safe. */
-export const CACHE_CONTROL = "public, max-age=86400";
+/**
+ * Tile content is rebuilt under new paths (a new run gets a new prefix), so browsers may keep it
+ * for 30 days and a second visit loads from the cache. The tileset JSON files are the entry
+ * points and stay short, so a re-pointed tileset shows up within minutes. After expiry the
+ * ETag turns a re-request into a 304 without body.
+ */
+export const CACHE_CONTROL = "public, max-age=2592000";
+export const CACHE_CONTROL_TILESET = "public, max-age=300";
+
+export function cacheControl(key: string): string {
+  return /(^|\/)tileset[^/]*\.json$/.test(key) ? CACHE_CONTROL_TILESET : CACHE_CONTROL;
+}
 
 export function contentType(key: string): string {
   const ext = key.slice(key.lastIndexOf(".") + 1).toLowerCase();
@@ -71,14 +82,19 @@ export async function serveTile(request: Request, bucket: R2BucketLike, path: st
   const key = tileKey(path);
   if (!key) return new Response("bad tile path", { status: 400 });
   const range = parseRange(request.headers.get("range"));
-  const obj = await bucket.get(key, range ? { range } : undefined);
+  const conditional = !range && request.headers.has("if-none-match");
+  const obj = await bucket.get(
+    key,
+    range ? { range } : conditional ? { onlyIf: request.headers } : undefined,
+  );
   if (!obj) return new Response("not found", { status: 404 });
   const headers = new Headers({
     "content-type": contentType(key),
-    "cache-control": CACHE_CONTROL,
+    "cache-control": cacheControl(key),
     etag: obj.httpEtag,
     "accept-ranges": "bytes",
   });
+  if (!obj.body) return new Response(null, { status: 304, headers });
   if (!range) {
     headers.set("content-length", String(obj.size));
     return new Response(obj.body, { status: 200, headers });
