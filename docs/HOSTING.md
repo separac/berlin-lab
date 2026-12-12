@@ -7,7 +7,7 @@
 Das Claude-Artefakt fasst höchstens 256 MB, also etwa 15 Kacheln, und es darf keine Daten von anderen Servern laden. Für die Innenstadt (207 Kacheln, geschätzt 3 GB fertige Kacheln) braucht es eigenes Hosting. Viewer und Kacheln liegen deshalb unter **einer** Adresse:
 
     https://berlin-lab-6go.pages.dev/            Viewer (apps/web, Cloudflare Pages)
-    https://berlin-lab-6go.pages.dev/tiles/...   Pages Function liest aus dem R2-Bucket berlin-lab-tiles
+    https://berlin-lab-6go.pages.dev/tiles/...   Worker dist/_worker.js liest aus dem R2-Bucket berlin-lab-tiles
 
 Der Name `berlin-lab.pages.dev` gehört einem fremden Projekt; Cloudflare hat unserem Projekt deshalb das Kürzel `-6go` angehängt. Jeder Branch bekommt eine eigene Vorschau-Adresse (`<branch>.berlin-lab-6go.pages.dev`).
 
@@ -35,6 +35,10 @@ Das Skript sendet nur geänderte Dateien. `--delete` entfernt im Bucket, was lok
 ## Viewer bauen
 
 Pages baut bei jedem Push auf `main` selbst. Der Standardausschnitt (Stand 2026-12-12: die Innenstadt, noch ohne LoD2, Bäume und Sonnenstunden) steht in `build:pages` in `apps/web/package.json`; jeder andere Ausschnitt geht per Link-Query, etwa `?tiles=innenstadt:tiles/innenstadt/tileset-delit.json`. Vor einem lokalen Build den Symlink `apps/web/public/tiles` entfernen, sonst kopiert Vite alle Kacheln in `dist/`.
+
+## Worker statt functions/
+
+`build:pages` legt `dist/_worker.js` an (Quelle `apps/web/src/hosting/pagesWorker.ts`, Vite-Konfiguration `vite.worker.config.ts`). Bis 2026-12-12 lag die Route in `apps/web/functions/tiles/`. Pages hat sie nicht gefunden und für `/tiles/...` die Viewer-Seite ausgeliefert, im Viewer stand dann „Tileset-Fehler: Unexpected token '<'“ und die Karte blieb grau. `_worker.js` im Ausgabeordner gilt unabhängig vom Root-Verzeichnis. Fehlt die Bindung `TILES`, antwortet der Worker mit 503 und nennt sie.
 
 ## Prüfen
 

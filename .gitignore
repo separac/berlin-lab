@@ -2,8 +2,6 @@
 data/
 raw/
 tiles/
-# Pages Function route, not tile data
-!apps/web/functions/tiles/
 # Symlink to local tiles for the dev server (see README)
 apps/web/public/tiles
 output/
