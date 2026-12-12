@@ -89,7 +89,7 @@ ln -s ~/berlin-lab-data/tiles apps/web/public/tiles && npm run dev
 
 Dann `http://localhost:5173/?tiles=tum:/tiles/tum-3912_58200/desktop/tileset.json&focus=1` öffnen, auf dem iPhone `http://<mac-name>.local:5173/?tiles=tum:/tiles/tum-3912_58200/mobile/tileset.json&focus=1`; für die Messung `&autorun=1&label=iphone16pro-safari-tum` anhängen. `--meshopt` braucht `npm ci`. Die Kachel liegt in absoluten UTM-Koordinaten, `--offset` entfällt.
 
-Sonne und Schatten (B-051): Datum, Uhrzeit und ▶ (Tagesablauf) im Panel; `&shadows=0` schaltet die Schlagschatten aus, `&shadowmap=512|1024|2048|4096` setzt die Größe der Schattenkarte (Standard 1024 auf Touch-Geräten, sonst 2048).
+Sonne und Schatten (B-051): Datum, Uhrzeit und ▶ (Tagesablauf) im Panel; `&shadows=0` schaltet die Schlagschatten aus, `&shadowmap=512|1024|2048|4096` setzt die Größe der Schattenkarte (Standard 2048; 1024 auf Touch-Geräten mit `&cascades=4`). Der Viewer rendert nur bei Änderung (D-041), `&ondemand=0` zeichnet dauernd; `&cascades=1|4` wählt die Zahl der Schattenkaskaden (Standard 1 auf Touch-Geräten, sonst 4), `&shadowdist=` die Schattenreichweite in Metern (Standard 1000 auf Touch-Geräten, sonst 2000).
 
 Eingebrannte Schatten entfernen (B-052, D-027): `pip install -e "pipelines[delight]"`, dann `bl-delight-geo $O --out ~/berlin-lab-data/raw/mesh/tum-delit/3912_58200_-002` (schätzt die Sonne zur Aufnahmezeit, rund 3 min, bis 9,4 GB Speicher) und die Ausgabe-OBJ wie oben mit `bl-convert` umwandeln. Im Viewer `&alt=delit:/tiles/…/tileset-delit.json` anhängen, dann erscheint die Textur „Entschattet“.
 

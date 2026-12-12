@@ -28,6 +28,7 @@ import {
   PixelFormat,
   ScreenSpaceEventHandler,
   ScreenSpaceEventType,
+  ShadowMap,
   ShadowMode,
   TextureMagnificationFilter,
   TextureMinificationFilter,
@@ -79,6 +80,12 @@ export interface ViewerOptions {
   tileCacheMb: number;
   /** maximumScreenSpaceError of the photomesh levels (16 desktop, 24 touch). */
   tileSse?: number;
+  /** Render only when the scene changed (default true): no GPU work while nothing moves. */
+  renderOnDemand?: boolean;
+  /** Shadow map cascades, 1 or 4 (default 4). One cascade renders the casters once instead of four times. */
+  shadowCascades?: 1 | 4;
+  /** Distance in metres up to which shadows are drawn (default 2000). */
+  shadowDistance?: number;
 }
 
 /**
@@ -310,6 +317,10 @@ export class ViewerAdapter {
       infoBox: false,
       selectionIndicator: false,
       shadows: false,
+      // Explicit rendering: a frame only when the camera, a tile, the sun or a variant changed.
+      // Every setter below ends in applyLook/applyGeometry, which call scene.requestRender().
+      requestRenderMode: opts.renderOnDemand ?? true,
+      maximumRenderTimeChange: Infinity,
       // Render errors are shown by the app (onGraphicsFailure), in German and with a reload button.
       showRenderLoopErrors: false,
     });
@@ -327,14 +338,9 @@ export class ViewerAdapter {
       Cartesian3.fromDegrees(MUSEUMSINSEL.longitude, MUSEUMSINSEL.latitude, MUSEUMSINSEL.elevation),
     );
     this.enuRotation = Matrix4.getMatrix3(m4, new Matrix3());
-    // One test tile is about 400 m across; a short shadow range keeps the cascades sharp.
-    const sm = scene.shadowMap;
-    sm.size = opts.shadowMapSize;
     this.tileCacheBytes = opts.tileCacheMb * 1024 * 1024;
     this.tileSse = opts.tileSse ?? 16;
-    sm.maximumDistance = 2000;
-    sm.softShadows = false;
-    sm.normalOffset = true;
+    this.configureShadowMap(opts);
     this.viewer.clock.shouldAnimate = false;
     scene.preRender.addEventListener(() => this.updateSplatFrame());
     scene.preRender.addEventListener(() => this.updateSunHoursFrame());
@@ -982,6 +988,35 @@ export class ViewerAdapter {
       heading: CesiumMath.toDegrees(cam.heading),
       pitch: CesiumMath.toDegrees(cam.pitch),
     };
+  }
+
+  /**
+   * Cesium's default shadow map always has four cascades, so the shadow casters are drawn
+   * four extra times per frame. With one cascade they are drawn once; over a short range
+   * (touch: 1000 m) the single map stays sharp enough. The number of cascades can only be
+   * set in the constructor, so the scene gets a new ShadowMap (constructor options are
+   * documented as private in Cesium 1.148, hence the cast).
+   */
+  private configureShadowMap(opts: ViewerOptions): void {
+    const scene = this.viewer.scene;
+    const cascades = opts.shadowCascades ?? 4;
+    if (cascades !== 4) {
+      const internal = scene as unknown as { context: unknown; _shadowMapCamera: unknown };
+      const Ctor = ShadowMap as unknown as new (o: Record<string, unknown>) => ShadowMap;
+      const old = scene.shadowMap;
+      scene.shadowMap = new Ctor({
+        context: internal.context,
+        lightCamera: internal._shadowMapCamera,
+        enabled: old.enabled,
+        numberOfCascades: cascades,
+      });
+      (old as unknown as { destroy(): void }).destroy();
+    }
+    const sm = scene.shadowMap;
+    sm.size = opts.shadowMapSize;
+    sm.maximumDistance = opts.shadowDistance ?? 2000;
+    sm.softShadows = false;
+    sm.normalOffset = true;
   }
 
   /** Register a callback for every rendered frame; returns an unsubscribe function. */

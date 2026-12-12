@@ -61,6 +61,8 @@ declare global {
 
 const config = readConfig();
 const T0 = performance.now();
+/** Gap between two rendered frames above which the scene was resting (render on demand). */
+const IDLE_GAP_MS = 250;
 
 const FEATURES: Features = {
   lod2: config.lod2 !== null,
@@ -232,6 +234,9 @@ export function App() {
       shadowMapSize: config.shadowMapSize,
       tileCacheMb: config.tileCacheMb,
       tileSse: config.tileSse,
+      renderOnDemand: config.renderOnDemand,
+      shadowCascades: config.shadowCascades,
+      shadowDistance: config.shadowDistance,
     });
     adapterRef.current = adapter;
     adapter.setShadows(config.shadows);
@@ -243,7 +248,8 @@ export function App() {
     let lastReport = lastFrame;
     const off = adapter.onPostRender(() => {
       const now = performance.now();
-      frameTimes.push(now - lastFrame);
+      // With render on demand the scene rests between changes; a gap is idle time, not a slow frame.
+      if (now - lastFrame < IDLE_GAP_MS) frameTimes.push(now - lastFrame);
       lastFrame = now;
       if (now - lastReport > 2000 && frameTimes.length > 0) {
         const s = summarize(frameTimes);
@@ -257,6 +263,10 @@ export function App() {
         setStatus(`erste Szene nach ${Math.round(firstUsable)} ms`);
       }
     });
+
+    const idleTimer = setInterval(() => {
+      if (performance.now() - lastFrame > 2000) setFrameInfo("Bildzeit: ruht, kein Neuzeichnen");
+    }, 2000);
 
     const runFlight = async () => {
       setStatus("Referenzflug läuft …");
@@ -356,6 +366,7 @@ export function App() {
 
     return () => {
       off();
+      clearInterval(idleTimer);
       offPick();
       offLost();
       window.removeEventListener("error", onError);

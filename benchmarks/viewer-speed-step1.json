@@ -1,0 +1,70 @@
+{
+ "task": "B-069 Viewer schneller, Schritt 1 (D-041)",
+ "date": "2026-12-12",
+ "machine": "Cloud-Container, Chromium headless mit SwiftShader (Software-Grafik), 1280x800, DPR 1",
+ "scene": "TUM-Kachel 3912_58200 (Desktop-Stufe, delit) plus Bäume Stapellauf Mitte, 21. Juni 18:30, Kamera über der Museumsinsel",
+ "method": "Draw Calls über einen Zähler auf WebGL draw*; Stillstand 5 s ohne Eingabe; Bewegung 6 s langsamer Schwenk per setView in requestAnimationFrame",
+ "note": "SwiftShader rechnet auf der CPU: absolute Bildzeiten sind keine Gerätewerte, Verhältnisse und Draw Calls schon. Eine Messung auf dem iPhone fehlt.",
+ "cases": {
+  "before_continuous_4casc": {
+   "query": "&ondemand=0&cascades=4&shadowdist=2000",
+   "meaning": "Stand vor B-069 (Desktop)",
+   "ready_ms": 27980,
+   "idle_draws_5s": 580,
+   "move_frames": 6,
+   "move_draws_per_frame": 136.8,
+   "move_p50_ms": 1033,
+   "move_p95_ms": 1250
+  },
+  "after_desktop": {
+   "query": "(Standard Desktop)",
+   "meaning": "Rendern bei Änderung, 4 Kaskaden",
+   "ready_ms": 27463,
+   "idle_draws_5s": 0,
+   "move_frames": 7,
+   "move_draws_per_frame": 118.6,
+   "move_p50_ms": 1017,
+   "move_p95_ms": 1083
+  },
+  "after_touch": {
+   "query": "&cascades=1&shadowdist=1000 (Standard Touch, Karte 2048)",
+   "meaning": "Rendern bei Änderung, 1 Kaskade",
+   "ready_ms": 21541,
+   "idle_draws_5s": 0,
+   "move_frames": 9,
+   "move_draws_per_frame": 78.8,
+   "move_p50_ms": 750,
+   "move_p95_ms": 1167
+  },
+  "no_shadows": {
+   "query": "&shadows=0",
+   "meaning": "Untergrenze ohne Schlagschatten",
+   "ready_ms": 19139,
+   "idle_draws_5s": 0,
+   "move_frames": 12,
+   "move_draws_per_frame": 65.8,
+   "move_p50_ms": 567,
+   "move_p95_ms": 700
+  }
+ },
+ "summary": {
+  "idle_draws_5s": [
+   580,
+   0
+  ],
+  "move_draws_per_frame_touch_vs_before": [
+   136.8,
+   78.8
+  ],
+  "move_p50_ms_touch_vs_before": [
+   1033,
+   750
+  ]
+ },
+ "visual_check": "Nahansicht 9:00 Uhr: 1 Kaskade mit 2048er-Karte bis 1000 m ähnlich scharf wie 4 Kaskaden mit 1024 (bisheriger Touch-Standard); 1 Kaskade mit 1024 sichtbar gröber, daher 2048.",
+ "cache": {
+  "before": "max-age=86400 für alles",
+  "after": "Kachelinhalt max-age=2592000, tileset*.json max-age=300, 304 bei passendem ETag"
+ },
+ "cost_eur": 0
+}

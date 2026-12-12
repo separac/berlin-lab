@@ -389,6 +389,18 @@ Alle Pipeline- und AI-Schritte laufen zuerst lokal auf Caspars Mac mini M4 (PyTo
 
 **Folgen:** Eine Adresse, ein Login, keine CORS-Regeln; die Kachelpfade bleiben wie im Artefakt. Jeder Kachelabruf zählt als Function-Aufruf (100.000 am Tag frei), bei viel Besuch wäre eine öffentliche R2-Domain mit CDN der nächste Schritt. Einrichtung im Dashboard macht Caspar einmal. Betroffen: B-010, B-042, D-018.
 
+## D-041 — Rendern bei Änderung, eine Schattenkaskade auf Touch-Geräten, lange Cache-Zeiten
+
+**Status:** entschieden (Caspar: „Los mit 1“, 2026-12-12) · **Datum:** 2026-12-12
+
+**Kontext:** Ziel ist ein deutlich schnellerer Viewer, besonders auf dem iPhone (Vorschlag „Berlin Lab 10x schneller“, B-069 bis B-071). Messung: Cesium zeichnete jedes Bild neu, auch ohne Eingabe; die Schattenkarte zeichnete die Schattenwerfer in vier Kaskaden; Kacheln lagen nur einen Tag im Browser-Cache. Ein prozeduraler Nachbau in three.js wurde verworfen, weil der Engpass bei den Daten liegt und das Fotomesh das Erlebnis trägt; der Renderervergleich bleibt bei B-030.
+
+**Optionen:** (a) nichts ändern; (b) nur Rendern bei Änderung; (c) zusätzlich eine Kaskade überall; (d) Rendern bei Änderung überall, eine Kaskade mit 2048er-Karte bis 1000 m nur auf Touch-Geräten, Desktop bleibt bei vier Kaskaden.
+
+**Entscheidung:** (d). Eine Kaskade mit 1024er-Karte war im Bildvergleich sichtbar gröber, mit 2048 ähnlich scharf wie vier Kaskaden mit 1024 bei gleichem Grafikspeicher. Auf dem Desktop ist die Bildrate kein Engpass, dort zählt die Schärfe. Kachelinhalte bekommen 30 Tage Cache, weil ein neuer Lauf unter neuem Pfad landet; `tileset*.json` 5 Minuten.
+
+**Folgen:** Jede Änderung an der Szene muss `scene.requestRender()` auslösen; im Adapter laufen alle Setter über `applyLook`/`applyGeometry`, die das tun. Rückfall per URL: `&ondemand=0`, `&cascades=4`. Neue Kachelläufe gehören unter einen neuen R2-Präfix, sonst sehen Besucher bis zu 30 Tage alte Inhalte. Betroffen: B-069, D-040.
+
 ## Offene Entscheidungen
 
 - ~~O-001: Darf das amtliche 2025er Mesh in einer frei zugänglichen App und einem CDN als Ableitung bereitgestellt werden?~~ Entfällt bis zur Veröffentlichung (D-012).
