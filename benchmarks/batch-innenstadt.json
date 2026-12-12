@@ -1,0 +1,18 @@
+{
+  "task": "B-064 Stapellauf Innenstadt (D-039, D-040)",
+  "date": "2026-12-11/12",
+  "machine": "Mac mini M4, 16 GB, sequential",
+  "tiles": 207,
+  "area_km2": 30.5,
+  "source": "TUM mirror, benchmarks/tum-coverage.json areas[1]",
+  "raw_gb": 17.5,
+  "seconds": {"fetch": 0, "delight": 25344, "texture_lod": 3688, "simplify_levels": 4260, "r2_upload": 90},
+  "per_tile_s": {"delight": 122, "texture_lod": 18},
+  "test_tile_peak_ram_gb": 4.6,
+  "output_gb": {"tiles_3_levels": 6.2, "mobile_simplified": 2.5},
+  "mobile_levels": {"L1_gb": [1.9, 0.69], "L1_triangles_million": [67, 42], "L2_gb": [2.8, 1.66]},
+  "r2": {"prefix": "innenstadt", "objects": 4556, "gib": 2.459},
+  "errors": 0,
+  "retries": 0,
+  "note": "Per-tile times and capture sun in batch.json on the Mac (~/Documents/test/berlin-tum-backup/batch-innenstadt.json); wall time 22:17 to 07:31."
+}

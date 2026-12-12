@@ -6,8 +6,10 @@
 
 Das Claude-Artefakt fasst höchstens 256 MB, also etwa 15 Kacheln, und es darf keine Daten von anderen Servern laden. Für die Innenstadt (207 Kacheln, geschätzt 3 GB fertige Kacheln) braucht es eigenes Hosting. Viewer und Kacheln liegen deshalb unter **einer** Adresse:
 
-    https://berlin-lab.pages.dev/            Viewer (apps/web, Cloudflare Pages)
-    https://berlin-lab.pages.dev/tiles/...   Pages Function liest aus dem R2-Bucket berlin-lab-tiles
+    https://berlin-lab-6go.pages.dev/            Viewer (apps/web, Cloudflare Pages)
+    https://berlin-lab-6go.pages.dev/tiles/...   Pages Function liest aus dem R2-Bucket berlin-lab-tiles
+
+Der Name `berlin-lab.pages.dev` gehört einem fremden Projekt; Cloudflare hat unserem Projekt deshalb das Kürzel `-6go` angehängt. Jeder Branch bekommt eine eigene Vorschau-Adresse (`<branch>.berlin-lab-6go.pages.dev`).
 
 So braucht es kein CORS, und ein einziger Zugangsschutz (Cloudflare Access) schützt Viewer und Kacheln zusammen. Die Kachelpfade im Viewer bleiben dieselben wie im Artefakt (`tiles/mitte/...`).
 
@@ -20,7 +22,7 @@ Freikontingent laut [R2-Preisliste](https://developers.cloudflare.com/r2/pricing
 1. **R2 aktivieren und Bucket anlegen:** Dashboard → R2 Object Storage → Create bucket, Name `berlin-lab-tiles`, Standort automatisch. Kein öffentlicher Zugang nötig.
 2. **Abrechnungs-Benachrichtigung:** Billing → Notifications, Schwelle 1 € (B-042).
 3. **Pages-Projekt aus GitHub:** Workers & Pages → Create → Pages → Connect to Git → `separac/berlin-lab`. Einstellungen: Projektname `berlin-lab`, Root directory `apps/web`, Build command `npm run build:pages`, Output `dist`. Die R2-Bindung `TILES` kommt aus `apps/web/wrangler.toml`; falls das Dashboard sie nicht übernimmt: Settings → Bindings → R2 bucket, Name `TILES`, Bucket `berlin-lab-tiles`.
-4. **Zugangsschutz:** Zero Trust → Access → Applications → Self-hosted, Domain `berlin-lab.pages.dev`, Regel „Emails“ mit den Adressen, die schauen dürfen. Anmeldung per Einmal-Code an die Mail.
+4. **Zugangsschutz:** Zero Trust → Access → Applications → Self-hosted, Domain `berlin-lab-6go.pages.dev` (eingerichtet, Stand 2026-12-12), Regel „Emails“ mit den Adressen, die schauen dürfen. Anmeldung per Einmal-Code an die Mail.
 5. **Upload-Schlüssel für den Mac:** R2 → Manage API tokens → Create token, Rechte „Object Read & Write“, nur Bucket `berlin-lab-tiles`. Auf dem Mac `brew install rclone`, dann `rclone config`: neuer Remote `r2`, Typ `s3`, Provider `Cloudflare`, Access Key und Secret aus dem Token, Endpoint `https://<Account-ID>.r2.cloudflarestorage.com`. Den Schlüssel gibst du nur dort ein, nie im Chat oder im Repo (Regel 7).
 
 ## Kacheln hochladen
@@ -32,9 +34,9 @@ Das Skript sendet nur geänderte Dateien. `--delete` entfernt im Bucket, was lok
 
 ## Viewer bauen
 
-Pages baut bei jedem Push auf `main` selbst. Der Standardausschnitt steht in `build:pages` in `apps/web/package.json`; jeder andere Ausschnitt geht per Link-Query, etwa `?tiles=innenstadt:tiles/innenstadt/tileset.json`. Vor einem lokalen Build den Symlink `apps/web/public/tiles` entfernen, sonst kopiert Vite alle Kacheln in `dist/`.
+Pages baut bei jedem Push auf `main` selbst. Der Standardausschnitt (Stand 2026-12-12: die Innenstadt, noch ohne LoD2, Bäume und Sonnenstunden) steht in `build:pages` in `apps/web/package.json`; jeder andere Ausschnitt geht per Link-Query, etwa `?tiles=innenstadt:tiles/innenstadt/tileset-delit.json`. Vor einem lokalen Build den Symlink `apps/web/public/tiles` entfernen, sonst kopiert Vite alle Kacheln in `dist/`.
 
 ## Prüfen
 
-- `https://berlin-lab.pages.dev/tiles/mitte/tileset.json` liefert JSON (nach der Access-Anmeldung).
+- `https://berlin-lab-6go.pages.dev/tiles/innenstadt/tileset-delit.json` liefert JSON (nach der Access-Anmeldung).
 - Range-Anfragen antworten mit 206, unbekannte Pfade mit 404, Pfade mit `..` mit 400 (`apps/web/src/hosting/r2Tiles.test.ts`).
