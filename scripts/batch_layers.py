@@ -205,7 +205,7 @@ def main() -> None:
 
     if a.only in (None, "trees"):
         # fail before hours of work, not at the first tree row (2026-12-12: laspy missing)
-        missing = [m for m in ("laspy", "cv2", "scipy", "mapbox_earcut")
+        missing = [m for m in ("laspy", "cv2", "scipy", "mapbox_earcut", "skimage")
                    if importlib.util.find_spec(m) is None]
         if missing:
             raise SystemExit(f"missing modules {missing}: pip install -e 'pipelines[trees,lod2]'")
