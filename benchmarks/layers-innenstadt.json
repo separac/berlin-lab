@@ -1,0 +1,15 @@
+{
+  "task": "B-064",
+  "date": "2026-12-13",
+  "machine": "Mac mini M4, 16 GB",
+  "script": "scripts/batch_layers.py --area 1 --name innenstadt --workers 6",
+  "area": {"tum_area": 1, "tiles": 207, "km2": 30.5},
+  "lod2": {"km_squares": 46, "seconds_per_square": "2-5", "bytes": 25336471, "r2_objects": 139, "r2_prefix": "innenstadt-lod2"},
+  "trees": {"rows": 19, "trees": 128347, "compute_seconds": 7061, "wall_seconds": 7066, "bytes": 465420889, "r2_objects": 886, "r2_prefix": "innenstadt-trees", "laser_tiles": 46},
+  "row_1_test": {"tiles": 5, "trees": 1531, "seconds": 58.1, "near_bytes_max": 1751332},
+  "failed_attempts": [
+    {"date": "2026-12-12T22:10", "cause": "laspy not installed (no extra listed it), fixed in PR 31"},
+    {"date": "2026-12-13T07:33", "cause": "scikit-image not installed (crown watershed), fixed in PR 32"}
+  ],
+  "note": "Wall time incl. laser download about 2 h (07:35-09:33). Sun hours not computed yet: a single PNG does not scale to 30 km2."
+}
