@@ -54,3 +54,12 @@ Auf dem Mac im Repo, mit installierter Pipeline, für den Ordner, der als `innen
 
 Das Skript schreibt `overview/*.glb`, `tileset-overview.json` und `overview-manifest.json` neben die Kacheln und ändert keine vorhandene Datei. Danach in `build:pages` (apps/web/package.json) `tileset-delit.json` durch `tileset-overview.json` ersetzen.
 
+## KTX2-Texturen für ein Gebiet (B-070)
+
+Wandelt einen fertigen Kachelordner in einen neuen Ordner um (gröbere Stufen ETC1S, feinste Stufe UASTC, D-042) und lädt ihn unter neuem Präfix hoch, damit der 30-Tage-Cache keine alten Dateien mischt (D-041):
+
+    node scripts/ktx2_tiles.mjs ~/berlin-lab-data/tiles/innenstadt-mobile ~/berlin-lab-data/tiles/innenstadt-ktx2
+    scripts/r2_upload.sh ~/berlin-lab-data/tiles/innenstadt-ktx2 innenstadt-ktx2
+
+Die Übersichtsstufen (oben) danach auf dem neuen Ordner bauen. Im Viewer vergleicht `&alt=ktx2:tiles/innenstadt-ktx2/tileset-delit.json` beide Stände per A/B.
+

@@ -35,7 +35,59 @@
    }
   },
   "limit": "Der WASM-Encoder nimmt höchstens ~12 Mpix je Bild; 4096x4096 bleibt JPEG (Skript meldet skipped). Texturstufen mit 4 Ebenen haben höchstens 2048 px.",
-  "image": "Projektdateien ktx2/jpeg-etc1s-uastc.jpg (links JPEG, Mitte ETC1S q255, rechts UASTC RDO 3)"
+  "image": "Projektdateien ktx2/jpeg-etc1s-uastc.jpg (links JPEG, Mitte ETC1S q255, rechts UASTC RDO 3)",
+  "mixed_whole_tile": {
+   "date": "2026-12-13",
+   "decision": "Caspar: Mischung ETC1S fern, UASTC nah",
+   "input": "TUM 3912_58200 wie im Stapellauf (bl-texture-lod --levels 3 --leaf-scale 0.5, ohne Delighting), 21 GLB",
+   "levels": {
+    "L0_etc1s": {
+     "files": 1,
+     "mb": [
+      5.8,
+      5.7
+     ],
+     "gpu_mb": [
+      7.8,
+      2.0
+     ]
+    },
+    "L1_etc1s": {
+     "files": 4,
+     "mb": [
+      7.1,
+      7.0
+     ],
+     "gpu_mb": [
+      27.9,
+      7.1
+     ]
+    },
+    "L2_uastc": {
+     "files": 16,
+     "mb": [
+      10.6,
+      32.4
+     ],
+     "gpu_mb": [
+      116.6,
+      29.2
+     ]
+    }
+   },
+   "total": {
+    "mb": [
+     23.5,
+     45.0
+    ],
+    "gpu_mb": [
+     152.3,
+     38.3
+    ],
+    "seconds_cloud_4vcpu": 200
+   },
+   "note": "Die feinste Stufe wird in UASTC etwa dreimal so groß, weil das JPEG (q88, halbe Auflösung) sehr effizient ist. Grafikspeicher sinkt überall auf ein Viertel. Hochrechnung Innenstadt: ~11 h Rechnen im Container, auf dem Mac vermutlich weniger; Speicherbedarf ~9 statt 4,9 GB."
+  }
  },
  "hlod": {
   "input": "4 TUM-Kacheln (2x2, Museumsinsel) aus bl-texture-lod --levels 3, ohne Delighting, L0 je 6,4 MB mit 4096er-Atlas",

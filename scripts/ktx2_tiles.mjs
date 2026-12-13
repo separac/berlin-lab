@@ -4,7 +4,8 @@
 // KTX2 is transcoded in the browser to a GPU format (BC7/ASTC/ETC) and stays compressed there.
 //
 // Usage (from the repo root):
-//   node scripts/ktx2_tiles.mjs <in.glb|in-dir> <out.glb|out-dir> [--mode etc1s|uastc] [--quality N] [--rdo Q]
+//   node scripts/ktx2_tiles.mjs <in.glb|in-dir> <out.glb|out-dir> [--mode mixed|etc1s|uastc] [--quality N] [--rdo Q]
+// mixed (default): finest texture level UASTC, coarser levels ETC1S.
 // A directory is walked recursively; every .glb is converted, every other file is copied,
 // so a whole tileset (tileset.json plus content) can be converted into a new folder.
 // Prints one JSON line per GLB and a summary; geometry (meshopt) is kept as it is.
@@ -24,13 +25,15 @@ const opt = (name, fallback) => {
   args.splice(i, 2);
   return v;
 };
-const mode = opt("mode", "etc1s");
-const quality = Number(opt("quality", mode === "etc1s" ? "200" : "2"));
+const mode = opt("mode", "mixed");
+const qualityArg = opt("quality", null);
 // UASTC only: rate-distortion optimisation trades a little quality for a much better zstd ratio (0 = off).
 const rdo = Number(opt("rdo", "0"));
 const [input, output] = args;
-if (!input || !output || !["etc1s", "uastc"].includes(mode)) {
-  console.error("usage: node scripts/ktx2_tiles.mjs <in> <out> [--mode etc1s|uastc] [--quality N] [--rdo Q]");
+if (!input || !output || !["mixed", "etc1s", "uastc"].includes(mode)) {
+  console.error(
+    "usage: node scripts/ktx2_tiles.mjs <in> <out> [--mode mixed|etc1s|uastc] [--quality N] [--rdo Q]",
+  );
   process.exit(2);
 }
 
@@ -39,15 +42,33 @@ const imageDecoder = async (buffer) => {
   return { data: new Uint8Array(data), width: info.width, height: info.height };
 };
 
-const encodeOptions =
-  mode === "etc1s"
-    ? { isUASTC: false, qualityLevel: quality, compressionLevel: 2 }
+const encodeOptions = (codec) =>
+  codec === "etc1s"
+    ? { isUASTC: false, qualityLevel: Number(qualityArg ?? 200), compressionLevel: 2 }
     : {
         isUASTC: true,
-        uastcLDRQualityLevel: quality,
+        uastcLDRQualityLevel: Number(qualityArg ?? 2),
         needSupercompression: true,
         ...(rdo > 0 ? { enableRDO: true, rdoQualityLevel: rdo } : {}),
       };
+
+/**
+ * Codec for one GLB. mixed (D-042, Caspar 2026-12-13): the finest texture level of a tile
+ * (highest L<k> folder next to it) gets UASTC, which looks like the JPEG up close; coarser
+ * levels get ETC1S, same size as the JPEG, whose softness does not show from further away.
+ */
+const finestCache = new Map();
+async function codecFor(file) {
+  if (mode !== "mixed") return mode;
+  const m = file.match(/^(.*)[\\/]L(\d+)[\\/][^\\/]+\.glb$/);
+  if (!m) return "uastc"; // a tile without levels is seen up close as well
+  const [, levelsDir, level] = m;
+  if (!finestCache.has(levelsDir)) {
+    const levels = (await readdir(levelsDir)).map((d) => d.match(/^L(\d+)$/)?.[1]).filter(Boolean);
+    finestCache.set(levelsDir, Math.max(...levels.map(Number)));
+  }
+  return Number(level) === finestCache.get(levelsDir) ? "uastc" : "etc1s";
+}
 
 await MeshoptDecoder.ready;
 await MeshoptEncoder.ready;
@@ -69,12 +90,13 @@ function gpuBytes(doc) {
 
 async function convert(src, dst) {
   const t0 = performance.now();
+  const codec = await codecFor(src);
   const before = (await stat(src)).size;
   const doc = await io.read(src);
   const gpuBefore = gpuBytes(doc);
   await doc.transform(
     ktx2({
-      ...encodeOptions,
+      ...encodeOptions(codec),
       generateMipmap: true,
       isPerceptual: true,
       isSetKTX2SRGBTransferFunc: true,
@@ -94,6 +116,7 @@ async function convert(src, dst) {
   const after = (await stat(dst)).size;
   return {
     file: src,
+    codec,
     bytes_before: before,
     bytes_after: after,
     gpu_mb_before: +(gpuBefore / 2 ** 20).toFixed(1),
@@ -135,7 +158,7 @@ console.log(
   JSON.stringify({
     summary: true,
     mode,
-    quality,
+    quality: qualityArg ?? "default (ETC1S 200, UASTC 2)",
     rdo,
     files: results.length,
     skipped_textures: results.reduce((s, r) => s + r.skipped.length, 0),
