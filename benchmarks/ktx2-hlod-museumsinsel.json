@@ -1,0 +1,135 @@
+{
+ "task": "B-070 KTX2-Texturen, B-071 gemeinsame Übersichtskacheln (D-042)",
+ "date": "2026-12-13",
+ "machine": "Cloud-Container (4 vCPU, keine GPU), Chromium headless mit SwiftShader, 1280x800",
+ "ktx2": {
+  "input": "TUM 3912_58200 Handy-Stufe delit (content-delit.glb, 6 Texturen bis 2048 px)",
+  "tool": "scripts/ktx2_tiles.mjs, ktx2-encoder 0.6.0 (Basis Universal als WASM, ohne Installation)",
+  "variants": {
+   "jpeg": {
+    "mb": 7.3,
+    "cesium_tile_memory_mb": 43.8,
+    "look": "Referenz"
+   },
+   "etc1s_q200": {
+    "mb": 7.3,
+    "cesium_tile_memory_mb": 15.8,
+    "encode_s": 47,
+    "look": "sichtbar weicher, Blockartefakte an Fassaden"
+   },
+   "etc1s_q255": {
+    "mb": 7.5,
+    "look": "wie q200, kaum besser"
+   },
+   "uastc_q2_zstd": {
+    "mb": 15.8,
+    "cesium_tile_memory_mb": 19.8,
+    "encode_s": 68,
+    "look": "wie JPEG"
+   },
+   "uastc_q2_rdo3_zstd": {
+    "mb": 14.0,
+    "cesium_tile_memory_mb": 19.8,
+    "encode_s": 162,
+    "look": "wie JPEG"
+   }
+  },
+  "limit": "Der WASM-Encoder nimmt höchstens ~12 Mpix je Bild; 4096x4096 bleibt JPEG (Skript meldet skipped). Texturstufen mit 4 Ebenen haben höchstens 2048 px.",
+  "image": "Projektdateien ktx2/jpeg-etc1s-uastc.jpg (links JPEG, Mitte ETC1S q255, rechts UASTC RDO 3)"
+ },
+ "hlod": {
+  "input": "4 TUM-Kacheln (2x2, Museumsinsel) aus bl-texture-lod --levels 3, ohne Delighting, L0 je 6,4 MB mit 4096er-Atlas",
+  "tool": "scripts/hlod_overview.mjs --group 1 (Test: ein Block je Kachel plus eine Gesamtstufe)",
+  "manifest": {
+   "step": "hlod_overview (B-071)",
+   "created": "2026-12-13T20:54:28.325Z",
+   "inputs": [
+    "3908_58196_-002",
+    "3908_58200_-002",
+    "3912_58196_-002",
+    "3912_58200_-002"
+   ],
+   "input_sha256": "faaac7ed2522c1301649f691856eb0a7d2349cf704da1952d363e32fe32724fa",
+   "parameters": {
+    "name": "tileset-delit",
+    "group": 1,
+    "blockTris": 15000,
+    "textureSize": 1024,
+    "topTris": 2000,
+    "topTexture": 2048
+   },
+   "tool": "gltf-transform 4.5.1 (flatten, join, weld, simplify, meshopt), meshoptimizer 1.2 simplifySloppy",
+   "texture": "TrueDOP 2025 Sommer RGB (gdi.berlin.de WMS), planar from above",
+   "stats": {
+    "blocks": [
+     {
+      "key": "0_0",
+      "tiles": 1,
+      "bytes": 382732,
+      "triangles": 14998
+     },
+     {
+      "key": "0_1",
+      "tiles": 1,
+      "bytes": 403528,
+      "triangles": 14998
+     },
+     {
+      "key": "1_0",
+      "tiles": 1,
+      "bytes": 385816,
+      "triangles": 14957
+     },
+     {
+      "key": "1_1",
+      "tiles": 1,
+      "bytes": 403628,
+      "triangles": 14994
+     }
+    ],
+    "top": {
+     "tiles": 4,
+     "bytes": 1269332,
+     "triangles": 7950
+    }
+   },
+   "overview_bytes": 2845036,
+   "seconds": 31.2
+  },
+  "viewer": {
+   "camera_5km": {
+    "plain": {
+     "glb": 4,
+     "mb": 25.0,
+     "tile_memory_mb": 178.3
+    },
+    "overview": {
+     "glb": 1,
+     "mb": 1.3,
+     "tile_memory_mb": 16.9
+    }
+   },
+   "camera_3km": {
+    "plain": {
+     "glb": 4,
+     "mb": 25.0,
+     "tile_memory_mb": 178.3
+    },
+    "overview": {
+     "glb": 1,
+     "mb": 1.3,
+     "tile_memory_mb": 16.9
+    }
+   },
+   "camera_250m": "Übersicht verfeinert bis in die Texturstufen der Kacheln wie vorher (49 statt 44 GLB, +0,5 MB)"
+  },
+  "lessons": [
+   "Fotomesh-Atlanten lassen sich nicht zusammenlegen und ausdünnen: winzige UV-Inseln, nach sloppy-Vereinfachung nur noch Rauschen. Darum bekommen die Übersichtsstufen nur Positionen und eine Textur von oben aus dem TrueDOP 2025.",
+   "Der Vereinfacher mit Texturkoordinaten kam wegen der UV-Nähte nicht unter etwa 25 %; ohne Texturkoordinaten und nach dem Verschweißen geht es frei.",
+   "Unter dem geometricError des Tilesets zeichnet Cesium gar nichts; der Wert muss die ganze Fläche von weit weg abdecken."
+  ],
+  "estimate_innenstadt": "207 Kacheln: Gesamtstufe ~2 bis 4 MB statt 269 MB beim Blick von oben, Blöcke je 16 Kacheln ~2 bis 6 MB",
+  "image": "Projektdateien ktx2/uebersicht-vorher-nachher-3km.jpg (links 4 Kacheln einzeln 25 MB, rechts Übersichtsstufe 1,3 MB, Kamera 3 km)"
+ },
+ "cost_eur": 0
+}

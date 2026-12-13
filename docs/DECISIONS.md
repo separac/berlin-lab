@@ -401,6 +401,18 @@ Alle Pipeline- und AI-Schritte laufen zuerst lokal auf Caspars Mac mini M4 (PyTo
 
 **Folgen:** Jede Änderung an der Szene muss `scene.requestRender()` auslösen; im Adapter laufen alle Setter über `applyLook`/`applyGeometry`, die das tun. Rückfall per URL: `&ondemand=0`, `&cascades=4`. Neue Kachelläufe gehören unter einen neuen R2-Präfix, sonst sehen Besucher bis zu 30 Tage alte Inhalte. Betroffen: B-069, D-040.
 
+## D-042 — KTX2 per WASM-Encoder, Übersichtsstufen mit Orthofoto statt Fotomesh-Atlas
+
+**Status:** entschieden für die Werkzeuge; welche KTX2-Variante in den Stapellauf kommt, ist offen (Caspar) · **Datum:** 2026-12-13
+
+**Kontext:** Schritt 2 und 3 des Vorschlags „Berlin Lab 10x schneller“ (B-070, B-071). JPEG-Texturen liegen auf der GPU unkomprimiert, und von oben lädt der Viewer die gröbste Stufe aller Kacheln einzeln. Rechnen soll lokal und ohne neue Installationen gehen (D-018).
+
+**Optionen:** KTX2: (a) `toktx` aus KTX-Software (Installation nötig, im Cloud-Container nicht erreichbar); (b) `ktx2-encoder` (Basis Universal als WASM, npm, läuft auf Mac und Linux). Übersicht: (c) die Fotomesh-Atlanten der Kacheln zusammenlegen und verkleinern; (d) nur die Geometrie zusammenlegen und von oben mit dem TrueDOP 2025 texturieren; (e) LoD2-Klötze als Übersicht.
+
+**Entscheidung:** (b) und (d). Der WASM-Encoder schafft Bilder bis etwa 12 Mpix, das reicht für Texturstufen bis 2048 px. Bei (c) blieben nach dem Ausdünnen nur Rauschen übrig, weil die Atlanten aus winzigen UV-Inseln bestehen und die Nähte den Vereinfacher bei etwa 25 % stoppen. (d) ergibt ein Material und einen Draw Call je Block, aus der Ferne dominieren die Dächer. (e) bleibt Rückfall, sieht aber nach Planspiel aus.
+
+**Folgen:** Neue Node-Abhängigkeiten nur für glTF Transform (D-016): `ktx2-encoder`, `@gltf-transform/*` 4.5.1 und `meshoptimizer` 1.2 auf oberster Ebene. Die Orthofoto-Farben weichen vom entschatteten Fotomesh leicht ab und enthalten echte Schatten; das sieht man nur beim Übergang. Neue Kachelstände kommen unter neue Pfade (D-041). Betroffen: B-070, B-071.
+
 ## Offene Entscheidungen
 
 - ~~O-001: Darf das amtliche 2025er Mesh in einer frei zugänglichen App und einem CDN als Ableitung bereitgestellt werden?~~ Entfällt bis zur Veröffentlichung (D-012).

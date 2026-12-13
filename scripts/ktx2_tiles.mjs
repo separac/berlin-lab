@@ -1,0 +1,148 @@
+/* global process, console, performance */
+// Re-encode the textures of glTF/GLB tiles as KTX2 (Basis Universal, B-070, D-042).
+// JPEG and PNG land on the GPU as uncompressed RGBA (4 bytes per pixel plus mipmaps);
+// KTX2 is transcoded in the browser to a GPU format (BC7/ASTC/ETC) and stays compressed there.
+//
+// Usage (from the repo root):
+//   node scripts/ktx2_tiles.mjs <in.glb|in-dir> <out.glb|out-dir> [--mode etc1s|uastc] [--quality N] [--rdo Q]
+// A directory is walked recursively; every .glb is converted, every other file is copied,
+// so a whole tileset (tileset.json plus content) can be converted into a new folder.
+// Prints one JSON line per GLB and a summary; geometry (meshopt) is kept as it is.
+import { mkdir, readdir, copyFile, stat } from "node:fs/promises";
+import { dirname, join, relative } from "node:path";
+import { NodeIO } from "@gltf-transform/core";
+import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
+import { MeshoptDecoder, MeshoptEncoder } from "meshoptimizer";
+import { ktx2 } from "ktx2-encoder/gltf-transform";
+import sharp from "sharp";
+
+const args = process.argv.slice(2);
+const opt = (name, fallback) => {
+  const i = args.indexOf(`--${name}`);
+  if (i < 0) return fallback;
+  const v = args[i + 1];
+  args.splice(i, 2);
+  return v;
+};
+const mode = opt("mode", "etc1s");
+const quality = Number(opt("quality", mode === "etc1s" ? "200" : "2"));
+// UASTC only: rate-distortion optimisation trades a little quality for a much better zstd ratio (0 = off).
+const rdo = Number(opt("rdo", "0"));
+const [input, output] = args;
+if (!input || !output || !["etc1s", "uastc"].includes(mode)) {
+  console.error("usage: node scripts/ktx2_tiles.mjs <in> <out> [--mode etc1s|uastc] [--quality N] [--rdo Q]");
+  process.exit(2);
+}
+
+const imageDecoder = async (buffer) => {
+  const { data, info } = await sharp(buffer).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  return { data: new Uint8Array(data), width: info.width, height: info.height };
+};
+
+const encodeOptions =
+  mode === "etc1s"
+    ? { isUASTC: false, qualityLevel: quality, compressionLevel: 2 }
+    : {
+        isUASTC: true,
+        uastcLDRQualityLevel: quality,
+        needSupercompression: true,
+        ...(rdo > 0 ? { enableRDO: true, rdoQualityLevel: rdo } : {}),
+      };
+
+await MeshoptDecoder.ready;
+await MeshoptEncoder.ready;
+const io = new NodeIO()
+  .registerExtensions(ALL_EXTENSIONS)
+  .registerDependencies({ "meshopt.decoder": MeshoptDecoder, "meshopt.encoder": MeshoptEncoder });
+
+/** GPU bytes of the base colour textures: RGBA8 with a full mip chain, or about 1 byte/px for KTX2 (BC7/ASTC 4x4). */
+function gpuBytes(doc) {
+  let sum = 0;
+  for (const t of doc.getRoot().listTextures()) {
+    const size = t.getSize();
+    if (!size) continue;
+    const px = size[0] * size[1] * (4 / 3);
+    sum += t.getMimeType() === "image/ktx2" ? px : px * 4;
+  }
+  return sum;
+}
+
+async function convert(src, dst) {
+  const t0 = performance.now();
+  const before = (await stat(src)).size;
+  const doc = await io.read(src);
+  const gpuBefore = gpuBytes(doc);
+  await doc.transform(
+    ktx2({
+      ...encodeOptions,
+      generateMipmap: true,
+      isPerceptual: true,
+      isSetKTX2SRGBTransferFunc: true,
+      isKTX2File: true,
+      imageDecoder,
+    }),
+  );
+  // The WASM encoder refuses images above ~12 Mpix (4096x4096 is too big) and the transform
+  // then keeps the original; report those so a run does not look complete when it is not.
+  const skipped = doc
+    .getRoot()
+    .listTextures()
+    .filter((t) => t.getMimeType() !== "image/ktx2")
+    .map((t) => t.getSize()?.join("x") ?? "?");
+  await mkdir(dirname(dst), { recursive: true });
+  await io.write(dst, doc);
+  const after = (await stat(dst)).size;
+  return {
+    file: src,
+    bytes_before: before,
+    bytes_after: after,
+    gpu_mb_before: +(gpuBefore / 2 ** 20).toFixed(1),
+    gpu_mb_after: +(gpuBytes(doc) / 2 ** 20).toFixed(1),
+    seconds: +((performance.now() - t0) / 1000).toFixed(1),
+    skipped,
+  };
+}
+
+async function* walk(dir) {
+  for (const e of await readdir(dir, { withFileTypes: true })) {
+    const p = join(dir, e.name);
+    if (e.isDirectory()) yield* walk(p);
+    else yield p;
+  }
+}
+
+const results = [];
+if ((await stat(input)).isDirectory()) {
+  for await (const file of walk(input)) {
+    const dst = join(output, relative(input, file));
+    if (file.endsWith(".glb")) {
+      const r = await convert(file, dst);
+      results.push(r);
+      console.log(JSON.stringify(r));
+    } else {
+      await mkdir(dirname(dst), { recursive: true });
+      await copyFile(file, dst);
+    }
+  }
+} else {
+  const r = await convert(input, output);
+  results.push(r);
+  console.log(JSON.stringify(r));
+}
+
+const total = (k) => results.reduce((s, r) => s + r[k], 0);
+console.log(
+  JSON.stringify({
+    summary: true,
+    mode,
+    quality,
+    rdo,
+    files: results.length,
+    skipped_textures: results.reduce((s, r) => s + r.skipped.length, 0),
+    mb_before: +(total("bytes_before") / 1e6).toFixed(1),
+    mb_after: +(total("bytes_after") / 1e6).toFixed(1),
+    gpu_mb_before: +total("gpu_mb_before").toFixed(1),
+    gpu_mb_after: +total("gpu_mb_after").toFixed(1),
+    seconds: +total("seconds").toFixed(1),
+  }),
+);
