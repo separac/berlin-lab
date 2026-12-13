@@ -44,3 +44,13 @@ Pages baut bei jedem Push auf `main` selbst. Der Standardausschnitt (Stand 2026-
 
 - `https://berlin-lab-6go.pages.dev/tiles/innenstadt/tileset-delit.json` liefert JSON (nach der Access-Anmeldung).
 - Range-Anfragen antworten mit 206, unbekannte Pfade mit 404, Pfade mit `..` mit 400 (`apps/web/src/hosting/r2Tiles.test.ts`).
+
+## Übersichtsstufen für ein Gebiet (B-071)
+
+Auf dem Mac im Repo, mit installierter Pipeline, für den Ordner, der als `innenstadt/` in R2 liegt (Pfad hier nur Beispiel), (`pip install -e pipelines`) für den Orthofoto-Abruf:
+
+    node scripts/hlod_overview.mjs ~/berlin-lab-data/tiles/innenstadt-mobile
+    scripts/r2_upload.sh ~/berlin-lab-data/tiles/innenstadt-mobile innenstadt
+
+Das Skript schreibt `overview/*.glb`, `tileset-overview.json` und `overview-manifest.json` neben die Kacheln und ändert keine vorhandene Datei. Danach in `build:pages` (apps/web/package.json) `tileset-delit.json` durch `tileset-overview.json` ersetzen.
+
