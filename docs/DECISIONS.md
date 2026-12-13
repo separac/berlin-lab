@@ -403,7 +403,7 @@ Alle Pipeline- und AI-Schritte laufen zuerst lokal auf Caspars Mac mini M4 (PyTo
 
 ## D-042 — KTX2 per WASM-Encoder, Übersichtsstufen mit Orthofoto statt Fotomesh-Atlas
 
-**Status:** entschieden für die Werkzeuge; welche KTX2-Variante in den Stapellauf kommt, ist offen (Caspar) · **Datum:** 2026-12-13
+**Status:** entschieden; KTX2-Variante für den Stapellauf: Mischung, ETC1S für grobe Stufen und UASTC für die feinste (Caspar per Karte, 2026-12-13) · **Datum:** 2026-12-13
 
 **Kontext:** Schritt 2 und 3 des Vorschlags „Berlin Lab 10x schneller“ (B-070, B-071). JPEG-Texturen liegen auf der GPU unkomprimiert, und von oben lädt der Viewer die gröbste Stufe aller Kacheln einzeln. Rechnen soll lokal und ohne neue Installationen gehen (D-018).
 
