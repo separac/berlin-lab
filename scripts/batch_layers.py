@@ -18,6 +18,7 @@ go to <out>/layers.json.
 """
 
 import argparse
+import importlib.util
 import json
 import math
 import subprocess
@@ -202,6 +203,12 @@ def main() -> None:
     p.add_argument("--workers", type=int, default=4)
     a = p.parse_args()
 
+    if a.only in (None, "trees"):
+        # fail before hours of work, not at the first tree row (2026-12-12: laspy missing)
+        missing = [m for m in ("laspy", "cv2", "scipy", "mapbox_earcut")
+                   if importlib.util.find_spec(m) is None]
+        if missing:
+            raise SystemExit(f"missing modules {missing}: pip install -e 'pipelines[trees,lod2]'")
     ids = area_ids(a.area)
     a.out.mkdir(parents=True, exist_ok=True)
     log = a.out / f"{a.name}-layers.log"

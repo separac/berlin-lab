@@ -21,10 +21,11 @@ detail = ["scipy>=1.11", "embreex>=4", "xatlas>=0.0.9"]
 hybrid = ["scipy>=1.11", "embreex>=4", "xatlas>=0.0.9", "scikit-image>=0.22", "opencv-python-headless>=4.8"]
 restorer = ["scipy>=1.11", "embreex>=4", "opencv-python-headless>=4.8"]
 lod2 = ["mapbox-earcut>=1.0"]
+trees = ["scipy>=1.11", "laspy>=2.5", "opencv-python-headless>=4.8", "mapbox-earcut>=1.0"]
 texture-lod = ["scipy>=1.11"]
 upscale = ["onnx>=1.16", "onnxruntime>=1.18"]
 dev = ["pytest>=8", "ruff>=0.5", "opencv-python-headless>=4.8", "pvlib>=0.11", "pandas>=2", "scipy>=1.11", "mapbox-earcut>=1.0",
-       "onnx>=1.16", "onnxruntime>=1.18"]
+       "laspy>=2.5", "onnx>=1.16", "onnxruntime>=1.18"]
 
 [project.scripts]
 bl-inspect = "berlin_lab_pipeline.inspect_tile:main"
