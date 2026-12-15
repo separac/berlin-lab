@@ -1,0 +1,27 @@
+{
+  "schema": "berlin-lab/bench-note@1",
+  "date": "2026-12-15",
+  "what": "Frame times before vs. after the speed work (B-069..B-071), same Chrome, same camera paths",
+  "device": "Mac mini M4 16 GB, Chrome (Claude in Chrome), viewport 1827x1309, dpr 1, display ~144 Hz (frame times quantised to ~6.9 ms)",
+  "site": "https://berlin-lab-6go.pages.dev (Pages production after PR 37)",
+  "paths": {
+    "overview": "custom orbit, 4 km around 13.405/52.520, 2500 m height, pitch -35, 30 s; first pass warms the cache, second pass reported",
+    "flight": "reference flight (Museumsinsel, 54 s) via window.__berlinLab.runFlight(); second run reported"
+  },
+  "variants": {
+    "old": "?tiles=innenstadt:tiles/innenstadt/tileset-delit.json (JPEG, no overview) &ondemand=0",
+    "new": "?tiles=innenstadt:tiles/innenstadt-ktx2/tileset-overview.json (KTX2 mixed + HLOD overview), render on demand",
+    "new_noshadow": "new + &shadows=0 (cross-check what limits frame rate)"
+  },
+  "results": {
+    "old":          {"overview_p50_ms": 34.7, "overview_p95_ms": 35.5, "flight_p50_ms": 28.3, "flight_p95_ms": 41.7, "tile_memory_overview_mb": 529.8, "tile_memory_after_flights_mb": 667, "transfer_mb": 94.7},
+    "new":          {"overview_p50_ms": 41.5, "overview_p95_ms": 55.5, "flight_p50_ms": 34.7, "flight_p95_ms": 42.3, "tile_memory_overview_mb": 160.6, "tile_memory_after_flights_mb": 688.1, "transfer_mb": 4.8},
+    "new_noshadow": {"overview_p50_ms": 27.8, "overview_p95_ms": 34.8, "flight_p50_ms": 27.7, "flight_p95_ms": 34.8}
+  },
+  "notes": [
+    "Frame rate did not improve: flight about the same (~29-35 fps), overview about 20 % slower with the merged overview meshes.",
+    "Gains are memory (overview 530 -> 161 MB) and download; transfer_mb of 'new' may be low because KTX2 tiles were partly in the browser cache (30-day Cache-Control).",
+    "Shadows cost about a third of the frame time in the overview (41.5 -> 27.8 ms).",
+    "Chrome paused requestAnimationFrame for minutes while the window was in the background; those stalls (>1 s) are excluded from p50/p95 by nature but inflate max."
+  ]
+}
