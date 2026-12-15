@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit",
     "flight": "playwright test --trace off",
     "test:e2e": "playwright test --trace off",
-    "build:pages": "VITE_DEFAULT_QUERY='?tiles=innenstadt:tiles/innenstadt/tileset-delit.json&alt=delit:tiles/innenstadt/tileset-delit.json&lod2=lod2:tiles/innenstadt-lod2/tileset.json&treetiles=trees:tiles/innenstadt-trees/tileset.json&focus=1&basemap=0' npm run build && vite build -c vite.worker.config.ts",
+    "build:pages": "VITE_DEFAULT_QUERY='?tiles=innenstadt:tiles/innenstadt-ktx2/tileset-overview.json&alt=delit:tiles/innenstadt-ktx2/tileset-overview.json&lod2=lod2:tiles/innenstadt-lod2/tileset.json&treetiles=trees:tiles/innenstadt-trees/tileset.json&focus=1&basemap=0' npm run build && vite build -c vite.worker.config.ts",
     "build:artifact-mitte": "BL_BASE=./ VITE_DEFAULT_QUERY='?tiles=mitte:tiles/mitte/tileset-delit.json&alt=delit:tiles/mitte/tileset-delit.json&lod2=lod2:tiles/mitte-lod2/tileset.json&treetiles=trees:tiles/mitte-trees/tileset.json&sunhours=tiles/mitte-sunhours/sunhours.json&focus=1&basemap=0' vite build --outDir dist-artifact-mitte"
   },
   "dependencies": {

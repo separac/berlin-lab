@@ -34,7 +34,7 @@ Das Skript sendet nur geänderte Dateien. `--delete` entfernt im Bucket, was lok
 
 ## Viewer bauen
 
-Pages baut bei jedem Push auf `main` selbst. Der Standardausschnitt (Stand 2026-12-13: die Innenstadt mit LoD2 und Bäumen, noch ohne Sonnenstunden) steht in `build:pages` in `apps/web/package.json`; jeder andere Ausschnitt geht per Link-Query, etwa `?tiles=innenstadt:tiles/innenstadt/tileset-delit.json`. Vor einem lokalen Build den Symlink `apps/web/public/tiles` entfernen, sonst kopiert Vite alle Kacheln in `dist/`.
+Pages baut bei jedem Push auf `main` selbst. Der Standardausschnitt (Stand 2026-12-15: die Innenstadt mit KTX2-Texturen und Übersichtsstufen aus `innenstadt-ktx2/tileset-overview.json`, LoD2 und Bäume, noch ohne Sonnenstunden; der JPEG-Stand bleibt unter `innenstadt/`) steht in `build:pages` in `apps/web/package.json`; jeder andere Ausschnitt geht per Link-Query, etwa `?tiles=innenstadt:tiles/innenstadt/tileset-delit.json`. Vor einem lokalen Build den Symlink `apps/web/public/tiles` entfernen, sonst kopiert Vite alle Kacheln in `dist/`.
 
 ## Worker statt functions/
 
