@@ -4,6 +4,8 @@
  */
 import { monthMix, SUN_HOURS_GLSL, type SunHoursDoc } from "./sunHours";
 import {
+  BoundingSphere,
+  CameraEventType,
   Cartesian2,
   Cartesian3,
   Cartesian4,
@@ -12,6 +14,7 @@ import {
   ClippingPlaneCollection,
   ClippingPolygon,
   ClippingPolygonCollection,
+  Cartographic,
   Color,
   CustomShader,
   DirectionalLight,
@@ -19,6 +22,7 @@ import {
   HeadingPitchRange,
   ImageryLayer,
   JulianDate,
+  KeyboardEventModifier,
   LightingModel,
   Math as CesiumMath,
   Matrix3,
@@ -56,6 +60,30 @@ export const MUSEUMSINSEL = { latitude: 52.5192, longitude: 13.3989, elevation: 
 const MIN_CAMERA_DISTANCE_M = 80;
 /** Farther out the city is a speck; on a phone a pinch too many used to lose it in space. */
 const MAX_CAMERA_DISTANCE_M = 12_000;
+
+/** How the camera moves (B-072): orbit around a point, straight down, or at eye height in the street. */
+export type CameraMode = "orbit" | "top" | "street";
+
+/** Camera state for the HUD (compass, minimap), read once per rendered frame. */
+export interface CameraHud {
+  lon: number;
+  lat: number;
+  /** Degrees, 0 = north, clockwise. */
+  heading: number;
+  /** Degrees, negative looks down. */
+  pitch: number;
+  /** Ellipsoid height in metres. */
+  height: number;
+  /** Ground outline of the view as [lon, lat] (screen corners, cut off at the horizon). */
+  footprint: [number, number][];
+}
+
+/** Eye height above the ground in the street mode, metres. */
+const EYE_HEIGHT_M = 1.7;
+/** Orbit speed of the slow round flight, degrees per second. */
+const AUTO_ORBIT_DEG_S = 8;
+/** The view outline in the minimap ends this far from the camera, metres. */
+const FOOTPRINT_MAX_M = 4000;
 
 export interface LoadedTileset {
   label: string;
@@ -341,6 +369,8 @@ export class ViewerAdapter {
     this.tileCacheBytes = opts.tileCacheMb * 1024 * 1024;
     this.tileSse = opts.tileSse ?? 16;
     this.configureShadowMap(opts);
+    this.applyControls();
+    this.watchInteraction();
     this.viewer.clock.shouldAnimate = false;
     scene.preRender.addEventListener(() => this.updateSplatFrame());
     scene.preRender.addEventListener(() => this.updateSunHoursFrame());
@@ -846,6 +876,10 @@ export class ViewerAdapter {
   focusFirstTileset(fly = false): void {
     const first = this.tilesets[0];
     if (!first) return;
+    this.stopRotation();
+    this.cameraMode = "orbit";
+    this.streetGround = null;
+    this.applyControls();
     const r = first.tileset.boundingSphere.radius;
     const offset = new HeadingPitchRange(
       CesiumMath.toRadians(45),
@@ -1019,6 +1053,341 @@ export class ViewerAdapter {
     sm.normalOffset = true;
   }
 
+  // ---------------------------------------------------------------- camera (B-072)
+
+  private cameraMode: CameraMode = "orbit";
+  private rotation: { id: number; stop: () => void } | null = null;
+  private interactionCbs = new Set<() => void>();
+  private streetGround: number | null = null;
+
+  /**
+   * Mouse and touch mapping. Orbit: left drag pans, right drag (or two fingers) turns and
+   * tilts around the point under the cursor, wheel and pinch zoom; that is the usual
+   * strategy-game mapping and gives the full 360 degrees with one hand. Street: dragging
+   * looks around, walking goes through walk() (keys, joystick).
+   */
+  private applyControls(): void {
+    const ctrl = this.viewer.scene.screenSpaceCameraController;
+    const street = this.cameraMode === "street";
+    ctrl.enableRotate = !street;
+    ctrl.enableTranslate = !street;
+    ctrl.enableZoom = !street;
+    ctrl.enableTilt = !street;
+    ctrl.enableLook = true;
+    ctrl.minimumZoomDistance = street ? 1 : MIN_CAMERA_DISTANCE_M;
+    if (street) {
+      ctrl.lookEventTypes = [CameraEventType.LEFT_DRAG, CameraEventType.RIGHT_DRAG];
+    } else {
+      ctrl.lookEventTypes = [{ eventType: CameraEventType.LEFT_DRAG, modifier: KeyboardEventModifier.SHIFT }];
+      ctrl.tiltEventTypes = [
+        CameraEventType.RIGHT_DRAG,
+        CameraEventType.MIDDLE_DRAG,
+        CameraEventType.PINCH,
+        { eventType: CameraEventType.LEFT_DRAG, modifier: KeyboardEventModifier.CTRL },
+        { eventType: CameraEventType.RIGHT_DRAG, modifier: KeyboardEventModifier.CTRL },
+      ];
+      ctrl.zoomEventTypes = [CameraEventType.WHEEL, CameraEventType.PINCH];
+    }
+  }
+
+  /** Called when the user grabs the view (pointer down, wheel); the app stops the round flight then. */
+  onUserInteraction(cb: () => void): () => void {
+    this.interactionCbs.add(cb);
+    return () => this.interactionCbs.delete(cb);
+  }
+
+  private watchInteraction(): void {
+    const canvas = this.viewer.canvas;
+    const fire = () => {
+      this.stopRotation();
+      for (const cb of this.interactionCbs) cb();
+    };
+    canvas.addEventListener("pointerdown", fire);
+    canvas.addEventListener("wheel", fire, { passive: true });
+  }
+
+  getCameraMode(): CameraMode {
+    return this.cameraMode;
+  }
+
+  /** Point on the surface at the screen centre: scene depth first, the ellipsoid as fallback. */
+  private centerPivot(): Cartesian3 | null {
+    const scene = this.viewer.scene;
+    const c = new Cartesian2(scene.canvas.clientWidth / 2, scene.canvas.clientHeight / 2);
+    let p: Cartesian3 | undefined;
+    if (scene.pickPositionSupported) {
+      try {
+        p = scene.pickPosition(c);
+      } catch {
+        p = undefined;
+      }
+    }
+    if (!p) p = this.viewer.camera.pickEllipsoid(c) ?? undefined;
+    if (p && Cartesian3.distance(p, this.viewer.camera.positionWC) > FOOTPRINT_MAX_M * 2) p = undefined;
+    if (!p) {
+      // Looking at the horizon (street mode): a point 150 m ahead on the ground.
+      const cam = this.viewer.camera;
+      const carto = cam.positionCartographic;
+      const ahead = this.offsetLonLat(carto.longitude, carto.latitude, cam.heading, 150);
+      const ground = this.streetGround ?? carto.height - EYE_HEIGHT_M;
+      p = Cartesian3.fromRadians(ahead[0], ahead[1], this.cameraMode === "street" ? ground : 0);
+    }
+    return p;
+  }
+
+  /** Longitude/latitude in radians moved by distance (m) along heading (rad). */
+  private offsetLonLat(lon: number, lat: number, heading: number, dist: number): [number, number] {
+    const r = 6_378_137;
+    const north = Math.cos(heading) * dist;
+    const east = Math.sin(heading) * dist;
+    return [lon + east / (r * Math.cos(lat)), lat + north / r];
+  }
+
+  private stopRotation(): void {
+    if (this.rotation) {
+      cancelAnimationFrame(this.rotation.id);
+      this.rotation.stop();
+      this.rotation = null;
+    }
+  }
+
+  /**
+   * Turn the view around the point at the screen centre. degrees > 0 turns the view
+   * clockwise (heading grows). With durationMs = Infinity it keeps turning (round flight)
+   * until the user grabs the view or stopRotation() is called.
+   */
+  rotateBy(degrees: number, durationMs = 450, onDone?: () => void): void {
+    this.stopRotation();
+    const cam = this.viewer.camera;
+    const street = this.cameraMode === "street";
+    const pivot = street ? null : this.centerPivot();
+    const frame = pivot ? Transforms.eastNorthUpToFixedFrame(pivot) : null;
+    const endless = !Number.isFinite(durationMs);
+    let done = 0;
+    let last = performance.now();
+    const start = last;
+    const step = (now: number) => {
+      const t = endless ? 1 : Math.min(1, (now - start) / durationMs);
+      // ease out for single turns, constant speed for the round flight
+      const target = endless ? done + (AUTO_ORBIT_DEG_S * (now - last)) / 1000 : degrees * (1 - (1 - t) ** 3);
+      const delta = CesiumMath.toRadians(target - done);
+      done = target;
+      last = now;
+      if (frame) {
+        cam.lookAtTransform(frame);
+        cam.rotateLeft(delta);
+        cam.lookAtTransform(Matrix4.IDENTITY);
+      } else {
+        cam.setView({
+          orientation: { heading: cam.heading + delta, pitch: cam.pitch, roll: 0 },
+        });
+      }
+      this.viewer.scene.requestRender();
+      if (!endless && t >= 1) {
+        this.rotation = null;
+        onDone?.();
+        return;
+      }
+      if (this.rotation) this.rotation.id = requestAnimationFrame(step);
+    };
+    this.rotation = { id: requestAnimationFrame(step), stop: () => onDone?.() };
+  }
+
+  /** Slow 360 degree round flight around the screen centre; false stops it. */
+  setAutoOrbit(on: boolean, onStop?: () => void): void {
+    if (on) this.rotateBy(0, Infinity, onStop);
+    else this.stopRotation();
+  }
+
+  /** Turn so north is up again (compass click). */
+  resetNorth(): void {
+    const h = CesiumMath.toDegrees(this.viewer.camera.heading);
+    const delta = h > 180 ? 360 - h : -h;
+    this.rotateBy(delta, 600);
+  }
+
+  /** Lowest surface height around a point (radians), so the street mode stands on the ground, not a roof. */
+  private groundHeight(lon: number, lat: number, fallback: number): number {
+    const scene = this.viewer.scene;
+    if (!scene.sampleHeightSupported) return fallback;
+    const exclude = [this.treeModels, this.trees?.deciduous, this.trees?.evergreen].filter(
+      (t): t is Cesium3DTileset => !!t,
+    );
+    let min = Infinity;
+    for (const [dx, dy] of [
+      [0, 0],
+      [8, 0],
+      [-8, 0],
+      [0, 8],
+      [0, -8],
+      [14, 14],
+      [-14, -14],
+      [14, -14],
+      [-14, 14],
+    ]) {
+      const [lo, la] = this.offsetLonLat(lon, lat, Math.atan2(dx, dy), Math.hypot(dx, dy));
+      try {
+        const h = scene.sampleHeight(new Cartographic(lo, la), exclude);
+        if (h !== undefined && Number.isFinite(h)) min = Math.min(min, h);
+      } catch {
+        // sampleHeight needs rendered tiles at the spot; skip the sample
+      }
+    }
+    return Number.isFinite(min) ? min : fallback;
+  }
+
+  /**
+   * Switch the camera mode with a short flight. Orbit looks at the centre point from 35
+   * degrees, top straight down, street puts the eye 1.7 m above the ground at that point.
+   */
+  setCameraMode(mode: CameraMode): void {
+    this.stopRotation();
+    const cam = this.viewer.camera;
+    const from = this.cameraMode;
+    const pivot = this.centerPivot();
+    this.cameraMode = mode;
+    this.applyControls();
+    if (!pivot) return;
+    const dist = Cartesian3.distance(cam.positionWC, pivot);
+    const heading = cam.heading;
+    if (mode === "street") {
+      const c = Cartographic.fromCartesian(pivot);
+      const ground = this.groundHeight(c.longitude, c.latitude, c.height);
+      this.streetGround = ground;
+      // Stand a few metres in front of the point, facing it.
+      const [lo, la] = this.offsetLonLat(c.longitude, c.latitude, heading + Math.PI, 25);
+      cam.flyTo({
+        destination: Cartesian3.fromRadians(lo, la, ground + EYE_HEIGHT_M),
+        orientation: { heading, pitch: CesiumMath.toRadians(2), roll: 0 },
+        duration: 1.6,
+      });
+      return;
+    }
+    this.streetGround = null;
+    const range =
+      from === "street"
+        ? 450
+        : Math.min(Math.max(dist, mode === "top" ? 500 : 250), MAX_CAMERA_DISTANCE_M * 0.6);
+    const pitch = mode === "top" ? -89.5 : -35;
+    cam.flyToBoundingSphere(new BoundingSphere(pivot, 0), {
+      offset: new HeadingPitchRange(heading, CesiumMath.toRadians(pitch), range),
+      duration: 1.2,
+    });
+  }
+
+  /**
+   * Move the camera on the ground plane by forward/right metres along its heading (keys,
+   * joystick). In street mode the eye stays at the ground height found when entering
+   * (Berlin's centre is flat within a few metres); otherwise the height is kept.
+   */
+  walk(forward: number, right: number): void {
+    if (forward === 0 && right === 0) return;
+    this.stopRotation();
+    const cam = this.viewer.camera;
+    const c = cam.positionCartographic;
+    const h = cam.heading;
+    const fwd = this.offsetLonLat(c.longitude, c.latitude, h, forward);
+    const [lo, la] = this.offsetLonLat(fwd[0], fwd[1], h + Math.PI / 2, right);
+    cam.setView({
+      destination: Cartesian3.fromRadians(lo, la, c.height),
+      orientation: { heading: h, pitch: cam.pitch, roll: 0 },
+    });
+    this.viewer.scene.requestRender();
+  }
+
+  /** Move the view (keeping height and direction) so it looks at lon/lat in degrees (minimap click). */
+  lookAtLonLat(lonDeg: number, latDeg: number): void {
+    this.stopRotation();
+    const cam = this.viewer.camera;
+    const pivot = this.centerPivot();
+    const c = cam.positionCartographic;
+    if (!pivot) return;
+    const p = Cartographic.fromCartesian(pivot);
+    const dLon = CesiumMath.toRadians(lonDeg) - p.longitude;
+    const dLat = CesiumMath.toRadians(latDeg) - p.latitude;
+    cam.flyTo({
+      destination: Cartesian3.fromRadians(c.longitude + dLon, c.latitude + dLat, c.height),
+      orientation: { heading: cam.heading, pitch: cam.pitch, roll: 0 },
+      duration: 0.8,
+    });
+  }
+
+  /** Zoom by a factor towards (factor < 1) or away from the screen centre (buttons). */
+  zoomBy(factor: number): void {
+    const cam = this.viewer.camera;
+    const pivot = this.centerPivot();
+    if (!pivot || this.cameraMode === "street") return;
+    const dist = Cartesian3.distance(cam.positionWC, pivot);
+    const next = Math.min(Math.max(dist * factor, MIN_CAMERA_DISTANCE_M), MAX_CAMERA_DISTANCE_M);
+    cam.flyToBoundingSphere(new BoundingSphere(pivot, 0), {
+      offset: new HeadingPitchRange(cam.heading, cam.pitch, next),
+      duration: 0.4,
+    });
+  }
+
+  /** Camera position, direction and ground outline of the view, for compass and minimap. */
+  cameraHud(): CameraHud {
+    const cam = this.viewer.camera;
+    const c = cam.positionCartographic;
+    const canvas = this.viewer.scene.canvas;
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
+    const footprint: [number, number][] = [];
+    for (const [x, y] of [
+      [0, h],
+      [w, h],
+      [w, h * 0.35],
+      [0, h * 0.35],
+    ]) {
+      let p = cam.pickEllipsoid(new Cartesian2(x, y)) ?? undefined;
+      if (!p || Cartesian3.distance(p, cam.positionWC) > FOOTPRINT_MAX_M) {
+        const ray = cam.getPickRay(new Cartesian2(x, y));
+        if (!ray) continue;
+        p = Cartesian3.add(
+          ray.origin,
+          Cartesian3.multiplyByScalar(ray.direction, FOOTPRINT_MAX_M, new Cartesian3()),
+          new Cartesian3(),
+        );
+      }
+      const g = Cartographic.fromCartesian(p);
+      if (g) footprint.push([CesiumMath.toDegrees(g.longitude), CesiumMath.toDegrees(g.latitude)]);
+    }
+    return {
+      lon: CesiumMath.toDegrees(c.longitude),
+      lat: CesiumMath.toDegrees(c.latitude),
+      heading: CesiumMath.toDegrees(cam.heading),
+      pitch: CesiumMath.toDegrees(cam.pitch),
+      height: c.height,
+      footprint,
+    };
+  }
+
+  /** Centre and radius (m) of the first tileset, the area the minimap shows; null before it loads. */
+  dataExtent(): { lon: number; lat: number; radius: number } | null {
+    const first = this.tilesets[0];
+    if (!first) return null;
+    const s = first.tileset.boundingSphere;
+    const c = Cartographic.fromCartesian(s.center);
+    if (!c) return null;
+    return {
+      lon: CesiumMath.toDegrees(c.longitude),
+      lat: CesiumMath.toDegrees(c.latitude),
+      radius: s.radius,
+    };
+  }
+
+  /** The tapped point as [lon, lat] degrees, or null. */
+  markerLonLat(): [number, number] | null {
+    if (!this.marker || !this.analysisFrame) return null;
+    const pos = Matrix4.multiplyByPoint(
+      this.analysisFrame,
+      new Cartesian3(...this.marker.local),
+      new Cartesian3(),
+    );
+    const c = Cartographic.fromCartesian(pos);
+    return c ? [CesiumMath.toDegrees(c.longitude), CesiumMath.toDegrees(c.latitude)] : null;
+  }
+
   /** Register a callback for every rendered frame; returns an unsubscribe function. */
   onPostRender(cb: () => void): () => void {
     return this.viewer.scene.postRender.addEventListener(cb);
@@ -1030,6 +1399,7 @@ export class ViewerAdapter {
   }
 
   destroy(): void {
+    this.stopRotation();
     if (this.shadowTimer !== null) clearTimeout(this.shadowTimer);
     this.pickHandler?.destroy();
     this.viewer.destroy();
