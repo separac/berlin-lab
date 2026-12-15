@@ -38,7 +38,7 @@ Pages baut bei jedem Push auf `main` selbst. Der Standardausschnitt (Stand 2026-
 
 ## Worker statt functions/
 
-`build:pages` legt `dist/_worker.js` an (Quelle `apps/web/src/hosting/pagesWorker.ts`, Vite-Konfiguration `vite.worker.config.ts`). Bis 2026-12-12 lag die Route in `apps/web/functions/tiles/`. Pages hat sie nicht gefunden und für `/tiles/...` die Viewer-Seite ausgeliefert, im Viewer stand dann „Tileset-Fehler: Unexpected token '<'“ und die Karte blieb grau. `_worker.js` im Ausgabeordner gilt unabhängig vom Root-Verzeichnis. Fehlt die Bindung `TILES`, antwortet der Worker mit 503 und nennt sie.
+`build:pages` legt `dist/_worker.js` an (Quelle `apps/web/src/hosting/pagesWorker.ts`, Vite-Konfiguration `vite.worker.config.ts`). Bis 2026-12-12 lag die Route in `apps/web/functions/tiles/`. Pages hat sie nicht gefunden und für `/tiles/...` die Viewer-Seite ausgeliefert, im Viewer stand dann „Tileset-Fehler: Unexpected token '<'“ und die Karte blieb grau. `_worker.js` im Ausgabeordner gilt unabhängig vom Root-Verzeichnis. Fehlt die Bindung `TILES`, antwortet der Worker mit 503 und nennt sie. Die Bindung muss für Production und Preview gesetzt sein und gilt erst ab dem nächsten Deployment; ältere Deployments und Vorschau-URLs behalten den 503. Ohne „Retry deployment“-Knopf löst ein neuer Commit (z. B. ein PR) das Deployment aus.
 
 ## Prüfen
 
