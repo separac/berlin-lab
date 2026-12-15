@@ -413,6 +413,18 @@ Alle Pipeline- und AI-Schritte laufen zuerst lokal auf Caspars Mac mini M4 (PyTo
 
 **Folgen:** Neue Node-Abhängigkeiten nur für glTF Transform (D-016): `ktx2-encoder`, `@gltf-transform/*` 4.5.1 und `meshoptimizer` 1.2 auf oberster Ebene. Die Orthofoto-Farben weichen vom entschatteten Fotomesh leicht ab und enthalten echte Schatten; das sieht man nur beim Übergang. Neue Kachelstände kommen unter neue Pfade (D-041). Betroffen: B-070, B-071.
 
+## D-043 — HUD statt Panel, rechte Maustaste dreht
+
+**Status:** entschieden · **Datum:** 2026-12-15
+
+**Kontext:** B-072. Caspar wollte eine moderne, einfache Oberfläche mit freier 360°-Drehung und Perspektivwechseln, angelehnt an aktuelle 3D- und Strategiespiele. Cesium legt Drehen auf Strg+Ziehen bzw. die mittlere Taste, die rechte Taste zoomt.
+
+**Optionen:** (a) Panel behalten und umsortieren; (b) HUD an den Bildrändern (Kompass, Kamera-Leiste, Minimap, Zeitleiste) und ein Ebenen-Menü für alles Seltene; (c) eigene Kamerasteuerung statt Cesiums ScreenSpaceCameraController.
+
+**Entscheidung:** (b) mit Cesiums Steuerung, nur neu belegt: links ziehen schiebt, rechts ziehen dreht und neigt um den Punkt unter dem Zeiger, Mausrad und Pinch zoomen. Im Straßenmodus schaut Ziehen um, Gehen läuft über `walk()` auf fester Bodenhöhe (die Mitte ist flach). Kompass und Minimap hängen am Render-Callback und schreiben direkt ins DOM bzw. ein Canvas (Regel 1).
+
+**Folgen:** Rechts ziehen zoomt nicht mehr. Die Minimap zeigt nur eine vereinfachte Spree und Wahrzeichen, keine Basiskarte. Alle Kamerabefehle liegen im `ViewerAdapter` (R-006). Betroffen: B-072.
+
 ## Offene Entscheidungen
 
 - ~~O-001: Darf das amtliche 2025er Mesh in einer frei zugänglichen App und einem CDN als Ableitung bereitgestellt werden?~~ Entfällt bis zur Veröffentlichung (D-012).

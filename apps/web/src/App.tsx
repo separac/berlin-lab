@@ -18,8 +18,30 @@ import type { Keyframe } from "./flight/referenceFlight";
 import { runReferenceFlight, type FlightResult } from "./flight/runFlight";
 import { meetsFrameGate, summarize } from "./perf/frameStats";
 import { decodeHeightGrid, type HeightGrid, type HeightGridDoc } from "./viewer/splatShadow";
-import { MUSEUMSINSEL, ViewerAdapter } from "./viewer/ViewerAdapter";
-import { sunLook } from "./viewer/sunLook";
+import { MUSEUMSINSEL, ViewerAdapter, type CameraMode } from "./viewer/ViewerAdapter";
+import { Compass } from "./ui/Compass";
+import { dayCurve } from "./ui/daylight";
+import { HudBus } from "./ui/hudBus";
+import {
+  IconClose,
+  IconHome,
+  IconInfo,
+  IconKeyboard,
+  IconLayers,
+  IconLink,
+  IconMap,
+  IconMinus,
+  IconOrbit,
+  IconPlus,
+  IconRound,
+  IconStreet,
+  IconTop,
+} from "./ui/icons";
+import { Joystick } from "./ui/Joystick";
+import { Minimap } from "./ui/Minimap";
+import { frameFor } from "./ui/minimap";
+import { variantNotes } from "./ui/notes";
+import { clock, TimeDock, type QuickDay } from "./ui/TimeDock";
 import {
   AXES,
   BEST,
@@ -55,6 +77,8 @@ declare global {
       tileMemory: () => ReturnType<ViewerAdapter["tileMemory"]>;
       /** Show one variant, e.g. "lod2.mesh.delit.auto" (axis order as in variants.ts). */
       setVariant: (encoded: string) => void;
+      /** Camera position, heading and view outline, as compass and minimap see it. */
+      camera: () => ReturnType<ViewerAdapter["cameraHud"]>;
     };
   }
 }
@@ -134,17 +158,6 @@ function dayLabel(day: string): string {
   return new Date(y, m - 1, d).toLocaleDateString("de-DE", { day: "numeric", month: "long" });
 }
 
-/** Compass direction of an azimuth in German, e.g. 225 -> "SW". */
-function compass(azimuth: number): string {
-  const names = ["N", "NO", "O", "SO", "S", "SW", "W", "NW"];
-  return names[Math.round((((azimuth % 360) + 360) % 360) / 45) % 8];
-}
-
-function clock(minutes: number): string {
-  const m = Math.round(minutes);
-  return `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
-}
-
 /** Height above the tapped surface the sun timeline is computed for, metres (seated person). */
 const POINT_HEIGHT_M = 1;
 
@@ -154,22 +167,65 @@ async function fetchJson<T>(url: string): Promise<T> {
   return (await r.json()) as T;
 }
 
-/**
- * Fixed test scenes: the same date and time as the comparison pictures in the project,
- * so variants are judged under the same light. "Heute" keeps the time.
- */
-const SCENES: { label: string; day: () => string; minutes?: number }[] = [
-  { label: "Heute", day: () => isoDay(new Date()) },
-  { label: "21. Juni 9:00", day: () => `${new Date().getFullYear()}-06-21`, minutes: 9 * 60 },
-  { label: "21. Juni 18:30", day: () => `${new Date().getFullYear()}-06-21`, minutes: 18 * 60 + 30 },
-  { label: "21. Dez. 12:00", day: () => `${new Date().getFullYear()}-12-21`, minutes: 12 * 60 },
+const YEAR = new Date().getFullYear();
+
+/** Solstices and equinoxes: the four days that span the year's light. */
+const SEASONS: QuickDay[] = [
+  { label: "Heute", day: isoDay(new Date()) },
+  { label: "21. März", day: `${YEAR}-03-20` },
+  { label: "21. Juni", day: `${YEAR}-06-21` },
+  { label: "23. Sep.", day: `${YEAR}-09-23` },
+  { label: "21. Dez.", day: `${YEAR}-12-21` },
 ];
 
-/** Screens that start with the compact panel; keep in sync with styles.css. */
-const COMPACT_QUERY = "(max-width: 600px), (max-height: 500px)";
+/**
+ * Fixed test scenes: the same date and time as the comparison pictures in the project,
+ * so variants are judged under the same light.
+ */
+const SCENES: QuickDay[] = [
+  { label: "21. Juni 9:00", day: `${YEAR}-06-21`, minutes: 9 * 60 },
+  { label: "21. Juni 18:30", day: `${YEAR}-06-21`, minutes: 18 * 60 + 30 },
+  { label: "21. Dez. 12:00", day: `${YEAR}-12-21`, minutes: 12 * 60 },
+];
 
-/** Simulated minutes per real second while the day animation runs. */
-const PLAY_SPEED = 90;
+/** Phones (also held sideways); keep in sync with styles.css. */
+const PHONE_QUERY = "(max-width: 600px), (max-height: 500px)";
+const isPhone = () => typeof matchMedia === "function" && matchMedia(PHONE_QUERY).matches;
+const isTouch = () => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+
+/** Simulated minutes per real second while the day animation runs; the button cycles through them. */
+const PLAY_SPEEDS = [90, 240, 30];
+
+/** Walking speed in the street mode, m/s (Shift: running). */
+const WALK_M_S = 6;
+const RUN_M_S = 18;
+
+/** Hint for the controls is shown until closed once (stored in the browser). */
+const HINT_KEY = "bl-hint-1";
+
+const MODES: {
+  mode: CameraMode;
+  label: string;
+  key: string;
+  icon: () => React.JSX.Element;
+  title: string;
+}[] = [
+  {
+    mode: "orbit",
+    label: "Orbit",
+    key: "1",
+    icon: IconOrbit,
+    title: "Schräg von oben, frei um 360° drehen (1)",
+  },
+  { mode: "top", label: "Vogel", key: "2", icon: IconTop, title: "Senkrecht von oben, wie eine Karte (2)" },
+  {
+    mode: "street",
+    label: "Straße",
+    key: "3",
+    icon: IconStreet,
+    title: "Auf Augenhöhe durch die Straßen gehen (3)",
+  },
+];
 
 /**
  * Weight of the direct sun term for delit textures: they carry no light of the
@@ -186,18 +242,16 @@ interface Compare {
 export function App() {
   const container = useRef<HTMLDivElement>(null);
   const adapterRef = useRef<ViewerAdapter | null>(null);
+  const hud = useMemo(() => new HudBus(), []);
   const [day, setDay] = useState(() => INITIAL.time?.slice(0, 10) ?? isoDay(new Date()));
   const [minutes, setMinutes] = useState(() => {
     if (!INITIAL.time) return 12 * 60;
     const [h, m] = INITIAL.time.slice(11).split(":").map(Number);
     return h * 60 + m;
   });
-  // Small screens (also phones held sideways) start with only the time row, so the city stays visible (B-066).
-  const [more, setMore] = useState(
-    () => typeof matchMedia !== "function" || !matchMedia(COMPACT_QUERY).matches,
-  );
   const [failure, setFailure] = useState<{ kind: "context" | "render"; message: string } | null>(null);
   const [playing, setPlaying] = useState(false);
+  const [speedIdx, setSpeedIdx] = useState(0);
   const [compare, setCompare] = useState<Compare>(() => ({
     a: normalize(INITIAL.a, FEATURES),
     b: INITIAL.b ? normalize(INITIAL.b, FEATURES) : null,
@@ -217,8 +271,38 @@ export function App() {
   const [grid, setGrid] = useState<HeightGrid | null>(null);
   const [point, setPoint] = useState<[number, number, number] | null>(null);
   const [status, setStatus] = useState("lädt …");
+  const [loaded, setLoaded] = useState(false);
   const [frameInfo, setFrameInfo] = useState("");
   const [result, setResult] = useState<FlightResult | null>(null);
+  // HUD
+  const [mode, setMode] = useState<CameraMode>("orbit");
+  const [orbiting, setOrbiting] = useState(false);
+  const [drawer, setDrawer] = useState(false);
+  const [mapOpen, setMapOpen] = useState(() => !isPhone());
+  const [help, setHelp] = useState(false);
+  const [notesOpen, setNotesOpen] = useState(false);
+  const [hint, setHint] = useState(() => {
+    try {
+      return localStorage.getItem(HINT_KEY) !== "closed";
+    } catch {
+      return true;
+    }
+  });
+  const [toast, setToast] = useState<string | null>(null);
+  const [extent, setExtent] = useState<{ lon: number; lat: number; radius: number } | null>(null);
+  const [markerLL, setMarkerLL] = useState<[number, number] | null>(null);
+  const stick = useRef({ x: 0, y: 0 });
+  const keys = useRef(new Set<string>());
+
+  const say = useCallback((text: string) => {
+    setToast(text);
+    setStatus(text);
+  }, []);
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 2200);
+    return () => clearTimeout(t);
+  }, [toast]);
 
   const active = compare.show === "b" && compare.b ? compare.b : compare.a;
   const setActive = useCallback(
@@ -257,10 +341,13 @@ export function App() {
         frameTimes = [];
         lastReport = now;
       }
+      // Compass and minimap follow the camera without going through React.
+      hud.emit(adapter.cameraHud());
       if (firstUsable === null && adapter.sceneReady()) {
         firstUsable = performance.now() - T0;
         if (window.__berlinLab) window.__berlinLab.firstUsableSceneMs = firstUsable;
         setStatus(`erste Szene nach ${Math.round(firstUsable)} ms`);
+        setLoaded(true);
       }
     });
 
@@ -293,6 +380,7 @@ export function App() {
       sceneReady: () => adapter.sceneReady(),
       setView: (k) => adapter.setView(k),
       tileMemory: () => adapter.tileMemory(),
+      camera: () => adapter.cameraHud(),
       setVariant: (encoded) =>
         setCompare({ a: normalize(decodeVariant(encoded, DEFAULT_VARIANT), FEATURES), b: null, show: "a" }),
     };
@@ -340,6 +428,8 @@ export function App() {
     const offLost = adapter.onGraphicsFailure((kind, message) =>
       setFailure((f) => (f?.kind === "context" ? f : { kind, message })),
     );
+    // Grabbing the view ends the round flight; the hint has done its job after a while.
+    const offGrab = adapter.onUserInteraction(() => setOrbiting(false));
     // Errors outside React (tile loading, workers) go to the status line instead of vanishing.
     const onError = (e: ErrorEvent) => setStatus(`Fehler: ${e.message}`);
     const onRejection = (e: PromiseRejectionEvent) => setStatus(`Fehler: ${String(e.reason)}`);
@@ -359,7 +449,10 @@ export function App() {
         // A camera from the URL wins over the default view, so a shared link shows the same picture.
         if (INITIAL.camera && !config.autorun) adapter.setView({ t: 0, ...INITIAL.camera });
         else if (config.focus && !config.autorun) adapter.focusFirstTileset();
-        if (adapterRef.current === adapter) setTilesReady((n) => n + 1);
+        if (adapterRef.current === adapter) {
+          setTilesReady((n) => n + 1);
+          setExtent(adapter.dataExtent());
+        }
         if (window.__berlinLab) window.__berlinLab.ready = true;
         if (config.autorun) void runFlight();
       });
@@ -369,13 +462,14 @@ export function App() {
       clearInterval(idleTimer);
       offPick();
       offLost();
+      offGrab();
       window.removeEventListener("error", onError);
       window.removeEventListener("unhandledrejection", onRejection);
       adapter.destroy();
       adapterRef.current = null;
       delete window.__berlinLab;
     };
-  }, []);
+  }, [hud]);
 
   const downloadUrl = useMemo(
     () =>
@@ -393,6 +487,13 @@ export function App() {
     setSun(adapter.setTime(instant(day, minutes)));
   }, [day, minutes]);
 
+  // The light of the whole day for the slider track; 145 sun positions, once per date.
+  const curve = useMemo(
+    () =>
+      dayCurve((m) => sunPosition(instant(day, Math.min(m, 24 * 60 - 1)), MUSEUMSINSEL).apparentElevation),
+    [day],
+  );
+
   // Broadleaf crowns follow the season of the chosen day unless the variant fixes them.
   const leaves =
     active.leaves === "auto" ? (trees ? inLeafSeason(day, trees.leafSeason) : true) : active.leaves === "on";
@@ -402,7 +503,10 @@ export function App() {
     () => (point && trees ? groundUnderCrown(trees.crowns, point) : point),
     [point, trees],
   );
-  useEffect(() => adapterRef.current?.setMarker(spot), [spot]);
+  useEffect(() => {
+    adapterRef.current?.setMarker(spot);
+    setMarkerLL(adapterRef.current?.markerLonLat() ?? null);
+  }, [spot]);
 
   // Sun timeline of the tapped point: a few hundred rays, milliseconds, so it runs on tap.
   const timeline = useMemo(() => {
@@ -458,17 +562,18 @@ export function App() {
   }, [active.texture, tilesReady]);
 
   // Day animation: advance the clock with requestAnimationFrame, wrap at midnight.
+  const speed = PLAY_SPEEDS[speedIdx];
   useEffect(() => {
     if (!playing) return;
     let last = performance.now();
     let id = requestAnimationFrame(function tick(now) {
       const dt = (now - last) / 1000;
       last = now;
-      setMinutes((m) => (m + dt * PLAY_SPEED) % (24 * 60));
+      setMinutes((m) => (m + dt * speed) % (24 * 60));
       id = requestAnimationFrame(tick);
     });
     return () => cancelAnimationFrame(id);
-  }, [playing]);
+  }, [playing, speed]);
 
   // The URL hash carries variants, time and a stored camera, so a link reproduces the view.
   // Written with a delay: Safari throws after 100 URL changes in 10 s, and a slider drag makes hundreds (B-067).
@@ -480,18 +585,117 @@ export function App() {
     hashWriter.set(encodeState({ ...compare, time: `${day}T${clock(shown)}`, camera }));
   }, [compare, day, shown, camera, playing, hashWriter]);
 
-  // Key V flips between A and B (keys while typing in a field are left alone).
+  const switchMode = useCallback((m: CameraMode) => {
+    setOrbiting(false);
+    setMode(m);
+    adapterRef.current?.setCameraMode(m);
+  }, []);
+  const toggleOrbit = useCallback(() => {
+    const a = adapterRef.current;
+    if (!a) return;
+    setOrbiting((on) => {
+      if (on) a.setAutoOrbit(false);
+      else {
+        if (a.getCameraMode() === "street") {
+          a.setCameraMode("orbit");
+          setMode("orbit");
+        }
+        // Wait for a mode flight to end before the round flight takes the camera.
+        setTimeout(() => a.setAutoOrbit(true, () => setOrbiting(false)), 50);
+      }
+      return !on;
+    });
+  }, []);
+  const goHome = useCallback(() => {
+    setOrbiting(false);
+    setMode("orbit");
+    adapterRef.current?.focusFirstTileset(true);
+  }, []);
+  const closeHint = useCallback(() => {
+    setHint(false);
+    try {
+      localStorage.setItem(HINT_KEY, "closed");
+    } catch {
+      // private mode: the hint just comes back next time
+    }
+  }, []);
+
+  // Keyboard: game-style keys. Typing in a field is left alone.
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
+    const typing = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
-      if (t && (t.tagName === "INPUT" || t.tagName === "SELECT" || t.tagName === "TEXTAREA")) return;
-      if (e.key === "v" || e.key === "V") {
-        setCompare((c) => (c.b ? { ...c, show: c.show === "a" ? "b" : "a" } : c));
+      return !!t && (t.tagName === "INPUT" || t.tagName === "SELECT" || t.tagName === "TEXTAREA");
+    };
+    const move = new Set(["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright", "shift"]);
+    const onDown = (e: KeyboardEvent) => {
+      if (typing(e) || e.metaKey || e.ctrlKey || e.altKey) return;
+      const k = e.key.toLowerCase();
+      if (move.has(k)) {
+        keys.current.add(k);
+        if (k.startsWith("arrow")) e.preventDefault();
+        return;
+      }
+      if (e.repeat) return;
+      if (k === "v") setCompare((c) => (c.b ? { ...c, show: c.show === "a" ? "b" : "a" } : c));
+      else if (k === "q") adapterRef.current?.rotateBy(-30);
+      else if (k === "e") adapterRef.current?.rotateBy(30);
+      else if (k === "n") adapterRef.current?.resetNorth();
+      else if (k === "r") toggleOrbit();
+      else if (k === "h") goHome();
+      else if (k === "m") setMapOpen((o) => !o);
+      else if (k === "l") setDrawer((o) => !o);
+      else if (k === "1") switchMode("orbit");
+      else if (k === "2") switchMode("top");
+      else if (k === "3") switchMode("street");
+      else if (k === "+" || k === "=") adapterRef.current?.zoomBy(0.6);
+      else if (k === "-") adapterRef.current?.zoomBy(1.6);
+      else if (k === " ") {
+        e.preventDefault();
+        setPlaying((p) => !p);
+      } else if (k === "?") setHelp((h) => !h);
+      else if (k === "escape") {
+        setHelp(false);
+        setDrawer(false);
+        setNotesOpen(false);
       }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+    const onUp = (e: KeyboardEvent) => keys.current.delete(e.key.toLowerCase());
+    const onBlur = () => keys.current.clear();
+    window.addEventListener("keydown", onDown);
+    window.addEventListener("keyup", onUp);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      window.removeEventListener("keydown", onDown);
+      window.removeEventListener("keyup", onUp);
+      window.removeEventListener("blur", onBlur);
+    };
+  }, [goHome, switchMode, toggleOrbit]);
+
+  // Walking and panning with keys or the thumb stick; nothing is rendered while no key is held.
+  useEffect(() => {
+    let last = performance.now();
+    let id = requestAnimationFrame(function tick(now) {
+      const dt = Math.min(0.1, (now - last) / 1000);
+      last = now;
+      const a = adapterRef.current;
+      const k = keys.current;
+      let fwd = stick.current.y;
+      let right = stick.current.x;
+      if (k.has("w") || k.has("arrowup")) fwd += 1;
+      if (k.has("s") || k.has("arrowdown")) fwd -= 1;
+      if (k.has("d") || k.has("arrowright")) right += 1;
+      if (k.has("a") || k.has("arrowleft")) right -= 1;
+      if (a && (fwd !== 0 || right !== 0)) {
+        const street = a.getCameraMode() === "street";
+        // Above the city the pan speed grows with the height, like in a strategy game.
+        const h = hud.last?.height ?? 300;
+        const v = street ? (k.has("shift") ? RUN_M_S : WALK_M_S) : Math.max(60, (h - 40) * 0.9);
+        a.walk(fwd * v * dt, right * v * dt);
+      }
+      id = requestAnimationFrame(tick);
+    });
+    return () => cancelAnimationFrame(id);
+  }, [hud]);
 
   const presets = availablePresets(FEATURES);
   const comparisons = availableComparisons(FEATURES);
@@ -504,32 +708,42 @@ export function App() {
   );
   const notReady = (value: string) =>
     (value === "lod2" && !lod2Ready) || (value === "splats" && !splatsReady);
+  const notes = variantNotes(active.geometry, textureShown);
+  const anyAi = notes.some((n) => n.ai);
+  const sunUp = (sun?.apparentElevation ?? -90) > -0.833;
+  const mapFrame = useMemo(
+    () => frameFor(extent, { lon: MUSEUMSINSEL.longitude, lat: MUSEUMSINSEL.latitude, radius: 1500 }),
+    [extent],
+  );
+  const shadowsOn = active.shadow !== "off";
+  const shadowOn: Variant["shadow"] = availableOptions(AXES[0], FEATURES).some((o) => o.value === "lod2")
+    ? "lod2"
+    : "mesh";
 
   const copyLink = () => {
+    hashWriter.flush();
     const url = window.location.href;
+    if (!navigator.clipboard) return say("Link steht in der Adresszeile");
     navigator.clipboard
-      ?.writeText(url)
-      .then(() => setStatus("Link kopiert"))
-      .catch(() => setStatus("Link steht in der Adresszeile"));
-    if (!navigator.clipboard) setStatus("Link steht in der Adresszeile");
+      .writeText(url)
+      .then(() => say("Link kopiert"))
+      .catch(() => say("Link steht in der Adresszeile"));
   };
 
   useEffect(() => {
     adapterRef.current?.setSunHoursVisible(sunHoursOn && sunHoursReady);
   }, [sunHoursOn, sunHoursReady]);
 
+  const abLabel = (slot: "a" | "b") => {
+    const v = slot === "a" ? compare.a : compare.b!;
+    return diff.length > 0 && diff.length <= 2
+      ? diff.map((k) => optionLabel(k, v[k])).join(", ")
+      : variantName(v, FEATURES);
+  };
+
   return (
     <>
       <div ref={container} className="viewer" />
-      <button
-        type="button"
-        className="home"
-        aria-label="Zurück zur Übersicht"
-        title="Zurück zur Übersicht"
-        onClick={() => adapterRef.current?.focusFirstTileset(true)}
-      >
-        ⌂
-      </button>
       {failure && (
         <Fault
           title="Die 3D-Ansicht ist stehen geblieben."
@@ -540,134 +754,315 @@ export function App() {
           }
         />
       )}
-      <div className={`panel${more ? "" : " compact"}`}>
-        {timeline && (
-          <SunCard
-            timeline={timeline}
-            dayLabel={dayLabel(day)}
-            minutes={minutes}
-            leaves={leaves}
-            onSeek={(m) => {
-              setPlaying(false);
-              setMinutes(Math.max(0, Math.min(24 * 60 - 1, m)));
-            }}
-            onClose={() => setPoint(null)}
-          />
+
+      {/* ---------- top left: brand and layers ---------- */}
+      <header className="hud-tl">
+        <button
+          type="button"
+          className={`glass icon-btn${drawer ? " on" : ""}`}
+          aria-label="Ebenen und Varianten"
+          aria-expanded={drawer}
+          title="Ebenen und Varianten (L)"
+          onClick={() => setDrawer((o) => !o)}
+        >
+          <IconLayers />
+        </button>
+        <div className="brand glass">
+          <span className={`brand-mark${loaded ? "" : " loading"}`} aria-hidden="true" />
+          <span className="brand-text">
+            <strong>Berlin Lab</strong>
+            <span>{loaded ? "Sonne & Schatten" : "lädt Stadt …"}</span>
+          </span>
+        </div>
+      </header>
+
+      {/* ---------- top centre: A/B and labels ---------- */}
+      <div className="hud-tc">
+        {compare.b && (
+          <div className="ab-pill glass" role="group" aria-label="Variante A oder B zeigen">
+            {(["a", "b"] as const).map((slot) => (
+              <button
+                key={slot}
+                type="button"
+                className={compare.show === slot ? "on" : ""}
+                aria-pressed={compare.show === slot}
+                title={describe(slot === "a" ? compare.a : compare.b!, FEATURES)}
+                onClick={() => setCompare((c) => ({ ...c, show: slot }))}
+              >
+                <b>{slot.toUpperCase()}</b>
+                <span>{abLabel(slot)}</span>
+              </button>
+            ))}
+            <kbd title="Taste V wechselt zwischen A und B">V</kbd>
+          </div>
         )}
-        <div className="row keep">
+        {notes.length > 0 && (
           <button
             type="button"
-            className="play"
-            aria-label={playing ? "Tagesablauf anhalten" : "Tagesablauf abspielen"}
-            onClick={() => setPlaying((p) => !p)}
+            className={`note-chip glass${anyAi ? " ai" : ""}`}
+            aria-expanded={notesOpen}
+            onClick={() => setNotesOpen((o) => !o)}
           >
-            {playing ? "❚❚" : "▶"}
+            <IconInfo />
+            {anyAi ? "KI-verändert" : "Textur verändert"}
           </button>
-          <label className="time">
+        )}
+        {notesOpen && notes.length > 0 && (
+          <div className="popover notes-pop">
+            {notes.map((n) => (
+              <p key={n.text} className={n.ai ? "ai" : ""}>
+                {n.text}
+              </p>
+            ))}
+          </div>
+        )}
+        {toast && (
+          <div className="toast glass" role="status">
+            {toast}
+          </div>
+        )}
+      </div>
+
+      {/* ---------- top right: compass and camera ---------- */}
+      <div className="hud-tr">
+        <Compass
+          bus={hud}
+          sunAzimuth={sunUp && sun ? sun.azimuth : null}
+          onNorth={() => adapterRef.current?.resetNorth()}
+          onRotate={(d) => adapterRef.current?.rotateBy(d)}
+        />
+        <nav className="rail glass" aria-label="Kamera">
+          {MODES.map((m) => (
+            <button
+              key={m.mode}
+              type="button"
+              className={mode === m.mode ? "on" : ""}
+              aria-pressed={mode === m.mode}
+              title={m.title}
+              onClick={() => switchMode(m.mode)}
+            >
+              <m.icon />
+              <span>{m.label}</span>
+            </button>
+          ))}
+          <hr />
+          <button
+            type="button"
+            className={orbiting ? "on" : ""}
+            aria-pressed={orbiting}
+            title="Langsamer Rundflug um 360° (R)"
+            onClick={toggleOrbit}
+          >
+            <IconRound />
+            <span>360°</span>
+          </button>
+          {mode !== "street" && (
+            <>
+              <button
+                type="button"
+                className="zoom"
+                title="Näher (+)"
+                aria-label="Näher"
+                onClick={() => adapterRef.current?.zoomBy(0.6)}
+              >
+                <IconPlus />
+              </button>
+              <button
+                type="button"
+                className="zoom"
+                title="Weiter weg (−)"
+                aria-label="Weiter weg"
+                onClick={() => adapterRef.current?.zoomBy(1.6)}
+              >
+                <IconMinus />
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            title="Zurück zur Übersicht (H)"
+            aria-label="Zurück zur Übersicht"
+            onClick={goHome}
+          >
+            <IconHome />
+          </button>
+          <button
+            type="button"
+            className={mapOpen ? "on" : ""}
+            aria-pressed={mapOpen}
+            title="Übersichtskarte (M)"
+            aria-label="Übersichtskarte"
+            onClick={() => setMapOpen((o) => !o)}
+          >
+            <IconMap />
+          </button>
+        </nav>
+      </div>
+
+      {mapOpen && (
+        <Minimap
+          bus={hud}
+          frame={mapFrame}
+          sunAzimuth={sunUp && sun ? sun.azimuth : null}
+          marker={markerLL}
+          onPick={(lon, lat) => adapterRef.current?.lookAtLonLat(lon, lat)}
+        />
+      )}
+
+      {mode === "street" && isTouch() && <Joystick onChange={(x, y) => (stick.current = { x, y })} />}
+
+      {/* ---------- bottom: sun card, legend, hint, time dock ---------- */}
+      <div className="hud-bottom">
+        {timeline && (
+          <div className="glass card-wrap">
+            <SunCard
+              timeline={timeline}
+              dayLabel={dayLabel(day)}
+              minutes={minutes}
+              leaves={leaves}
+              onSeek={(m) => {
+                setPlaying(false);
+                setMinutes(Math.max(0, Math.min(24 * 60 - 1, m)));
+              }}
+              onClose={() => setPoint(null)}
+            />
+          </div>
+        )}
+        {sunHoursOn && sunHoursReady && (
+          <div
+            className="legend-chip glass"
+            title="Direkte Sonne pro Tag auf Dächern und Boden, aus LoD2 und Bäumen berechnet"
+          >
+            <span className="micro">Sonnenstunden</span>0 h{" "}
+            <span className="ramp" style={{ background: rampCss() }} /> {SUN_HOURS_MAX} h
+          </div>
+        )}
+        {hint && !timeline && (
+          <div className="hint glass">
             <span>
-              <strong>{clock(shown)}</strong> Uhr
-              {sun && (
-                <span className="sun">
-                  {" "}
-                  · {sunLook(sun.elevation).phase} · Sonne {sun.elevation.toFixed(0)}°
-                  <span className="az">
-                    {" "}
-                    hoch, Azimut {sun.azimuth.toFixed(0)}° ({compass(sun.azimuth)})
-                  </span>
-                </span>
-              )}
+              {mode === "street"
+                ? isTouch()
+                  ? "Ziehen: umschauen · Daumenstick: gehen"
+                  : "Ziehen: umschauen · WASD: gehen (Shift rennt)"
+                : isTouch()
+                  ? "Ein Finger: schieben · Zwei Finger: drehen und neigen"
+                  : "Links ziehen: schieben · Rechts ziehen: 360° drehen · WASD/QE"}
+              {(grid || trees) && " · Tippen: Sonne an diesem Ort"}
+            </span>
+            {!isTouch() && (
+              <button
+                type="button"
+                className="hint-keys"
+                onClick={() => setHelp(true)}
+                aria-label="Tastenkürzel"
+              >
+                <IconKeyboard />
+              </button>
+            )}
+            <button type="button" className="hint-close" onClick={closeHint} aria-label="Hinweis schließen">
+              <IconClose />
+            </button>
+          </div>
+        )}
+        <div className="glass dock-wrap">
+          <TimeDock
+            day={day}
+            minutes={minutes}
+            sun={sun}
+            curve={curve}
+            playing={playing}
+            speed={Math.round(speed / 30)}
+            days={SEASONS}
+            scenes={SCENES}
+            onMinutes={(m) => {
+              setPlaying(false);
+              setMinutes(m);
+            }}
+            onDay={(d, m) => {
+              setDay(d);
+              if (m !== undefined) {
+                setPlaying(false);
+                setMinutes(m);
+              }
+            }}
+            onPlay={() => setPlaying((p) => !p)}
+            onSpeed={() => setSpeedIdx((i) => (i + 1) % PLAY_SPEEDS.length)}
+          />
+        </div>
+      </div>
+
+      {/* ---------- layers drawer ---------- */}
+      {drawer && <div className="scrim" onClick={() => setDrawer(false)} aria-hidden="true" />}
+      <aside
+        className={`drawer glass${drawer ? " open" : ""}`}
+        aria-label="Ebenen und Varianten"
+        aria-hidden={!drawer}
+      >
+        <div className="drawer-head">
+          <strong>Ebenen</strong>
+          <button
+            type="button"
+            className="icon-btn flat"
+            aria-label="Schließen"
+            onClick={() => setDrawer(false)}
+          >
+            <IconClose />
+          </button>
+        </div>
+
+        <section>
+          <div className="micro">Ebenen</div>
+          <label className="switch">
+            <span>
+              Schatten
+              <small>Gebäude und Bäume werfen Schatten zur gewählten Uhrzeit</small>
             </span>
             <input
-              type="range"
-              min={0}
-              max={24 * 60 - 1}
-              step={1}
-              value={shown}
-              aria-label="Uhrzeit"
-              aria-valuetext={`${clock(shown)} Uhr`}
-              onChange={(e) => {
-                setPlaying(false);
-                setMinutes(Number(e.target.value));
-              }}
+              type="checkbox"
+              checked={shadowsOn}
+              onChange={(e) => setActive({ ...active, shadow: e.target.checked ? shadowOn : "off" })}
             />
           </label>
-          <button
-            type="button"
-            className="more"
-            aria-expanded={more}
-            aria-label={more ? "Einstellungen ausblenden" : "Einstellungen zeigen"}
-            onClick={() => setMore((m) => !m)}
-          >
-            {more ? "▾" : "▴"}
-          </button>
-        </div>
-        <div className="row">
-          <input type="date" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} />
-          {SCENES.map((s) => {
-            const on = day === s.day() && (s.minutes === undefined || s.minutes === shown);
-            return (
-              <button
-                key={s.label}
-                type="button"
-                className={`chip${on ? " on" : ""}`}
-                aria-pressed={on}
-                onClick={() => {
-                  setDay(s.day());
-                  if (s.minutes !== undefined) {
-                    setPlaying(false);
-                    setMinutes(s.minutes);
-                  }
-                }}
-              >
-                {s.label}
-              </button>
-            );
-          })}
-        </div>
-        {sunHoursReady && (
-          <div className="row">
-            <button
-              type="button"
-              className={`chip${sunHoursOn ? " on" : ""}`}
-              aria-pressed={sunHoursOn}
-              onClick={() => setSunHoursOn((v) => !v)}
-            >
-              Sonnenstunden
-            </button>
-            {sunHoursOn && (
-              <span
-                className="legend"
-                title="Direkte Sonne pro Tag auf Dächern und Boden, aus LoD2 und Bäumen berechnet"
-              >
-                0 h <span className="ramp" style={{ background: rampCss() }} /> {SUN_HOURS_MAX} h
+          {sunHoursReady && (
+            <label className="switch">
+              <span>
+                Sonnenstunden
+                <small>Direkte Sonne pro Tag auf Dächern und Boden, berechnet</small>
               </span>
-            )}
-          </div>
-        )}
+              <input type="checkbox" checked={sunHoursOn} onChange={(e) => setSunHoursOn(e.target.checked)} />
+            </label>
+          )}
+        </section>
+
         {presets.length > 1 && (
-          <div className="row">
-            <span className="label">{compare.b ? `Variante ${compare.show.toUpperCase()}` : "Variante"}</span>
-            {presets.map((p) => {
-              const on = sameVariant(p.variant, active);
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  className={`chip${on ? " on" : ""}`}
-                  aria-pressed={on}
-                  title={p.title}
-                  onClick={() => setActive(p.variant)}
-                >
-                  {p.label}
-                </button>
-              );
-            })}
-          </div>
+          <section>
+            <div className="micro">
+              {compare.b ? `Darstellung · Variante ${compare.show.toUpperCase()}` : "Darstellung"}
+            </div>
+            <div className="tiles">
+              {presets.map((p) => {
+                const on = sameVariant(p.variant, active);
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    className={`tile${on ? " on" : ""}`}
+                    aria-pressed={on}
+                    title={p.title}
+                    onClick={() => setActive(p.variant)}
+                  >
+                    {p.label}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
         )}
+
         {comparisons.length > 0 && (
-          <div className="row">
-            <label className="label" htmlFor="compare">
-              Vergleich
+          <section>
+            <label className="micro" htmlFor="compare">
+              A/B-Vergleich
             </label>
             <select
               id="compare"
@@ -680,7 +1075,7 @@ export function App() {
                 if (c) setCompare({ a: c.a, b: c.b, show: "a" });
               }}
             >
-              <option value="">Keiner</option>
+              <option value="">Kein Vergleich</option>
               {comparisons.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.label}
@@ -689,139 +1084,63 @@ export function App() {
               {compareId === "custom" && <option value="custom">Eigener Vergleich</option>}
             </select>
             {compare.b && (
-              <div
-                className="ab"
-                role="group"
-                aria-label="Variante A oder B zeigen"
-                title="Taste V wechselt zwischen A und B"
-              >
-                {(["a", "b"] as const).map((slot) => {
-                  const v = slot === "a" ? compare.a : compare.b!;
-                  return (
-                    <button
-                      key={slot}
-                      type="button"
-                      className={`chip${compare.show === slot ? " on" : ""}`}
-                      aria-pressed={compare.show === slot}
-                      title={describe(v, FEATURES)}
-                      onClick={() => setCompare((c) => ({ ...c, show: slot }))}
-                    >
-                      <strong>{slot.toUpperCase()}</strong>{" "}
-                      {diff.length > 0 && diff.length <= 2
-                        ? diff.map((k) => optionLabel(k, v[k])).join(", ")
-                        : variantName(v, FEATURES)}
-                    </button>
-                  );
-                })}
-              </div>
+              <p className="small muted">
+                {diff.length === 0
+                  ? "A und B sind gleich: unter „Einzeln einstellen“ eine Einstellung ändern."
+                  : diff.length > 2
+                    ? `Unterschied: ${describe(compare.a, FEATURES, diff)} ↔ ${describe(compare.b, FEATURES, diff)}`
+                    : "Taste V oder die Leiste oben wechselt zwischen A und B."}
+              </p>
             )}
-          </div>
+          </section>
         )}
-        {compare.b && (diff.length === 0 || diff.length > 2) && (
-          <div className="row small hint">
-            {diff.length === 0
-              ? "A und B sind gleich: unter „Einzeln einstellen“ eine Einstellung ändern."
-              : `Unterschied: ${describe(compare.a, FEATURES, diff)} ↔ ${describe(compare.b, FEATURES, diff)}`}
-          </div>
+
+        {notes.length > 0 && (
+          <section className="notes">
+            <div className="micro">Kennzeichnung</div>
+            {notes.map((n) => (
+              <p key={n.text} className={n.ai ? "ai" : ""}>
+                {n.text}
+              </p>
+            ))}
+          </section>
         )}
-        {!timeline && (grid || trees) && (
-          <div className="row small hint">
-            Tipp: Auf einen Ort tippen zeigt, wann dort an diesem Tag Sonne ist.
-          </div>
-        )}
-        {active.geometry === "splats" && (
-          <div className="row small badge">
-            Splats im Ausschnitt aus dem Fotomesh abgeleitet (ein Fleck pro Texturstück, entschattete Textur);
-            Schatten aus LoD2-Dächern per Höhenkarte. Technik-Test, kein Mehr an Fotorealismus.
-          </div>
-        )}
-        {active.geometry !== "lod2" && textureShown !== "original" && (
-          <div className="row small badge">
-            Textur verändert: Schatten des Bildflugs (Mitte Juni bis Anfang Juli, ca. 15:40) per Raycast aus
-            der Geometrie erkannt und aufgehellt. Darstellung, keine Messung.
-          </div>
-        )}
-        {active.geometry !== "lod2" && textureShown === "ai" && (
-          <div className="row small badge">
-            KI-verändert: In der Nahstufe hat Real-ESRGAN die Fotos doppelt so fein gerechnet. Feine Muster
-            können erfunden sein. Test, keine Messung.
-          </div>
-        )}
-        {active.geometry !== "lod2" &&
-          ["block", "seedvr2", "flux2", "flux2berlin"].includes(textureShown) && (
-            <div className="row small badge">
-              {textureShown === "block"
-                ? "Block Alte Nationalgalerie/Kolonnadenhof: Textur ohne KI neu in 5 cm gebacken, als fairer Vergleich zu den KI-Varianten."
-                : `KI-verändert: Im Block Alte Nationalgalerie/Kolonnadenhof hat ${
-                    textureShown === "seedvr2"
-                      ? "SeedVR2"
-                      : textureShown === "flux2berlin"
-                        ? "FLUX.2 Klein mit Berlin-LoRA (gelernt aus 18 Paaren Render/Foto dieses Ortes)"
-                        : "FLUX.2 Klein"
-                  } 105 gerenderte Ansichten geschärft, das Ergebnis ist in die Textur zurückgebacken. Details sind plausibel, nicht gemessen. Test.`}
-            </div>
-          )}
-        {active.geometry !== "lod2" && textureShown === "splatsberlin" && (
-          <div className="row small badge">
-            KI-verändert: Im Block Alte Nationalgalerie/Kolonnadenhof ersetzen Gaussian Splats das Mesh. Sie
-            sind direkt auf 105 Ansichten trainiert, die FLUX.2 Klein mit Berlin-LoRA geschärft hat. Details
-            sind plausibel, nicht gemessen; abseits der Trainingsblickwinkel können Schlieren auftreten. Test.
-          </div>
-        )}
-        {active.geometry !== "lod2" && textureShown === "hybridselect" && (
-          <div className="row small badge">
-            KI-verändert: Hybrid-Geometrie (LoD2, Laserscan 2025, Fotomesh bei Säulen und Vorbauten), jede
-            Fläche trägt genau eines der 105 Bilder, die FLUX.2 Klein mit Berlin-LoRA geschärft hat, statt
-            eines Mittelwerts. Details plausibel, nicht gemessen; an Nähten zwischen zwei Bildern sind Sprünge
-            möglich. Test.
-          </div>
-        )}
-        {active.geometry !== "lod2" && textureShown === "hybridtrellis" && (
-          <div className="row small badge">
-            KI-verändert: Die Alte Nationalgalerie ist ein KI-3D-Modell (TRELLIS.2 aus drei FLUX.2-Ansichten),
-            auf LoD2 und Fotomesh eingepasst; die Freitreppe stammt aus dem Bestand. Jede Fläche trägt eines
-            der 105 KI-Bilder. Form und Details plausibel, nicht gemessen. Test.
-          </div>
-        )}
-        {active.geometry !== "lod2" && ["hybrid", "hybridflux"].includes(textureShown) && (
-          <div className="row small badge">
-            {textureShown === "hybrid"
-              ? "Hybrid-Test: Wände und Dächer aus LoD2, Dachaufbauten und Gelände aus dem Laserscan 2025, Fotomesh nur bei Säulen und Vorbauten. Bäume als Modelle: Stamm, Kronenansatz und Astverteilung aus dem unbelaubten Laserscan, Kronenumriss aus dem Luftbild, Zweige und Blätter generiert. Textur ohne KI."
-              : "Hybrid-Test mit KI-Textur: FLUX.2 Klein hat 105 Ansichten geschärft, zurückgebacken auf LoD2-Wände und -Dächer. Bäume und Dachaufbauten aus dem Laserscan 2025, Zweige und Blätter generiert. Texturdetails plausibel, nicht gemessen."}
-          </div>
-        )}
-        <details className="expert">
+
+        <details className="section-details">
           <summary>
             Einzeln einstellen
             {compare.b ? ` (Variante ${compare.show.toUpperCase()})` : ""}
           </summary>
           {axesShown.map(({ axis, options }) => (
-            <div className="row" key={axis.key}>
-              <span className="label axis">{axis.label}</span>
-              {options.map((o) => {
-                const on = active[axis.key] === o.value;
-                const loading = axis.key === "texture" && on && textureLoading;
-                return (
-                  <button
-                    key={o.value}
-                    type="button"
-                    className={`chip${on ? " on" : ""}`}
-                    aria-pressed={on}
-                    title={o.title}
-                    disabled={axis.key === "geometry" && notReady(o.value)}
-                    onClick={() => setActive({ ...active, [axis.key]: o.value })}
-                  >
-                    {o.label}
-                    {loading ? " …" : ""}
-                  </button>
-                );
-              })}
+            <div className="axis" key={axis.key}>
+              <span className="micro">{axis.label}</span>
+              <div className="chips">
+                {options.map((o) => {
+                  const on = active[axis.key] === o.value;
+                  const loading = axis.key === "texture" && on && textureLoading;
+                  return (
+                    <button
+                      key={o.value}
+                      type="button"
+                      className={`chip${on ? " on" : ""}`}
+                      aria-pressed={on}
+                      title={o.title}
+                      disabled={axis.key === "geometry" && notReady(o.value)}
+                      onClick={() => setActive({ ...active, [axis.key]: o.value })}
+                    >
+                      {o.label}
+                      {loading ? " …" : ""}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           ))}
-          <div className="row small">
+          <div className="chips">
             {!compare.b ? (
               <button
                 type="button"
+                className="chip"
                 title="Die aktuelle Variante als A und B übernehmen, dann B einzeln ändern"
                 onClick={() => setCompare((c) => ({ a: c.a, b: c.a, show: "b" }))}
               >
@@ -830,6 +1149,7 @@ export function App() {
             ) : (
               <button
                 type="button"
+                className="chip"
                 onClick={() =>
                   setCompare((c) => ({ a: c.show === "b" && c.b ? c.b : c.a, b: null, show: "a" }))
                 }
@@ -837,54 +1157,143 @@ export function App() {
                 Vergleich beenden
               </button>
             )}
+          </div>
+        </details>
+
+        <section>
+          <div className="micro">Ansicht teilen</div>
+          <div className="chips">
+            <button type="button" className="chip" onClick={copyLink}>
+              <IconLink /> Link kopieren
+            </button>
             <button
               type="button"
+              className="chip"
               title="Kamera in den Link übernehmen, damit dieselbe Ansicht wieder geöffnet werden kann"
               onClick={() => {
                 const a = adapterRef.current;
                 if (a) setCamera(a.getView());
-                setStatus("Ansicht im Link gespeichert");
+                say("Ansicht im Link gespeichert");
               }}
             >
               Ansicht merken
             </button>
             {camera && (
-              <button type="button" onClick={() => adapterRef.current?.setView({ t: 0, ...camera })}>
+              <button
+                type="button"
+                className="chip"
+                onClick={() => adapterRef.current?.setView({ t: 0, ...camera })}
+              >
                 Zur gemerkten Ansicht
               </button>
             )}
-            <button type="button" onClick={copyLink}>
-              Link kopieren
-            </button>
-            <button type="button" onClick={() => void window.__berlinLab?.runFlight()}>
-              Referenzflug
-            </button>
           </div>
-        </details>
-        <div className="row small">
-          <span className="status">
+        </section>
+
+        <details className="section-details">
+          <summary>Diagnose</summary>
+          <p className="small muted status">
             {textureLoading ? "Textur lädt … · " : ""}
             {status}
             {frameInfo && ` · ${frameInfo}`}
-          </span>
+          </p>
+          <div className="chips">
+            <button type="button" className="chip" onClick={() => void window.__berlinLab?.runFlight()}>
+              Referenzflug
+            </button>
+            {!isTouch() && (
+              <button type="button" className="chip" onClick={() => setHelp(true)}>
+                Tastenkürzel
+              </button>
+            )}
+          </div>
+          {result && (
+            <details>
+              <summary className="small">
+                p50 {result.frames.p50.toFixed(1)} ms · p95 {result.frames.p95.toFixed(1)} ms · &gt;100 ms:{" "}
+                {result.frames.over100ms}
+              </summary>
+              <textarea readOnly value={JSON.stringify(result, null, 2)} rows={12} />
+              {/* A download link also works over plain http in the local network, unlike the clipboard API. */}
+              <a
+                download={`${result.label}-${result.timestamp.slice(0, 10)}.json`}
+                href={downloadUrl ?? undefined}
+              >
+                JSON herunterladen
+              </a>
+            </details>
+          )}
+        </details>
+      </aside>
+
+      {help && (
+        <div className="modal-scrim" onClick={() => setHelp(false)}>
+          <div
+            className="modal glass"
+            role="dialog"
+            aria-label="Tastenkürzel"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="drawer-head">
+              <strong>Steuerung</strong>
+              <button
+                type="button"
+                className="icon-btn flat"
+                aria-label="Schließen"
+                onClick={() => setHelp(false)}
+              >
+                <IconClose />
+              </button>
+            </div>
+            <dl className="keys">
+              <dt>Linke Maustaste ziehen</dt>
+              <dd>Karte schieben (Straße: umschauen)</dd>
+              <dt>Rechte Maustaste ziehen</dt>
+              <dd>360° drehen und neigen</dd>
+              <dt>Mausrad</dt>
+              <dd>Zoomen</dd>
+              <dt>
+                <kbd>W</kbd>
+                <kbd>A</kbd>
+                <kbd>S</kbd>
+                <kbd>D</kbd>
+              </dt>
+              <dd>Bewegen (Shift: rennen)</dd>
+              <dt>
+                <kbd>Q</kbd>
+                <kbd>E</kbd>
+              </dt>
+              <dd>Drehen</dd>
+              <dt>
+                <kbd>1</kbd>
+                <kbd>2</kbd>
+                <kbd>3</kbd>
+              </dt>
+              <dd>Orbit · Vogel · Straße</dd>
+              <dt>
+                <kbd>R</kbd>
+              </dt>
+              <dd>Rundflug 360°</dd>
+              <dt>
+                <kbd>N</kbd> <kbd>H</kbd>
+              </dt>
+              <dd>Norden oben · Übersicht</dd>
+              <dt>
+                <kbd>Leertaste</kbd>
+              </dt>
+              <dd>Tagesablauf abspielen</dd>
+              <dt>
+                <kbd>V</kbd>
+              </dt>
+              <dd>A/B wechseln</dd>
+              <dt>
+                <kbd>L</kbd> <kbd>M</kbd>
+              </dt>
+              <dd>Ebenen · Karte</dd>
+            </dl>
+          </div>
         </div>
-        {result && (
-          <details>
-            <summary>
-              p50 {result.frames.p50.toFixed(1)} ms · p95 {result.frames.p95.toFixed(1)} ms · &gt;100 ms:{" "}
-              {result.frames.over100ms}
-            </summary>
-            <textarea readOnly value={JSON.stringify(result, null, 2)} rows={12} />
-            {/* A download link also works over plain http in the local network, unlike the clipboard API. */}
-            <a
-              download={`${result.label}-${result.timestamp.slice(0, 10)}.json`}
-              href={downloadUrl ?? undefined}
-            >
-              JSON herunterladen
-            </a>
-          </details>
-        )}
-      </div>
+      )}
     </>
   );
 }
