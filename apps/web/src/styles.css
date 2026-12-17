@@ -125,6 +125,10 @@ button {
     background 0.15s,
     border-color 0.15s;
 }
+a.chip {
+  color: inherit;
+  text-decoration: none;
+}
 .chip:hover {
   background: rgba(255, 255, 255, 0.1);
 }
