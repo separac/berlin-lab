@@ -270,3 +270,24 @@ Nach funktionierender Mesh-Pipeline: 3 bis 5 Orte aus eigenen Aufnahmen als Spla
     Entscheidung + nächster Versuch:
 
 Experimentwerte kommen in den Ordner `benchmarks/`; Rohassets bleiben außerhalb von Git.
+
+
+## E-QUALITY — Schärfe, Vegetation und echte Fotos
+
+**Frage:** Liefert das volle Ausgangsmaterial einen besseren visuellen Stand als
+erneute generative Rekonstruktion?
+
+**Methode:** Eine Originalkachel in vier Stufen ohne KTX2-Kompression bauen, Auto gegen
+Ultra bei gleicher Kamera vergleichen. Einen 120 × 115 m Ausschnitt separat mit
+modellierten Bäumen und interpoliertem Boden darstellen. Optische Geometrie aus dem
+Fotomesh erhalten. Auf exakt derselben Geometrie registrierte Fotos gegen die
+Originaltextur vergleichen. Schatten im Texturvergleich abschalten, da Eigenverschattung
+auf dem Fotomesh zu Streifen führte.
+
+**Schwelle:** Kein Produktionswechsel ohne messbaren Gewinn und Referenzflug.
+Wandtexel-Abdeckung, Pixelzahl, Dateigröße und sichtbare Fehlstellen dokumentieren.
+
+**Prüfwerkzeuge:** `scripts/build_quality_pilot.sh`, `scripts/quality_check.mjs`,
+Viewer A/B, [Messprotokoll](../benchmarks/quality-pilot-museumsinsel.json).
+
+**Aufgaben:** B-074, B-075, B-076.

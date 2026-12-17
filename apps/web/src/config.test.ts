@@ -21,10 +21,17 @@ describe("readConfig", () => {
     expect(readConfig("", "").focus).toBe(false);
   });
 
-  it("uses the baked-in query only when the URL has none", () => {
+  it("keeps baked sources for settings-only links, not explicit source overrides", () => {
     const baked = "?tiles=tum:tiles/tum/tileset.json&focus=1";
     expect(readConfig("", baked).tilesets[0].url).toBe("tiles/tum/tileset.json");
-    expect(readConfig("?basemap=0", baked).tilesets).toEqual([]);
+    expect(readConfig("?basemap=0", baked).tilesets[0].url).toBe("tiles/tum/tileset.json");
+    expect(readConfig("?tiles=custom", baked).focus).toBe(false);
+    expect(readConfig("?quality=ultra", baked, false)).toMatchObject({
+      ultra: true,
+      resolutionScale: 2,
+      tileSse: 4,
+      tileCacheMb: 1024,
+    });
   });
 
   it("keeps shadow map memory on touch devices the same for one or four cascades", () => {

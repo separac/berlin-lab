@@ -200,7 +200,7 @@ def inspect_path(src: Path) -> dict:
                 report["zip_entries"] = len(zf.infolist())
                 report["unpacked_bytes"] = sum(i.file_size for i in zf.infolist())
                 zf.extractall(tmp)
-            root = Path(tmp)
+            root = Path(tmp).resolve()
         elif src.is_dir():
             root = src
         else:

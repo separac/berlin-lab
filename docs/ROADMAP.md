@@ -132,3 +132,14 @@ Weitere Leitfragen und Layer (Hitze, Grün, Gebäudegeschichte, Solarpotenzial),
 ## Reihenfolgeregel
 
 **Kein großer Feature-Ausbau vor einer funktionierenden, gemessenen Streamingbasis.** Ein flüssiger kleiner Ausschnitt sagt mehr als eine langsame Demo von ganz Berlin.
+
+
+## Visual-Quality-Pilot (Stand 2026-12-17)
+
+**Ziel:** Sichtbare Qualität mit vorhandenen Daten getrennt vom produktiven Stand verbessern.
+
+**Aufgaben:** B-074 → B-075 → B-076 (D-044).
+
+**Gate:** Feste Kamera und Sonne; Vergleich mit heutiger Kachel, Ultra und geänderter
+Geometrie; Fassadenvergleich auf identischer Geometrie. Kein Rollout ohne sichtbaren
+Gewinn, vollständige Abdeckung und gemessene Leistung auf den Zielgeräten.

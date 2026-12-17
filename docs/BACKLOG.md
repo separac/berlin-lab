@@ -101,6 +101,12 @@
 - [ ] **B-025: Zeitreise 1928.** Registrierung und Änderungserkennung.
 - [ ] **B-041: Demo-Video und Fallstudie.**
 
+## Visual-Quality-Pilot (D-044)
+
+- [ ] **B-074: Ultra-Referenz.** Vollauflösende Original- und entschattete Kachel, eigener Qualitätsmodus, Messung von Bildauflösung und Kachelspeicher. *Stand 2026-12-17:* lokal umgesetzt; Gate auf gesamter Innenstadt und Mobilgeräten offen.
+- [ ] **B-075: Gelände und Baumersatz.** Gemessene Baumpositionen/Kronen, Fotomesh-Gebäude erhalten, verdeckten Boden zunächst aus Nachbarhöhen und Baumfußpunkten interpolieren. *Stand 2026-12-17:* 120 × 115 m Pilot gebaut; echte DGM-/TrueDOP-Daten, Kronenabdeckung und Übergänge offen.
+- [ ] **B-076: Echte Fassadenfotos.** Registrierte, datierte, zuordenbare Fotos nur auf gut sichtbare Wände projizieren; A/B auf gleicher Geometrie und feste Ansicht. *Stand 2026-12-17:* sieben Fotos tragen im Pilot zu 14,7 % der Wandtexel bei; mehr Abdeckung, Sichtprüfung von Nähten, Lizenzprüfung und Maskierung beweglicher Objekte offen.
+
 ## Gestrichen oder verschoben
 
 - ~~B-001: Nutzungsbedingungen prüfen~~ — entfällt, persönliches Projekt (D-012).

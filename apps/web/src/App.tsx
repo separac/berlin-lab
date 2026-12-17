@@ -39,7 +39,7 @@ import {
 } from "./ui/icons";
 import { Joystick } from "./ui/Joystick";
 import { Minimap } from "./ui/Minimap";
-import { frameFor } from "./ui/minimap";
+import { frameFor } from "./ui/minimapGeometry";
 import { variantNotes } from "./ui/notes";
 import { clock, TimeDock, type QuickDay } from "./ui/TimeDock";
 import {
@@ -68,6 +68,7 @@ declare global {
     /** Hook for Playwright and manual runs in the device console. */
     __berlinLab?: {
       ready: boolean;
+      renderMetrics: () => ReturnType<ViewerAdapter["renderMetrics"]>;
       firstUsableSceneMs: number | null;
       runFlight: () => Promise<FlightResult>;
       setWallClock: (iso: string) => void;
@@ -103,6 +104,8 @@ const FEATURES: Features = {
   hybridflux: config.hybridflux !== null,
   hybridselect: config.hybridselect !== null,
   hybridtrellis: config.hybridtrellis !== null,
+  clean: config.clean !== null,
+  photo: config.photo !== null,
 };
 
 /** Tileset behind each texture option; null is the first tileset itself. */
@@ -120,6 +123,8 @@ const TEXTURE_SOURCE: Record<TextureOption, TilesetSource | null> = {
   hybridflux: config.alt,
   hybridselect: config.alt,
   hybridtrellis: config.alt,
+  clean: config.alt,
+  photo: config.alt,
 };
 
 /** Patch over the mesh for each texture option (bl-detail), null for none. */
@@ -136,6 +141,8 @@ const PATCH_SOURCE: Record<TextureOption, TilesetSource | null> = {
   hybridflux: config.hybridflux,
   hybridselect: config.hybridselect,
   hybridtrellis: config.hybridtrellis,
+  clean: config.clean,
+  photo: config.photo,
 };
 
 const DEFAULT_VARIANT = normalize(config.shadows ? BEST : { ...BEST, shadow: "off" }, FEATURES);
@@ -315,6 +322,8 @@ export function App() {
     if (!container.current) return;
     const adapter = new ViewerAdapter(container.current, {
       basemap: config.basemap,
+      ultra: config.ultra,
+      resolutionScale: config.resolutionScale,
       shadowMapSize: config.shadowMapSize,
       tileCacheMb: config.tileCacheMb,
       tileSse: config.tileSse,
@@ -365,6 +374,7 @@ export function App() {
 
     window.__berlinLab = {
       ready: false,
+      renderMetrics: () => adapter.renderMetrics(),
       firstUsableSceneMs: null,
       runFlight,
       // Goes through React state so the panel shows the same time as the scene.
@@ -809,6 +819,17 @@ export function App() {
         )}
         {notesOpen && notes.length > 0 && (
           <div className="popover notes-pop">
+            {textureShown === "photo" && config.photo && (
+              <p>
+                <a
+                  href={new URL("photo-sources.json", new URL(config.photo.url, window.location.href)).href}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Fotoquellen und Lizenzen
+                </a>
+              </p>
+            )}
             {notes.map((n) => (
               <p key={n.text} className={n.ai ? "ai" : ""}>
                 {n.text}
@@ -1012,6 +1033,25 @@ export function App() {
 
         <section>
           <div className="micro">Ebenen</div>
+          <label htmlFor="quality">Bildqualität</label>
+          <select
+            id="quality"
+            value={config.quality}
+            onChange={(e) => {
+              const url = new URL(window.location.href);
+              url.searchParams.set("quality", e.target.value);
+              url.hash = encodeState({
+                ...compare,
+                time: `${day}T${clock(shown)}`,
+                camera: adapterRef.current?.getView() ?? null,
+              });
+              window.location.assign(url.href);
+            }}
+          >
+            <option value="auto">Automatisch</option>
+            <option value="balanced">Ausgewogen</option>
+            <option value="ultra">Ultra (hoher GPU-Bedarf)</option>
+          </select>
           <label className="switch">
             <span>
               Schatten
@@ -1098,6 +1138,17 @@ export function App() {
         {notes.length > 0 && (
           <section className="notes">
             <div className="micro">Kennzeichnung</div>
+            {textureShown === "photo" && config.photo && (
+              <p>
+                <a
+                  href={new URL("photo-sources.json", new URL(config.photo.url, window.location.href)).href}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Fotoquellen und Lizenzen
+                </a>
+              </p>
+            )}
             {notes.map((n) => (
               <p key={n.text} className={n.ai ? "ai" : ""}>
                 {n.text}

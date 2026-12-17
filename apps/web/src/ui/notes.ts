@@ -68,6 +68,17 @@ export function variantNotes(geometry: GeometryOption, texture: TextureOption): 
         text: "KI-verändert: Die Alte Nationalgalerie ist ein KI-3D-Modell (TRELLIS.2 aus drei FLUX.2-Ansichten), auf LoD2 und Fotomesh eingepasst; die Freitreppe stammt aus dem Bestand. Jede Fläche trägt eines der 105 KI-Bilder. Form und Details plausibel, nicht gemessen. Test.",
       });
       break;
+    case "clean":
+    case "photo":
+      notes.push({
+        ai: false,
+        text:
+          "Pilot Museumsinsel: Gebäude aus Fotomesh erhalten, Boden unter Kronen interpoliert; Baummodelle aus vorhandenen Baum- und Laserdaten. " +
+          (texture === "photo"
+            ? "Ausgewählte Fassaden tragen ausgerichtete echte Fotos. Nicht belegte Bereiche behalten die Referenztextur."
+            : "Textur aus der vorhandenen Aufnahme, ohne KI."),
+      });
+      break;
     case "hybrid":
       notes.push({
         ai: false,

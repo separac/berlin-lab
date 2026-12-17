@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { CameraHud } from "../viewer/ViewerAdapter";
 import type { HudBus } from "./hudBus";
-import { LANDMARKS, project, SPREE, unproject, type MapFrame } from "./minimap";
+import { LANDMARKS, project, SPREE, unproject, type MapFrame } from "./minimapGeometry";
 
 interface Props {
   bus: HudBus;

@@ -102,6 +102,8 @@ export type ShadowSource = "mesh" | "lod2";
 
 export interface ViewerOptions {
   basemap: boolean;
+  resolutionScale?: number;
+  ultra?: boolean;
   /** Edge length of one shadow map cascade in pixels (Cesium packs four into one texture). */
   shadowMapSize: number;
   /** Tile cache budget in MB; above it Cesium coarsens the detail levels on its own (B-054). */
@@ -328,6 +330,9 @@ export class ViewerAdapter {
   private lastShadowUpdate = -Infinity;
   private shadowTimer: ReturnType<typeof setTimeout> | null = null;
 
+  private ultra = false;
+  private tileLabels = new Map<Cesium3DTileset, string>();
+
   constructor(container: HTMLElement, opts: ViewerOptions) {
     this.viewer = new Viewer(container, {
       baseLayer: opts.basemap
@@ -352,7 +357,10 @@ export class ViewerAdapter {
       // Render errors are shown by the app (onGraphicsFailure), in German and with a reload button.
       showRenderLoopErrors: false,
     });
+    this.ultra = opts.ultra ?? false;
+    this.viewer.resolutionScale = opts.resolutionScale ?? 1;
     const scene = this.viewer.scene;
+    if (this.ultra) scene.msaaSamples = 4;
     const ctrl = scene.screenSpaceCameraController;
     ctrl.minimumZoomDistance = MIN_CAMERA_DISTANCE_M;
     ctrl.maximumZoomDistance = MAX_CAMERA_DISTANCE_M;
@@ -399,23 +407,35 @@ export class ViewerAdapter {
    * Show an alternative in place of the first tileset (null = back to the first).
    * The alternative is loaded on first use and then kept, so switching back is instant.
    */
+  private alternativeRequest = 0;
+  private patchRequest = 0;
+  private pendingGeometry = 0;
+
   async showAlternative(source: TilesetSource | null): Promise<void> {
     const first = this.tilesets[0];
     if (!first) return;
+    const request = ++this.alternativeRequest;
     // An alternative with the base URL is the base itself: loading it twice doubles memory (B-066).
     if (source?.url === first.source.url) source = null;
     let alt: Cesium3DTileset | undefined;
     if (source) {
       let pending = this.alternatives.get(source.url);
       if (!pending) {
-        pending = this.loadTileset(source).then((t) => {
-          this.altTilesets.push(t);
-          return t;
-        });
+        this.pendingGeometry++;
+        pending = this.loadTileset(source)
+          .then((t) => {
+            t.show = false;
+            this.altTilesets.push(t);
+            return t;
+          })
+          .finally(() => {
+            this.pendingGeometry--;
+          });
         this.alternatives.set(source.url, pending);
       }
       alt = await pending;
     }
+    if (request !== this.alternativeRequest) return;
     this.activeAlt = alt ?? null;
     this.applyGeometry();
   }
@@ -426,40 +446,67 @@ export class ViewerAdapter {
    * tileset while the patch shows. Loaded on first use and then kept.
    */
   async showPatch(source: TilesetSource | null): Promise<void> {
+    const request = ++this.patchRequest;
     let patch: Cesium3DTileset | null = null;
     if (source) {
       let pending = this.patches.get(source.url);
       if (!pending) {
-        pending = this.loadTileset(source).then((t) => {
-          const extras = t.extras as { clipPolygon?: number[][]; splats?: boolean } | undefined;
-          const ring = extras?.clipPolygon;
-          if (!ring || ring.length < 3) throw new Error(`${source.label}: tileset ohne extras.clipPolygon`);
-          const positions = Cartesian3.fromDegreesArray(ring.flat());
-          // The patch itself is clipped to the inside, so faces reaching over the outline do not overlap.
-          // Splat patches are cropped in the pipeline; clipping is not applied to splat primitives.
-          if (!extras?.splats) {
-            t.clippingPolygons = new ClippingPolygonCollection({
-              polygons: [new ClippingPolygon({ positions })],
-              inverse: true,
-            });
-          }
-          this.patchOutline = positions;
-          this.patchTilesets.push(t);
-          return this.loadCompanions(t, source).then(() => t);
-        });
+        this.pendingGeometry++;
+        pending = this.loadTileset(source)
+          .then((t) => {
+            t.show = false;
+            const extras = t.extras as { clipPolygon?: number[][]; splats?: boolean } | undefined;
+            const ring = extras?.clipPolygon;
+            if (!ring || ring.length < 3) throw new Error(`${source.label}: tileset ohne extras.clipPolygon`);
+            const positions = Cartesian3.fromDegreesArray(ring.flat());
+            // The patch itself is clipped to the inside, so faces reaching over the outline do not overlap.
+            // Splat patches are cropped in the pipeline; clipping is not applied to splat primitives.
+            if (!extras?.splats) {
+              t.clippingPolygons = new ClippingPolygonCollection({
+                polygons: [new ClippingPolygon({ positions })],
+                inverse: true,
+              });
+            }
+            this.patchOutlines.set(t, positions);
+            this.patchTilesets.push(t);
+            return this.loadCompanions(t, source).then(() => t);
+          })
+          .finally(() => {
+            this.pendingGeometry--;
+          });
         this.patches.set(source.url, pending);
       }
       patch = await pending;
     }
+    if (request !== this.patchRequest) return;
     this.activePatch = patch;
+    const outline = patch ? (this.patchOutlines.get(patch) ?? null) : null;
+    if (outline && outline !== this.patchOutline) {
+      this.patchOutline = outline;
+      // Existing collections were built for another patch outline.
+      for (const t of [
+        this.tilesets[0]?.tileset,
+        ...this.altTilesets,
+        this.trees?.deciduous,
+        this.trees?.evergreen,
+      ]) {
+        if (t?.clippingPolygons)
+          t.clippingPolygons = new ClippingPolygonCollection({
+            polygons: [new ClippingPolygon({ positions: outline })],
+          });
+      }
+    }
     this.applyGeometry();
   }
 
   private patchOutline: Cartesian3[] | null = null;
+  private patchOutlines = new Map<Cesium3DTileset, Cartesian3[]>();
 
   /** Load the tilesets listed in a patch's extras.companions, relative to the patch. */
   private async loadCompanions(patch: Cesium3DTileset, source: TilesetSource): Promise<void> {
-    const list = (patch.extras as { companions?: { url: string; role?: string }[] } | undefined)?.companions;
+    const list = (
+      patch.extras as { companions?: { url: string; role?: string; clipToPatch?: boolean }[] } | undefined
+    )?.companions;
     if (!list?.length) return;
     const base = new URL(source.url, window.location.href);
     const loaded = await Promise.all(
@@ -469,6 +516,13 @@ export class ViewerAdapter {
           url: new URL(c.url, base).href,
         });
         tileset.customShader = this.treeShader;
+        if (c.clipToPatch) {
+          const ring = (patch.extras as { clipPolygon: number[][] }).clipPolygon;
+          tileset.clippingPolygons = new ClippingPolygonCollection({
+            polygons: [new ClippingPolygon({ positions: Cartesian3.fromDegreesArray(ring.flat()) })],
+            inverse: true,
+          });
+        }
         tileset.show = false;
         return { tileset, role: c.role ?? "extra" };
       }),
@@ -628,6 +682,7 @@ export class ViewerAdapter {
     tileset.customShader = this.splatShader;
     tileset.show = false;
     this.viewer.scene.primitives.add(tileset);
+    this.tileLabels.set(tileset, source.label);
     this.splats = {
       tileset,
       worldToLocal: Matrix4.inverse(localToWorld, new Matrix4()),
@@ -863,6 +918,7 @@ export class ViewerAdapter {
       maximumScreenSpaceError: this.tileSse,
       cacheBytes: this.tileCacheBytes,
       maximumCacheOverflowBytes: this.tileCacheBytes / 2,
+      ...(this.ultra ? { dynamicScreenSpaceError: false, foveatedScreenSpaceError: false } : {}),
     });
     tileset.customShader = this.sunShader;
     this.viewer.scene.primitives.add(tileset);
@@ -920,18 +976,40 @@ export class ViewerAdapter {
 
   /** GPU and CPU memory of the loaded tiles per visible tileset in MB (texture levels, B-054). */
   tileMemory(): { label: string; mb: number }[] {
-    return this.tilesets
-      .filter((e) => e.tileset.show)
-      .map((e) => ({ label: e.source.label, mb: Math.round(e.tileset.totalMemoryUsageInBytes / 1e5) / 10 }));
+    return [...this.tileLabels.entries()].map(([t, label]) => ({
+      label,
+      mb: Math.round(t.totalMemoryUsageInBytes / 1e5) / 10,
+    }));
   }
 
-  /** True once the globe and every tileset finished their initial load for the current view. */
+  /** True when all visible geometry has loaded for the current camera. */
   sceneReady(): boolean {
     return (
+      this.tilesets.length > 0 &&
+      this.pendingGeometry === 0 &&
       this.viewer.scene.globe.tilesLoaded &&
-      this.tilesets.every((e) => !e.tileset.show || e.tileset.tilesLoaded) &&
+      [...this.tileLabels.keys()].every((t) => !t.show || t.tilesLoaded) &&
       (!this.splats?.tileset.show || this.splats.tileset.tilesLoaded)
     );
+  }
+
+  renderMetrics() {
+    const canvas = this.viewer.canvas;
+    return {
+      width: canvas.width,
+      height: canvas.height,
+      cssWidth: canvas.clientWidth,
+      cssHeight: canvas.clientHeight,
+      sse: this.tileSse,
+      tiles: [...this.tileLabels.entries()].map(([t, label]) => ({
+        label,
+        visible: t.show,
+        loaded: t.tilesLoaded,
+        effectiveSse: (t as unknown as { memoryAdjustedScreenSpaceError?: number })
+          .memoryAdjustedScreenSpaceError,
+        mb: Math.round(t.totalMemoryUsageInBytes / 1e5) / 10,
+      })),
+    };
   }
 
   /**
@@ -1049,6 +1127,7 @@ export class ViewerAdapter {
     const sm = scene.shadowMap;
     sm.size = opts.shadowMapSize;
     sm.maximumDistance = opts.shadowDistance ?? 2000;
+    // Soft PCF shadows accentuate self-shadow acne on the photogrammetry mesh.
     sm.softShadows = false;
     sm.normalOffset = true;
   }

@@ -425,6 +425,29 @@ Alle Pipeline- und AI-Schritte laufen zuerst lokal auf Caspars Mac mini M4 (PyTo
 
 **Folgen:** Rechts ziehen zoomt nicht mehr. Die Minimap zeigt nur eine vereinfachte Spree und Wahrzeichen, keine Basiskarte. Alle Kamerabefehle liegen im `ViewerAdapter` (R-006). Betroffen: B-072.
 
+## D-044 — Visuelle Qualität zuerst lokal belegen
+
+**Status:** entschieden für den Pilot, nicht für die Produktion · **Datum:** 2026-12-17
+
+**Kontext:** Die Innenstadt wirkt zu weich; bisherige generative Varianten ergänzen erfundene Details.
+Die Testkachel der Museumsinsel hat noch Originaltexturen in voller Auflösung.
+
+**Optionen:** Renderer wechseln, generative Texturen erneut trainieren oder zunächst die
+vorhandenen Originaldaten vollständig darstellen, sichtbare Baumgeometrie trennen und
+echte Fotos nur auf belegte Fassadenflächen projizieren.
+
+**Entscheidung:** Den dritten Weg als getrennten Pilot umsetzen (B-074, B-075, B-076).
+Cesium bleibt. Ultra rendert mit doppelter linearer Auflösung, SSE 4 und größerem Cache.
+Das Fotomesh bleibt bei Gebäuden erhalten; LoD2 schützt Gebäude beim Entfernen von Kronen.
+Zwei Varianten mit identischer Geometrie isolieren die Wirkung der echten Fotos.
+Die erste LoD2-Hüllen-Variante wurde wegen Detailverlust verworfen.
+Ohne erreichbares TrueDOP und rohe DGM-Punkte bleibt der Boden unter Kronen geschätzt.
+
+**Folgen:** Kein R2-Upload, keine neue KI-Rechnung, keine Änderung der Standardqualität.
+Die JPEG-Referenz ist absichtlich nicht KTX2-komprimiert; die Nutzbarkeit von Ultra auf
+mobilen Geräten und die rechtliche Weitergabe der abgeleiteten Fotos bleiben offen.
+Messwerte in [quality-pilot-museumsinsel.json](../benchmarks/quality-pilot-museumsinsel.json).
+
 ## Offene Entscheidungen
 
 - ~~O-001: Darf das amtliche 2025er Mesh in einer frei zugänglichen App und einem CDN als Ableitung bereitgestellt werden?~~ Entfällt bis zur Veröffentlichung (D-012).
