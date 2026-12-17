@@ -1178,6 +1178,9 @@ export function App() {
             >
               Ansicht merken
             </button>
+            <a className="chip" href={`${import.meta.env.BASE_URL}about/`}>
+              Was ist Berlin Lab?
+            </a>
             {camera && (
               <button
                 type="button"

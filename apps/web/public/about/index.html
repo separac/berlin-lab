@@ -1,0 +1,412 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Berlin Lab · Where the sun hits Berlin</title>
+    <meta
+      name="description"
+      content="Berlin's inner city in 3D, in your browser. Pick a day and a minute, see where the sun lands and where the shadows fall."
+    />
+    <link rel="preload" href="../fonts/OpenMono-Regular.woff2" as="font" type="font/woff2" crossorigin />
+    <style>
+      /* Set in OpenMono (SIL OFL 1.1), Latin subset, see ../fonts/OpenMono-OFL.txt. */
+      @font-face {
+        font-family: "OpenMono";
+        src: url("../fonts/OpenMono-Light.woff2") format("woff2");
+        font-weight: 300;
+        font-display: swap;
+      }
+      @font-face {
+        font-family: "OpenMono";
+        src: url("../fonts/OpenMono-Regular.woff2") format("woff2");
+        font-weight: 400;
+        font-display: swap;
+      }
+      @font-face {
+        font-family: "OpenMono";
+        src: url("../fonts/OpenMono-Medium.woff2") format("woff2");
+        font-weight: 500;
+        font-display: swap;
+      }
+
+      :root {
+        --paper: #f5f1e8;
+        --ink: #17181c;
+        --muted: #6b6a66;
+        --line: rgba(23, 24, 28, 0.14);
+        --sun: #ffb547;
+        --sun-ink: #8a4b00;
+        --night: #17181c;
+        --mono: "OpenMono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --paper: #0b0e14;
+          --ink: #eef0f5;
+          --muted: #98a1b3;
+          --line: rgba(255, 255, 255, 0.12);
+          --sun-ink: #ffb547;
+          --night: #1a1f2b;
+        }
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        -webkit-text-size-adjust: 100%;
+      }
+      body {
+        margin: 0;
+        background: var(--paper);
+        color: var(--ink);
+        font: 400 16px/1.6 var(--mono);
+        -webkit-font-smoothing: antialiased;
+      }
+      a {
+        color: inherit;
+        text-underline-offset: 3px;
+      }
+      .wrap {
+        max-width: 920px;
+        margin: 0 auto;
+        padding: 0 max(20px, env(safe-area-inset-left));
+      }
+
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 20px 0;
+      }
+      .mark {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 500;
+        text-decoration: none;
+      }
+      .mark i {
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        background: var(--sun);
+        box-shadow: 6px 6px 0 -2px var(--line);
+      }
+      .btn {
+        display: inline-block;
+        padding: 10px 16px;
+        background: var(--ink);
+        color: var(--paper);
+        text-decoration: none;
+        font-weight: 500;
+      }
+      .btn:hover,
+      .btn:focus-visible {
+        background: var(--sun);
+        color: #17181c;
+      }
+
+      .hero {
+        padding: 72px 0 56px;
+      }
+      h1 {
+        margin: 0;
+        font-weight: 300;
+        font-size: clamp(44px, 11vw, 112px);
+        line-height: 1;
+        letter-spacing: -0.02em;
+      }
+      .lede {
+        max-width: 34em;
+        margin: 28px 0 0;
+        font-size: clamp(17px, 2.2vw, 20px);
+        color: var(--muted);
+      }
+      .lede b {
+        color: var(--ink);
+        font-weight: 500;
+      }
+      .hero .btn {
+        margin-top: 32px;
+      }
+
+      /* Daylight bars: the same day, six months apart. */
+      .days {
+        margin: 0;
+        padding: 24px;
+        background: var(--night);
+        color: #eef0f5;
+        overflow-x: auto;
+        font-size: 14px;
+      }
+      .day {
+        display: grid;
+        grid-template-columns: 7ch 6ch 1fr 6ch 8ch;
+        align-items: center;
+        gap: 12px;
+        white-space: nowrap;
+      }
+      .day + .day {
+        margin-top: 10px;
+      }
+      .track {
+        position: relative;
+        height: 10px;
+        min-width: 160px;
+        background: rgba(255, 255, 255, 0.08);
+      }
+      .track span {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        background: var(--sun);
+      }
+      .day .t,
+      .day .h {
+        color: #98a1b3;
+      }
+
+      section {
+        padding: 56px 0 0;
+      }
+      h2 {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 500;
+      }
+      .sub {
+        margin: 4px 0 20px;
+        color: var(--muted);
+      }
+
+      dl.rows {
+        margin: 0;
+        border-top: 1px solid var(--line);
+      }
+      .rows div {
+        display: grid;
+        grid-template-columns: 16ch 1fr;
+        gap: 16px;
+        padding: 14px 0;
+        border-bottom: 1px solid var(--line);
+      }
+      .rows dt {
+        color: var(--sun-ink);
+        font-weight: 500;
+      }
+      .rows dd {
+        margin: 0;
+      }
+
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 10px 24px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        color: var(--muted);
+      }
+      .stats b {
+        color: var(--ink);
+        font-weight: 500;
+      }
+
+      .prose p {
+        max-width: 40em;
+        margin: 0 0 14px;
+      }
+
+      .cta {
+        margin-top: 72px;
+        padding: 40px 24px;
+        background: var(--sun);
+        color: #17181c;
+      }
+      .cta p {
+        margin: 0 0 20px;
+        font-size: clamp(17px, 2.2vw, 20px);
+      }
+      .cta .btn {
+        background: #17181c;
+        color: #f5f1e8;
+      }
+      .cta .btn:hover,
+      .cta .btn:focus-visible {
+        background: #f5f1e8;
+        color: #17181c;
+      }
+
+      footer {
+        padding: 32px 0 max(32px, env(safe-area-inset-bottom));
+        color: var(--muted);
+        font-size: 13px;
+      }
+
+      @media (max-width: 640px) {
+        .hero {
+          padding: 40px 0 40px;
+        }
+        .rows div {
+          grid-template-columns: 1fr;
+          gap: 2px;
+        }
+        .stats {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .day {
+          grid-template-columns: 7ch 5ch 1fr 5ch;
+          font-size: 13px;
+          gap: 8px;
+        }
+        .day .h {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <a class="mark" href="./"><i aria-hidden="true"></i>Berlin Lab</a>
+        <a class="btn" href="../">Open the city →</a>
+      </header>
+
+      <main>
+        <div class="hero">
+          <h1>Where the sun<br />hits Berlin.</h1>
+          <p class="lede">
+            <b>Berlin's inner city in 3D, in your browser.</b> Pick a day. Pick a minute. Watch the shadows
+            move across real streets, roofs and trees. Works on your phone (that was the hard part).
+          </p>
+          <a class="btn" href="../">Open the city →</a>
+        </div>
+
+        <figure class="days" aria-label="Daylight in Berlin on 21 June and 21 December">
+          <div class="day">
+            <span>21 Jun</span><span class="t">04:43</span
+            ><span class="track"><span style="left: 19.7%; width: 70.1%"></span></span
+            ><span class="t">21:33</span><span class="h">16 h 50</span>
+          </div>
+          <div class="day">
+            <span>21 Dec</span><span class="t">08:15</span
+            ><span class="track"><span style="left: 34.4%; width: 31.9%"></span></span
+            ><span class="t">15:54</span><span class="h">7 h 39</span>
+          </div>
+        </figure>
+
+        <section aria-labelledby="what">
+          <h2 id="what">What it does</h2>
+          <p class="sub">Three things. That's the whole product.</p>
+          <dl class="rows">
+            <div>
+              <dt>Sun &amp; shadow</dt>
+              <dd>Drag the time. The sun moves, the shadows follow. Any date, any minute.</dd>
+            </div>
+            <div>
+              <dt>Sun hours</dt>
+              <dd>
+                Every square metre of central Mitte, coloured by how many hours of direct sun it gets, for the
+                21st of every month.
+              </dd>
+            </div>
+            <div>
+              <dt>Fly around</dt>
+              <dd>
+                Orbit, bird's eye or street level. The compass shows where the sun is and which way the
+                shadows fall.
+              </dd>
+            </div>
+          </dl>
+        </section>
+
+        <section aria-labelledby="why">
+          <h2 id="why">The question</h2>
+          <p class="sub">This whole thing exists because of one sentence.</p>
+          <div class="prose">
+            <p>“Where can I sit in the sun on Saturday at 5 pm, by the water?”</p>
+            <p>
+              Today you answer it yourself: set Saturday, 17:00, look for the bright spots. A city agent that
+              answers it for you comes next.
+            </p>
+          </div>
+        </section>
+
+        <section aria-labelledby="how">
+          <h2 id="how">How it's made</h2>
+          <p class="sub">
+            Looking good and being right are two different jobs. So they're two different models.
+          </p>
+          <dl class="rows">
+            <div>
+              <dt>What you see</dt>
+              <dd>Berlin's 3D photo mesh, with the shadows that were baked into the photos scrubbed out.</dd>
+            </div>
+            <div>
+              <dt>What casts shadows</dt>
+              <dd>
+                Plain block models of every building (LoD2). Invisible, lined up with the mesh to about 9 cm.
+              </dd>
+            </div>
+            <div>
+              <dt>Trees</dt>
+              <dd>
+                From the city's tree register and the 2025 laser scan. Crowns let 20&nbsp;% of the light
+                through in summer and 70&nbsp;% in winter.
+              </dd>
+            </div>
+            <div>
+              <dt>The sun</dt>
+              <dd>NREL's solar position algorithm, checked against pvlib.</dd>
+            </div>
+            <div>
+              <dt>The heavy maths</dt>
+              <dd>Runs once, ahead of time, not in your browser. Your phone just looks the answer up.</dd>
+            </div>
+          </dl>
+        </section>
+
+        <section aria-labelledby="numbers">
+          <h2 id="numbers">Numbers</h2>
+          <p class="sub">For the people who scrolled straight here.</p>
+          <ul class="stats">
+            <li><b>207</b> map tiles</li>
+            <li><b>1 m</b> sun-hours grid</li>
+            <li><b>10 min</b> sun steps</li>
+            <li><b>2 bn</b> shadow rays</li>
+            <li><b>6 min</b> to cast them</li>
+            <li><b>60 fps</b> target, on a phone</li>
+          </ul>
+        </section>
+
+        <section aria-labelledby="fail">
+          <h2 id="fail">What didn't work</h2>
+          <p class="sub">Glad you asked.</p>
+          <div class="prose">
+            <p>
+              I tried to make the buildings sharper with AI. Upscalers, image models, a Berlin-trained LoRA,
+              Gaussian splats. Seven-plus attempts.
+            </p>
+            <p>Every one turned Berlin into mush. I failed. (Seven times.)</p>
+            <p>
+              So the rule now: anything an AI touched gets a label. What's calculated and what's guessed stay
+              apart.
+            </p>
+          </div>
+        </section>
+
+        <div class="cta">
+          <p>Your assignment: open it, set it to Saturday 17:00 and find your spot by the water.</p>
+          <a class="btn" href="../">Open the city →</a>
+        </div>
+      </main>
+
+      <footer>
+        Berlin Lab is a personal side project. 3D data from Berlin's open data portals. Set in
+        <a href="../fonts/OpenMono-OFL.txt">OpenMono</a> (SIL Open Font License 1.1).
+      </footer>
+    </div>
+  </body>
+</html>
