@@ -456,6 +456,7 @@ export function App() {
     Promise.all(config.tilesets.map((t) => adapter.addTileset(t, T0)))
       .catch((e: unknown) => setStatus(`Tileset-Fehler: ${String(e)}`))
       .finally(() => {
+        if (adapterRef.current !== adapter) return;
         // A camera from the URL wins over the default view, so a shared link shows the same picture.
         if (INITIAL.camera && !config.autorun) adapter.setView({ t: 0, ...INITIAL.camera });
         else if (config.focus && !config.autorun) adapter.focusFirstTileset();

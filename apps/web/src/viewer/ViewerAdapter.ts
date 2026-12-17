@@ -974,7 +974,7 @@ export class ViewerAdapter {
     return this.tilesets.map((e) => ({ label: e.source.label, url: e.source.url, loadedAtMs: e.loadedAtMs }));
   }
 
-  /** GPU and CPU memory of the loaded tiles per visible tileset in MB (texture levels, B-054). */
+  /** GPU and CPU memory of all loaded tilesets in MB (texture levels, B-054). */
   tileMemory(): { label: string; mb: number }[] {
     return [...this.tileLabels.entries()].map(([t, label]) => ({
       label,

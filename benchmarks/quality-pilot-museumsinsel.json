@@ -283,7 +283,9 @@
     "V2 makes window and masonry detail locally clearer but seams and distortion remain.",
     "Tree models replace some crown blobs; crowns near patch boundary and incomplete coverage remain.",
     "WMS timed out; ground estimated, not DTM.",
-    "Headless Chrome launch failed in sandbox; visible Chrome on Mac rendered variants."
+    "Headless Chrome launch failed in sandbox; visible Chrome on Mac rendered variants.",
+    "Both reference flights fail the M1 gate. Ultra is about 3.9x slower in median frame time.",
+    "Auto was measured second with a warm cache; load/transfer figures are not a fair comparison."
   ],
   "release": "not approved",
   "flight_ultra": {
@@ -301,5 +303,19 @@
     "bytes_tiles": 6647532,
     "gate_m1": "failed",
     "note": "Visible Chrome, local single tile, same reference flight; not a whole-city result."
+  },
+  "flight_auto": {
+    "variant": "off.mesh.photo.auto",
+    "frame_count": 3126,
+    "p50_ms": 14.3,
+    "p95_ms": 21.3,
+    "p99_ms": 21.6,
+    "max_ms": 83.2,
+    "over100ms": 0,
+    "median_fps": 69.93,
+    "first_usable_scene_ms": 1549.4,
+    "duration_ms": 54015.2,
+    "gate_m1": "failed",
+    "note": "Second run, warm browser cache. Frame-time comparison indicative; load time and transferred bytes not controlled."
   }
 }
