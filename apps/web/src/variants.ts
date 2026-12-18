@@ -23,6 +23,8 @@ export type TextureOption =
   | "hybridflux"
   | "hybridselect"
   | "hybridtrellis"
+  | "preserved"
+  | "procedural"
   | "clean"
   | "photo";
 export type LeavesOption = "auto" | "on" | "off";
@@ -52,6 +54,8 @@ export type Feature =
   | "hybridflux"
   | "hybridselect"
   | "hybridtrellis"
+  | "preserved"
+  | "procedural"
   | "clean"
   | "photo";
 export type Features = Record<Feature, boolean>;
@@ -196,6 +200,22 @@ export const AXES: readonly Axis[] = [
         title:
           "Test: Hybrid-Geometrie, jede Fläche trägt genau ein KI-Bild (FLUX.2 Berlin) statt eines Mittelwerts aus allen Ansichten; schärfer, an Nähten Sprünge möglich, Details können erfunden sein",
         needs: "hybridselect",
+      },
+      {
+        value: "preserved",
+        label: "Original + neue Bäume",
+        needs: "preserved",
+        fallback: "original",
+        title:
+          "Bildflug-Gebäude samt Dachaufbauten erhalten; nur erkannte Kronen durch Baumgeometrie ersetzt.",
+      },
+      {
+        value: "procedural",
+        label: "Stadtgenerator",
+        needs: "procedural",
+        fallback: "original",
+        title:
+          "Pilot Prenzlauer Berg: amtliche Gebäudehüllen, modellierte Fassaden. Details sind nicht vermessen.",
       },
       {
         value: "clean",
@@ -350,6 +370,18 @@ export interface Comparison {
 
 /** Each comparison changes one axis against the best state, so the difference has one cause. */
 export const COMPARISONS: readonly Comparison[] = [
+  {
+    id: "preserved",
+    label: "Fotomesh ↔ Originalgebäude + neue Bäume",
+    a: { ...BEST, texture: "original" },
+    b: { ...BEST, texture: "preserved" },
+  },
+  {
+    id: "procedural",
+    label: "Fotomesh ↔ Stadtgenerator",
+    a: { ...BEST, texture: "original" },
+    b: { ...BEST, texture: "procedural" },
+  },
   { id: "quality-clean", label: "Photomesh ↔ Gelände + Bäume", a: BEST, b: { ...BEST, texture: "clean" } },
   {
     id: "quality-photo",
@@ -448,6 +480,8 @@ export function sameVariant(a: Variant, b: Variant): boolean {
 export function availableComparisons(f: Features): Comparison[] {
   const out: Comparison[] = [];
   for (const c of COMPARISONS) {
+    if (c.id === "procedural" && !f.procedural) continue;
+    if (c.id === "preserved" && !f.preserved) continue;
     if ((c.id === "quality-clean" && !f.clean) || (c.id === "quality-photo" && (!f.clean || !f.photo)))
       continue;
     const a = normalize(c.a, f);

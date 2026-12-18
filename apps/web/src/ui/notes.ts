@@ -19,6 +19,22 @@ export function variantNotes(geometry: GeometryOption, texture: TextureOption): 
     });
   }
   if (geometry === "lod2" || texture === "original") return notes;
+  if (texture === "preserved") {
+    return [
+      {
+        ai: false,
+        text: "Original-Fotomesh mit unveränderter Gebäudegeometrie und Ausschnitten der Originaltexturen in voller Auflösung. Erkannte Kronen außerhalb der geschützten Gebäudegrundrisse sind durch Baumgeometrie ersetzt. Boden unter entfernten Kronen ist geschätzt.",
+      },
+    ];
+  }
+  if (texture === "procedural") {
+    return [
+      {
+        ai: false,
+        text: "Pilot Prenzlauer Berg: amtliche LoD2-Gebäudehüllen und gemessene Baumdaten. Fenster, Putz, Straßenbelag und Baumformen sind modelliert, nicht vermessen. Dachtexturen aus höhengeprüftem Bildflug, wo verfügbar; sonst generiert. Stadtgenerator, kein Foto.",
+      },
+    ];
+  }
   notes.push({
     ai: false,
     text: "Textur verändert: Schatten des Bildflugs (Mitte Juni bis Anfang Juli, ca. 15:40) per Raycast aus der Geometrie erkannt und aufgehellt. Darstellung, keine Messung.",

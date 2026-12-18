@@ -27,6 +27,8 @@ const ALL: Features = {
   hybridflux: true,
   hybridselect: true,
   hybridtrellis: true,
+  procedural: true,
+  preserved: true,
   clean: true,
   photo: true,
 };
@@ -45,6 +47,8 @@ const MESH_ONLY: Features = {
   hybridflux: false,
   hybridselect: false,
   hybridtrellis: false,
+  procedural: false,
+  preserved: false,
   clean: false,
   photo: false,
 };

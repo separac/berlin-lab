@@ -143,3 +143,13 @@ Weitere Leitfragen und Layer (Hitze, Grün, Gebäudegeschichte, Solarpotenzial),
 **Gate:** Feste Kamera und Sonne; Vergleich mit heutiger Kachel, Ultra und geänderter
 Geometrie; Fassadenvergleich auf identischer Geometrie. Kein Rollout ohne sichtbaren
 Gewinn, vollständige Abdeckung und gemessene Leistung auf den Zielgeräten.
+
+
+## Stadtgenerator-Pilot (Stand 2026-12-18)
+
+**Aufgaben:** B-077 → B-078 (D-045).
+
+**Gate:** Reale Gebäudehöhe, gegliederte Fassade, Dachaufbauten und gleiche Kamera.
+Eine belegte Straßenfront sichtbar besser als das Fotomesh, dann mehrere Blöcke
+mit gemessener Bildzeit und Kachelbudget. Der erste Generator besteht das visuelle
+Gate nicht; keine flächige Erzeugung.

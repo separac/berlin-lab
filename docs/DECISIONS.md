@@ -448,6 +448,22 @@ Die JPEG-Referenz ist absichtlich nicht KTX2-komprimiert; die Nutzbarkeit von Ul
 mobilen Geräten und die rechtliche Weitergabe der abgeleiteten Fotos bleiben offen.
 Messwerte in [quality-pilot-museumsinsel.json](../benchmarks/quality-pilot-museumsinsel.json).
 
+## D-045 — Gebäudemerkmale aus Daten, keine generische Stadt als Endprodukt
+
+**Status:** entschieden für den Pilot · **Datum:** 2026-12-18
+
+**Kontext:** Der Prenzlauer-Berg-Pilot erzeugt Fenster, Dächer und Bäume aus
+LoD2 und Regeln. Die Browserprüfung und das Nutzerfeedback zeigen: Die
+Fassaden sind generisch, die Dachprojektion verliert räumliche Details.
+
+**Entscheidung:** Den Generator nur als Technologietest mit drei Detailstufen
+behalten; nicht ausrollen. Originalgebäude mit modellierten Bäumen als
+datentreue Referenz ergänzen. Nächster Qualitätsversuch: belegte Fassadenmerkmale
+und Dachaufbauten rekonstruieren, statt zufällige Details zu ergänzen.
+
+**Folgen:** B-077/B-078; [Pilot und Reproduktion](PROCEDURAL_CITY_PILOT.md).
+Keine Produktionsänderung.
+
 ## Offene Entscheidungen
 
 - ~~O-001: Darf das amtliche 2025er Mesh in einer frei zugänglichen App und einem CDN als Ableitung bereitgestellt werden?~~ Entfällt bis zur Veröffentlichung (D-012).

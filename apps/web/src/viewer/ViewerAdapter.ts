@@ -271,6 +271,7 @@ export class ViewerAdapter {
   private look: SunLook = sunLook(45);
   private shadowsWanted = true;
   private directScale = 1;
+  private pbrTilesets = new Set<Cesium3DTileset>();
   private light = new DirectionalLight({ direction: new Cartesian3(0, 0, -1) });
   private enuRotation: Matrix3;
   private sunShader = new CustomShader({
@@ -920,7 +921,19 @@ export class ViewerAdapter {
       maximumCacheOverflowBytes: this.tileCacheBytes / 2,
       ...(this.ultra ? { dynamicScreenSpaceError: false, foveatedScreenSpaceError: false } : {}),
     });
-    tileset.customShader = this.sunShader;
+    // Physically based models have their own glTF normals and materials.
+    // The photomesh shader treats images as unlit and must not replace them.
+    const extras = tileset.extras as { renderMaterial?: string } | undefined;
+    if (extras?.renderMaterial !== "pbr") tileset.customShader = this.sunShader;
+    else {
+      // The neutral default environment is too dark for matte plaster.
+      this.pbrTilesets.add(tileset);
+      this.applyPbrLight(tileset);
+      tileset.imageBasedLighting.sphericalHarmonicCoefficients = [
+        new Cartesian3(1.3, 1.35, 1.4),
+        ...Array.from({ length: 8 }, () => new Cartesian3()),
+      ];
+    }
     this.viewer.scene.primitives.add(tileset);
     return tileset;
   }
@@ -1046,7 +1059,16 @@ export class ViewerAdapter {
     return this.look;
   }
 
+  private applyPbrLight(tileset: Cesium3DTileset): void {
+    const day = Math.max(0, Math.min(1, ((this.sun?.elevation ?? 45) + 3) / 12));
+    tileset.lightColor = new Cartesian3(2.7 * day, 2.6 * day, 2.5 * day);
+    tileset.imageBasedLighting.imageBasedLightingFactor = new Cartesian2(0.08 + 0.92 * day, 0.2 * day);
+  }
+
   private applyLook(): void {
+    for (const tileset of this.pbrTilesets) {
+      if (!tileset.isDestroyed()) this.applyPbrLight(tileset);
+    }
     const look = sunLook(this.sun?.elevation ?? 45, this.directScale);
     this.look = look;
     this.sunShader.setUniform("u_ambient", new Cartesian3(...look.ambient));

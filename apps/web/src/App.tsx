@@ -104,6 +104,8 @@ const FEATURES: Features = {
   hybridflux: config.hybridflux !== null,
   hybridselect: config.hybridselect !== null,
   hybridtrellis: config.hybridtrellis !== null,
+  procedural: config.procedural !== null,
+  preserved: config.preserved !== null,
   clean: config.clean !== null,
   photo: config.photo !== null,
 };
@@ -123,6 +125,8 @@ const TEXTURE_SOURCE: Record<TextureOption, TilesetSource | null> = {
   hybridflux: config.alt,
   hybridselect: config.alt,
   hybridtrellis: config.alt,
+  procedural: null,
+  preserved: null,
   clean: config.alt,
   photo: config.alt,
 };
@@ -141,6 +145,8 @@ const PATCH_SOURCE: Record<TextureOption, TilesetSource | null> = {
   hybridflux: config.hybridflux,
   hybridselect: config.hybridselect,
   hybridtrellis: config.hybridtrellis,
+  procedural: config.procedural,
+  preserved: config.preserved,
   clean: config.clean,
   photo: config.photo,
 };
@@ -815,7 +821,13 @@ export function App() {
             onClick={() => setNotesOpen((o) => !o)}
           >
             <IconInfo />
-            {anyAi ? "KI-verändert" : "Textur verändert"}
+            {textureShown === "procedural"
+              ? "Modellierte Fassaden"
+              : textureShown === "preserved"
+                ? "Originalgebäude · modellierte Bäume"
+                : anyAi
+                  ? "KI-verändert"
+                  : "Textur verändert"}
           </button>
         )}
         {notesOpen && notes.length > 0 && (

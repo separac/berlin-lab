@@ -291,3 +291,19 @@ Wandtexel-Abdeckung, Pixelzahl, Dateigröße und sichtbare Fehlstellen dokumenti
 Viewer A/B, [Messprotokoll](../benchmarks/quality-pilot-museumsinsel.json).
 
 **Aufgaben:** B-074, B-075, B-076.
+
+
+## E-PROCEDURAL — Stadtgenerator in Prenzlauer Berg
+
+**Frage:** Liefert eine wiederverwendbare Fassadengrammatik reale visuelle Merkmale
+und kleine LOD-Stufen?
+
+**Methode:** Einen Block aus LoD2 und gemessenen Baumdaten erzeugen; Original,
+Generator und Originalgebäude mit Baumersatz bei gleicher Kamera vergleichen.
+
+**Ergebnis:** Visuelles Gate nicht bestanden; generische Fassaden, flache Dachdetails.
+LOD-Technik und Vegetation nützlich. Gebäudehöhen separat gegen erste Bildflugtreffer
+geprüft, nicht als amtliche Höhenkorrektur interpretiert. Keine FPS-Qualifikation.
+
+**Aufgaben:** B-077, B-078. [Messwerte](../benchmarks/procedural-pilot-prenzlauer-berg.json),
+[Pilot](PROCEDURAL_CITY_PILOT.md).

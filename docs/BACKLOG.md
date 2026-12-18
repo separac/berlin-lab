@@ -107,6 +107,11 @@
 - [ ] **B-075: Gelände und Baumersatz.** Gemessene Baumpositionen/Kronen, Fotomesh-Gebäude erhalten, verdeckten Boden zunächst aus Nachbarhöhen und Baumfußpunkten interpolieren. *Stand 2026-12-17:* 120 × 115 m Pilot gebaut; echte DGM-/TrueDOP-Daten, Kronenabdeckung und Übergänge offen.
 - [ ] **B-076: Echte Fassadenfotos.** Registrierte, datierte, zuordenbare Fotos nur auf gut sichtbare Wände projizieren; A/B auf gleicher Geometrie und feste Ansicht. *Stand 2026-12-17:* sieben Fotos tragen im Pilot zu 14,7 % der Wandtexel bei; mehr Abdeckung, Sichtprüfung von Nähten, Lizenzprüfung und Maskierung beweglicher Objekte offen.
 
+## Stadtgenerator-Pilot (D-045)
+
+- [ ] **B-077: Parametrischer Gründerzeitblock.** Drei Detailstufen, amtliche Hüllen, PBR-Materialien, modellierte Öffnungen und Baumdaten. *Stand 2026-12-18:* 29 Gebäude, 89 Baumdatensätze; erzeugt und im Browser geprüft. Visuelles Gate nicht erreicht; kein Rollout.
+- [ ] **B-078: Datengestützte Detailrekonstruktion.** Originale Dächer und Fassaden erhalten, Baumersatz separat; Höhenstrahlen und Quellenabdeckung messen. Belegte Dachaufbauten und Fassadenmerkmale aus Einzelhausdaten rekonstruieren. *Stand 2026-12-18:* Höhen-Audit und konservative Fotomesh-Referenz gebaut; echte Straßenaufnahmen und ALS-Abgleich offen.
+
 ## Gestrichen oder verschoben
 
 - ~~B-001: Nutzungsbedingungen prüfen~~ — entfällt, persönliches Projekt (D-012).

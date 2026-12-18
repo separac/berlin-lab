@@ -10,6 +10,8 @@ export interface AppConfig {
   quality: Quality;
   resolutionScale: number;
   ultra: boolean;
+  procedural: TilesetSource | null;
+  preserved: TilesetSource | null;
   clean: TilesetSource | null;
   photo: TilesetSource | null;
   tilesets: TilesetSource[];
@@ -118,6 +120,8 @@ export function readConfig(
     "hybridflux",
     "hybridselect",
     "hybridtrellis",
+    "procedural",
+    "preserved",
     "clean",
     "photo",
     "lod2",
@@ -160,6 +164,8 @@ export function readConfig(
     quality,
     ultra,
     resolutionScale: resolution >= 0.5 && resolution <= 3 ? resolution : ultra ? 2 : 1,
+    preserved: q.get("preserved") ? parseSource(q.get("preserved")!, "preserved") : null,
+    procedural: q.get("procedural") ? parseSource(q.get("procedural")!, "procedural") : null,
     clean: q.get("clean") ? parseSource(q.get("clean")!, "clean") : null,
     photo: q.get("photo") ? parseSource(q.get("photo")!, "photo") : null,
     tilesets,
