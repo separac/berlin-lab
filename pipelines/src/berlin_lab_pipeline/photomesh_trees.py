@@ -45,48 +45,7 @@ def near_polygon(points, ring, margin=0.7):
     return mask
 
 
-def measured_facades(obj, buildings, outer, centre, evidence=None):
-    """Scan all walls of the block and keep those whose windows were really seen (B-079)."""
-    from berlin_lab_pipeline import facades as fc
-
-    # Windows are read from the untouched photo texture, colours from the delit one.
-    tile = fc.load_mesh(evidence or obj, centre)
-    walls = fc.find_facades(tile, buildings, lambda p: inside(p, outer))
-    if evidence:
-        del tile
-        tile = fc.load_mesh(obj, centre)
-        ray = fc.intersector(tile)
-        for w, _, ok in walls:
-            if ok:
-                fc.scan(w, tile, ray)
-    return walls
-
-
-def facade_geometry(walls):
-    import trimesh
-    from trimesh.visual.material import PBRMaterial
-
-    from berlin_lab_pipeline import facades as fc
-
-    chosen = [(w, g) for w, g, ok in walls if ok]
-    if not chosen:
-        return None, []
-    atlas = fc.Atlas([w.rgb.shape[:2] for w, _ in chosen])
-    batch = fc.Batch()
-    stats = [fc.build_facade(batch, w, atlas, i, g) for i, (w, g) in enumerate(chosen)]
-    v, f, uv = batch.arrays()
-    buf = io.BytesIO()
-    Image.fromarray(atlas.image).save(buf, format="JPEG", quality=92, subsampling=0)
-    buf.seek(0)
-    image = Image.open(buf)
-    image.load()
-    mat = PBRMaterial(name="measured-facades", baseColorTexture=image, roughnessFactor=1.0,
-                      metallicFactor=0.0, doubleSided=True)
-    return trimesh.Trimesh(v, f, process=False,
-                           visual=trimesh.visual.TextureVisuals(uv=uv, material=mat)), stats
-
-
-def build(obj, gml, tree_files, polygon, out, meshopt=True, facades=False, evidence=None):
+def build(obj, gml, tree_files, polygon, out, meshopt=True):
     import trimesh
     from pyproj import Transformer
     from scipy.ndimage import binary_dilation
@@ -106,10 +65,6 @@ def build(obj, gml, tree_files, polygon, out, meshopt=True, facades=False, evide
         for t in json.loads(path.read_text())["trees"]
         if inside((t["x"], t["y"]), outer) and t["height"] >= 2 and t["crown_radius"] >= 0.6
     ]
-    walls = []
-    if facades:
-        centre = np.array([*polygon.mean(0), 0.0])
-        walls = measured_facades(obj, buildings, outer, centre, evidence)
     source = trimesh.load(obj, force="scene", process=False)
     images = []
     parts = [[] for _ in range(4)]
@@ -147,14 +102,6 @@ def build(obj, gml, tree_files, polygon, out, meshopt=True, facades=False, evide
         removed.append(tri[sel[erase]])
         removed_count += int(erase.sum())
         protected_count += int((crown & protected).sum())
-        if walls:
-            from berlin_lab_pipeline.facades import covered
-
-            nrm = np.cross(tri[sel, 1] - tri[sel, 0], tri[sel, 2] - tri[sel, 0])
-            nrm /= np.maximum(np.linalg.norm(nrm, axis=1, keepdims=True), 1e-9)
-            for w, ground_z, ok in walls:
-                if ok:
-                    erase |= covered(w, c, nrm, ground_z)
         kept = sel[~erase]
         preserved += len(kept)
         # Keep faces at their original coordinates, including roof ridges, dormers and balconies.
@@ -201,9 +148,6 @@ def build(obj, gml, tree_files, polygon, out, meshopt=True, facades=False, evide
         )
         photo.add_geometry(mesh, geom_name=f"preserved-{i}")
         sizes.append(list(image.size))
-    facade_mesh, facade_stats = facade_geometry(walls) if walls else (None, [])
-    if facade_mesh is not None:
-        photo.add_geometry(facade_mesh, geom_name="measured-facades")
     # Fill just the removed crown projections where no measured ground remains.
     res = 0.55
     w, h = np.ceil((hi - lo) / res).astype(int)
@@ -290,12 +234,6 @@ def build(obj, gml, tree_files, polygon, out, meshopt=True, facades=False, evide
         "photo": info["output"],
         "trees_asset": ti["output"],
     }
-    if walls:
-        from berlin_lab_pipeline.facades import summary
-
-        report["facades"] = summary(walls, facade_stats)
-        (out / "facades.json").write_text(
-            json.dumps([{**w.detected, "rebuilt": ok} for w, _, ok in walls], indent=1))
     (out / "build-manifest.json").write_text(json.dumps(report, indent=2))
     return report
 
@@ -307,15 +245,10 @@ def main():
     p.add_argument("--trees", type=Path, nargs="+", required=True)
     p.add_argument("--polygon", type=float, nargs="+", required=True)
     p.add_argument("--out", type=Path, required=True)
-    p.add_argument("--facades", action="store_true",
-                   help="rebuild walls from measured windows and balconies (B-079)")
-    p.add_argument("--evidence-obj", type=Path,
-                   help="original photomesh to read windows from when --obj is the delit one")
     a = p.parse_args()
     print(
         json.dumps(
-            build(a.obj, a.gml, a.trees, np.array(a.polygon).reshape(-1, 2), a.out,
-                  facades=a.facades, evidence=a.evidence_obj), indent=2
+            build(a.obj, a.gml, a.trees, np.array(a.polygon).reshape(-1, 2), a.out), indent=2
         )
     )
 

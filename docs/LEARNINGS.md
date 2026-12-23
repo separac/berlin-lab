@@ -136,7 +136,7 @@ Die gemeinsame Lehre: **Bildraum-KI auf schlechter Vorlage stößt an eine harte
 
 - **Mesh 2025 aus dem Downloadportal:** Ist es schärfer als der TUM-Spiegel? Das ist die wichtigste offene Datenfrage (R-007).
 - **Berliner Straßenpanoramen** (Mobile Mapping) sind als Open Data angekündigt, Stand Dezember 2026 aber nicht veröffentlicht. Mit ihnen könnte die LoRA oder eine Fassadenprojektion wieder interessant werden.
-- **Fassaden als Geometrie** (Fenster als Laibungen per SAM 3 und VLM, SVI2LoD3) bleibt ein möglicher Hebel für Nahansichten, ist aber nicht MVP.
+- **Fassaden als Geometrie** geht ohne KI-Modell: Fenster lassen sich aus dem entzerrten Fotomesh messen (B-079, D-046). Offen sind Bildrate und andere Stadtteile.
 - **Video-Diffusion mit Geometriesteuerung** (z. B. Wan VACE) nur mit Miet-GPU und Kostendeckel (D-018).
 - **Messung auf echten Geräten** fehlt weiterhin für fast alle Varianten (Gate M1).
 

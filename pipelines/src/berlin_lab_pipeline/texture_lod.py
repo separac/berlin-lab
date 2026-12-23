@@ -56,6 +56,10 @@ def georeference_at(geoms, chain, centre, R, offset) -> None:
         g.vertices = np.column_stack([enu[:, 0], enu[:, 2], -enu[:, 1]])
 
 
+# COLOR_0 alpha per surface kind of bl-facades (ViewerAdapter SUN_SHADER_GLSL reads it).
+SURFACE_ALPHA = {"facades-glass": 0, "facades-reveal": 128}
+
+
 def uv_islands(uv: np.ndarray, faces: np.ndarray) -> np.ndarray:
     """Island label per face: faces sharing a UV coordinate belong together.
 
@@ -155,7 +159,8 @@ def build_cell(parts, images_k, pad: int):
     return np.vstack(verts), np.vstack(uvs), atlas
 
 
-def export_cell(path: Path, verts, uvs, atlas, template, quality: int, meshopt: bool) -> dict:
+def export_cell(path: Path, verts, uvs, atlas, template, quality: int, meshopt: bool,
+                surface=None) -> dict:
     import trimesh
     from PIL import Image
 
@@ -169,6 +174,11 @@ def export_cell(path: Path, verts, uvs, atlas, template, quality: int, meshopt: 
     faces = np.arange(len(verts)).reshape(-1, 3)
     mesh = trimesh.Trimesh(verts, faces, process=False,
                            visual=trimesh.visual.TextureVisuals(uv=uvs, material=material))
+    if surface is not None:
+        # COLOR_0 is white, so colours stay; alpha tells the viewer's shader what it lights.
+        rgba = np.full((len(verts), 4), 255, np.uint8)
+        rgba[:, 3] = surface
+        mesh.visual.vertex_attributes["color"] = rgba
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(mesh.export(file_type="glb", include_normals=False))
     if meshopt:
@@ -180,7 +190,7 @@ def export_cell(path: Path, verts, uvs, atlas, template, quality: int, meshopt: 
 def build(obj: Path, out: Path, levels: int = 4, leaf_scale: float = 1.0, pad: int = 4,
           quality: int = 88, meshopt: bool = False, name: str = "tileset",
           offset=(0.0, 0.0, 0.0), allow_ballpark: bool = False, near_obj: Path | None = None,
-          near_error: float = 6.0) -> dict:
+          near_error: float = 6.0, trees_url: str | None = None) -> dict:
     import pyproj
     import trimesh
     from PIL import Image
@@ -203,6 +213,7 @@ def build(obj: Path, out: Path, levels: int = 4, leaf_scale: float = 1.0, pad: i
                 [np.column_stack([v[:, :, 0].mean(1), -v[:, :, 2].mean(1)]) for v in tri_v])
 
     labels, tri_v, tri_uv, cen = soup(geoms)
+    alpha = None
     allc = np.vstack(cen)
     lo, hi = allc.min(axis=0), allc.max(axis=0) + 1e-6
 
@@ -212,6 +223,7 @@ def build(obj: Path, out: Path, levels: int = 4, leaf_scale: float = 1.0, pad: i
             # Detailed geometry (bl-facades) replaces the plain photomesh at the finest level.
             near = [g for g in trimesh.load(near_obj, force="scene", process=False)
                     .geometry.values() if len(g.faces)]
+            alpha = [SURFACE_ALPHA.get(g.visual.material.name, 255) for g in near]
             georeference_at(near, chain, centre, R, offset)
             images = [np.asarray(g.visual.material.image.convert("RGB")) for g in near]
             labels, tri_v, tri_uv, cen = soup(near)
@@ -244,7 +256,11 @@ def build(obj: Path, out: Path, levels: int = 4, leaf_scale: float = 1.0, pad: i
             ix, iy = divmod(cell, n)
             verts, uvs, atlas = build_cell(parts, images_k, max(1, round(pad * min(scale, 1))))
             uri = f"L{k}/{ix}_{iy}.glb"
-            st = export_cell(out / name / uri, verts, uvs, atlas, template, quality, meshopt)
+            surface = None
+            if alpha and any(alpha[p[0]] != 255 for p in parts):
+                surface = np.concatenate([np.full(3 * len(p[1]), alpha[p[0]]) for p in parts])
+            st = export_cell(out / name / uri, verts, uvs, atlas, template, quality, meshopt,
+                             surface)
             box, _ = enu_box([verts])
             tiles[(ix, iy)] = {
                 "boundingVolume": {"box": box},
@@ -282,6 +298,9 @@ def build(obj: Path, out: Path, levels: int = 4, leaf_scale: float = 1.0, pad: i
         "geometricError": diag,
         "root": root,
     }
+    if trees_url:
+        # The viewer loads these with the tile (ViewerAdapter.loadCompanions).
+        tileset["extras"] = {"companions": [{"url": trees_url, "role": "trees"}]}
     out.mkdir(parents=True, exist_ok=True)
     (out / f"{name}.json").write_text(json.dumps(tileset, indent=1) + "\n", encoding="utf-8")
 
@@ -331,13 +350,16 @@ def main(argv: list[str] | None = None) -> None:
                    help="tile with detailed geometry (bl-facades) for the finest level only")
     p.add_argument("--near-error", type=float, default=6.0,
                    help="geometric error in metres that calls up the near level (default 6)")
+    p.add_argument("--trees-url",
+                   help="tree tileset (bl-tree-lod) to load with this tile, relative URL")
     p.add_argument("--meshopt", action="store_true",
                    help="compress geometry with EXT_meshopt_compression (needs npm ci)")
     p.add_argument("--allow-ballpark", action="store_true",
                    help="tests only: accept the transformation without geoid grid")
     a = p.parse_args(argv)
     m = build(a.obj, a.out, a.levels, a.leaf_scale, a.pad, a.quality, a.meshopt, a.name,
-              tuple(a.offset), a.allow_ballpark, a.near_obj, a.near_error)
+              tuple(a.offset), a.allow_ballpark, a.near_obj, a.near_error,
+              a.trees_url)
     print(json.dumps({k: m[k] for k in ("texel_cm_full_resolution", "seconds", "output")},
                      indent=2))
 

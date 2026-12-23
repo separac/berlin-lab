@@ -124,11 +124,39 @@ export interface ViewerOptions {
  * no extra vertex data). Cast shadows are added afterwards by Cesium's shadow map.
  */
 const SUN_SHADER_GLSL = `${SUN_HOURS_GLSL}
+/**
+ * Rebuilt facades (bl-facades) mark their surfaces in the alpha of COLOR_0:
+ * 0 = window glass, 0.5 = reveal, 1 = everything else and the default without COLOR_0.
+ * Glass mirrors a simple world: sky above, the sunlit houses opposite, the street, and the sun.
+ */
+void shadeGlass(vec3 p, vec3 n, inout czm_modelMaterial material) {
+  vec3 view = normalize(p);
+  if (dot(n, view) > 0.0) n = -n;
+  vec3 r = reflect(view, n);
+  vec3 up = normalize((czm_view * vec4(normalize(czm_viewerPositionWC), 0.0)).xyz);
+  float height = dot(r, up);
+  vec3 sky = u_ambient * mix(vec3(1.25, 1.2, 1.15), vec3(0.62, 0.85, 1.2), smoothstep(0.1, 0.8, height));
+  vec3 houses = (u_ambient + u_sun * 0.3) * vec3(0.5, 0.47, 0.42);
+  vec3 street = u_ambient * vec3(0.3, 0.3, 0.32);
+  vec3 seen = mix(street, mix(houses, sky, smoothstep(0.3, 0.55, height)), smoothstep(-0.15, 0.05, height));
+  float facing = clamp(-dot(view, n), 0.0, 1.0);
+  float mirror = 0.16 + 0.84 * pow(1.0 - facing, 5.0);
+  float glint = max(dot(r, czm_lightDirectionEC), 0.0);
+  vec3 sun = u_sun * (6.0 * pow(glint, 900.0) + 0.5 * pow(glint, 40.0));
+  material.diffuse = material.diffuse * u_ambient * (1.0 - mirror) + seen * mirror + sun;
+}
+
 void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
   vec3 p = fsInput.attributes.positionEC;
   vec3 n = normalize(cross(dFdx(p), dFdy(p)));
   float ndl = max(dot(n, czm_lightDirectionEC), 0.0);
-  material.diffuse *= u_ambient + u_sun * ndl;
+  float surface = fsInput.attributes.color_0.a;
+  if (surface < 0.25) {
+    shadeGlass(p, n, material);
+  } else {
+    // Reveals are shaded by their own window; the shadow map is too coarse to know.
+    material.diffuse *= u_ambient + u_sun * ndl * (surface < 0.75 ? 0.15 : 1.0);
+  }
   applySunHours(p, n, material);
 }
 `;
@@ -154,12 +182,15 @@ void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
  * still land in the shadow map. The vertex step pushes the caster u_bias metres
  * away from the sun: the shadow volume stays the same, but mesh surfaces that
  * lie inside the generalised LoD2 solids no longer shade themselves.
- * The offset goes through eye space without normalising, because positionMC is
- * quantised (meshopt) and one model unit is not one metre.
+ * The offset goes through world space without normalising, because positionMC is
+ * quantised (meshopt) and one model unit is not one metre. Not through eye space:
+ * in the shadow pass czm_view belongs to the light camera, while czm_lightDirectionEC
+ * still belongs to the viewer's, so the push pointed anywhere and sunlit walls went
+ * dark depending on where one stood (B-080).
  */
 const CASTER_VERTEX_GLSL = `
 void vertexMain(VertexInput vsInput, inout czm_modelVertexOutput vsOutput) {
-  vsOutput.positionMC -= (czm_inverseModelView * vec4(czm_lightDirectionEC * u_bias, 0.0)).xyz;
+  vsOutput.positionMC -= (czm_inverseModel * vec4(czm_lightDirectionWC * u_bias, 0.0)).xyz;
 }
 `;
 const CASTER_FRAGMENT_GLSL = `
@@ -298,7 +329,7 @@ export class ViewerAdapter {
     },
     fragmentShaderText: TREE_SHADER_GLSL,
   });
-  /** Tilesets a patch brings along (extras.companions), e.g. tree models with their leaves. */
+  /** Tilesets a patch or an alternative brings along (extras.companions), e.g. tree models with their leaves. */
   private companions = new Map<Cesium3DTileset, { tileset: Cesium3DTileset; role: string }[]>();
 
   private splats: SplatLayer | null = null;
@@ -427,7 +458,7 @@ export class ViewerAdapter {
           .then((t) => {
             t.show = false;
             this.altTilesets.push(t);
-            return t;
+            return this.loadCompanions(t, source).then(() => t);
           })
           .finally(() => {
             this.pendingGeometry--;
@@ -503,7 +534,7 @@ export class ViewerAdapter {
   private patchOutline: Cartesian3[] | null = null;
   private patchOutlines = new Map<Cesium3DTileset, Cartesian3[]>();
 
-  /** Load the tilesets listed in a patch's extras.companions, relative to the patch. */
+  /** Load the tilesets listed in extras.companions of a patch or an alternative, relative to it. */
   private async loadCompanions(patch: Cesium3DTileset, source: TilesetSource): Promise<void> {
     const list = (
       patch.extras as { companions?: { url: string; role?: string; clipToPatch?: boolean }[] } | undefined
@@ -856,7 +887,13 @@ export class ViewerAdapter {
       t.shadows = lod2Casts ? ShadowMode.RECEIVE_ONLY : ShadowMode.ENABLED;
       if (this.splats && !t.clippingPlanes) t.clippingPlanes = cropHole(this.splats.crop);
       if (t.clippingPlanes) t.clippingPlanes.enabled = splatsShown;
+      for (const c of this.companions.get(t) ?? []) {
+        c.tileset.show = t.show && (c.role !== "leaves" || this.leaves);
+        c.tileset.shadows = ShadowMode.ENABLED;
+      }
     }
+    // Trees that come with the shown mesh replace the crown casters and tree models everywhere.
+    const meshTrees = !this.analysisView && !!shownMesh && this.companions.has(shownMesh);
     if (this.splats) this.splats.tileset.show = splatsShown;
     const patchShown = this.activePatch !== null && !this.analysisView && !splatsShown;
     for (const t of meshes) {
@@ -888,7 +925,7 @@ export class ViewerAdapter {
         lod2.shadows = ShadowMode.CAST_ONLY;
       }
     }
-    if (this.treeModels) this.treeModels.show = true;
+    if (this.treeModels) this.treeModels.show = !meshTrees;
     if (this.trees) {
       for (const [kind, t] of Object.entries(this.trees)) {
         if (!t) continue;
@@ -898,7 +935,7 @@ export class ViewerAdapter {
           t.customShader = this.sunShader;
           t.shadows = ShadowMode.ENABLED;
         } else {
-          t.show = wanted && lod2Casts;
+          t.show = wanted && lod2Casts && !meshTrees;
           t.customShader = this.casterShader;
           t.shadows = ShadowMode.CAST_ONLY;
         }
@@ -1311,9 +1348,12 @@ export class ViewerAdapter {
   private groundHeight(lon: number, lat: number, fallback: number): number {
     const scene = this.viewer.scene;
     if (!scene.sampleHeightSupported) return fallback;
-    const exclude = [this.treeModels, this.trees?.deciduous, this.trees?.evergreen].filter(
-      (t): t is Cesium3DTileset => !!t,
-    );
+    const exclude = [
+      this.treeModels,
+      this.trees?.deciduous,
+      this.trees?.evergreen,
+      ...[...this.companions.values()].flat().map((c) => c.tileset),
+    ].filter((t): t is Cesium3DTileset => !!t);
     let min = Infinity;
     for (const [dx, dy] of [
       [0, 0],

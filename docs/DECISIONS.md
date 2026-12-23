@@ -464,6 +464,30 @@ und Dachaufbauten rekonstruieren, statt zufällige Details zu ergänzen.
 **Folgen:** B-077/B-078; [Pilot und Reproduktion](PROCEDURAL_CITY_PILOT.md).
 Keine Produktionsänderung.
 
+## D-046 — Fassaden aus Messung neu bauen, Unsicheres im Foto lassen
+
+**Status:** entschieden für den Pilot, Ausrollen offen · **Datum:** 2026-12-24
+
+**Kontext:** Der Generator (D-045) erfindet Fassaden, KI-Bilder passen nicht auf die Flächen
+([Lehren](LEARNINGS.md)). Im entzerrten Fotomesh sind Fenster als dunkle Rechtecke in
+regelmäßigen Achsen lesbar, auch wenn die Geometrie weich ist.
+
+**Optionen:** (a) Straßenfotos je Haus suchen; für den Pilotblock gibt es keine brauchbare
+Abdeckung (B-078). (b) Ein KI-Modell Fenster erkennen lassen; braucht Modellgewichte und
+Trainingsdaten von geraden Fotos. (c) Klassische Bildmessung auf der entzerrten Wand:
+Helligkeitskontrast eines Rechtecks gegen seinen Rand, dann Achsen und Geschosse.
+
+**Entscheidung:** (c). Eine Wand wird nur neu gebaut, wenn mindestens fünf Fenster und 40 %
+des Rasters wirklich gesehen wurden; sonst bleibt das Fotomesh. Jedes Fenster trägt seinen
+Status: gemessen, verdeckt oder ergänzt. Putz, Farben und Stuck bleiben die Pixel des
+Bildflugs. Laibungstiefe, Sprossen, Geländer und die Neigung der Scheiben sind modelliert und
+in Viewer und Manifest so benannt. Die Wand steht dort, wo das Fotomesh sie zeigt (im Median
+0,2 m vor LoD2), nicht auf der LoD2-Ebene.
+
+**Folgen:** B-079, E-FACADES. Neue Kacheln entstehen neben den alten (`tileset-facades.json`),
+die Standardansicht ändert sich nicht. Vor dem Ausrollen: Bildrate auf den Geräten aus D-024,
+eine zweite Gegend mit anderer Bebauung.
+
 ## Offene Entscheidungen
 
 - ~~O-001: Darf das amtliche 2025er Mesh in einer frei zugänglichen App und einem CDN als Ableitung bereitgestellt werden?~~ Entfällt bis zur Veröffentlichung (D-012).

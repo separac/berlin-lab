@@ -153,3 +153,11 @@ Gewinn, vollständige Abdeckung und gemessene Leistung auf den Zielgeräten.
 Eine belegte Straßenfront sichtbar besser als das Fotomesh, dann mehrere Blöcke
 mit gemessener Bildzeit und Kachelbudget. Der erste Generator besteht das visuelle
 Gate nicht; keine flächige Erzeugung.
+
+
+## Gemessene Fassaden (Stand 2026-12-24)
+
+**Aufgaben:** B-079 (D-046), aufbauend auf B-078.
+
+**Gate:** Bildrate auf iPhone und Mac mini nicht schlechter als mit den heutigen Kacheln, eine
+zweite Gegend geprüft. Dann Stapellauf Innenstadt mit `--facades` und KTX2.

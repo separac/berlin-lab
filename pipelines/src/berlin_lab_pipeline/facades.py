@@ -46,6 +46,7 @@ class Wall:
     rings: list[np.ndarray]  # (N, 2) in (s, z)
     rgb: np.ndarray | None = None  # (H, W, 3) uint8, row 0 on top
     relief: np.ndarray | None = None  # (H, W) metres in front of the wall, NaN = nothing seen
+    offset: float = 0.0  # metres the photomesh wall lies in front of the LoD2 wall
     detected: dict = field(default_factory=dict)
 
     @property
@@ -139,6 +140,18 @@ def scan(wall: Wall, tile: Tile, ray, reach: float = 2.2, behind: float = 1.5,
         relief[todo[ri]] = d
     wall.rgb = np.clip(rgb, 0, 255).reshape(h, w, 3).astype(np.uint8)
     wall.relief = relief.reshape(h, w)
+
+
+def settle(wall: Wall) -> None:
+    """Move the wall from the LoD2 plane to where the photomesh actually has it.
+
+    LoD2 walls stand on cadastral outlines; insulation and plaster lie 0.2 to 0.4 m in front
+    of them, some whole fronts more than 0.7 m (benchmarks/facades-prenzlauer-berg.json).
+    """
+    shift = float(np.clip(np.nanmedian(wall.relief), -0.5, 1.4))
+    wall.origin = wall.origin + wall.n * shift
+    wall.relief = wall.relief - shift
+    wall.offset += shift
 
 
 # ---------------------------------------------------------------- detection
@@ -508,7 +521,8 @@ def analyse(wall: Wall, ground: float) -> dict:
     bays, balconies = projections(wall, windows, ground)
     relief = _shrink(wall.relief)
     wall.detected = {
-        "building": wall.building, "surface": wall.index, "top": round(top, 2),
+        "building": wall.building, "surface": wall.index,
+        "offset_from_lod2": round(wall.offset, 2), "top": round(top, 2),
         "readable": round(float(readable(relief).mean()), 3), "windows": windows,
         "bays": bays, "balconies": balconies, "cornices": cornices(wall, windows, top),
     }
@@ -642,22 +656,26 @@ class Atlas:
 
 
 class Batch:
-    """Triangles with atlas UVs."""
+    """Triangles with atlas UVs; ``kind`` tells the viewer's shader what a surface is."""
+
+    KINDS = ("wall", "glass", "reveal")
 
     def __init__(self):
+        self.kind: list[np.ndarray] = []
         self.v: list[np.ndarray] = []
         self.uv: list[np.ndarray] = []
         self.f: list[np.ndarray] = []
         self.off = 0
 
-    def add(self, v, f, uv) -> None:
+    def add(self, v, f, uv, kind: str = "wall") -> None:
+        self.kind.append(np.full(len(f), self.KINDS.index(kind)))
         self.v.append(v)
         self.f.append(np.asarray(f) + self.off)
         self.uv.append(np.broadcast_to(uv, (len(v), 2)))
         self.off += len(v)
 
-    def quad(self, p, uv) -> None:
-        self.add(np.asarray(p), [[0, 1, 2], [0, 2, 3]], uv)
+    def quad(self, p, uv, kind: str = "wall") -> None:
+        self.add(np.asarray(p), [[0, 1, 2], [0, 2, 3]], uv, kind)
 
     def arrays(self):
         return np.vstack(self.v), np.vstack(self.f), np.vstack(self.uv)
@@ -672,6 +690,7 @@ def build_facade(batch: Batch, wall: Wall, atlas: Atlas, slot: int, ground: floa
     from berlin_lab_pipeline.convert_citygml import triangulate
 
     d = wall.detected
+    rng = np.random.default_rng(slot)
     s0, _, s1, z1 = wall.box
     r0, c0 = atlas.at[slot]
     tex, colours = facade_texture(wall)
@@ -741,14 +760,24 @@ def build_facade(batch: Batch, wall: Wall, atlas: Atlas, slot: int, ground: floa
         for i in range(4):
             j = (i + 1) % 4
             batch.quad([k[i], k[j], f[j], f[i]], np.array([t[i], t[j], t[j], t[i]]))
+    # Returns at both ends: neighbours stand a little further back or forward.
+    zl = float(outer[:, 1].min())
+    for s in (s0, s1):
+        p = wall.world([s] * 4, [zl, top, top, zl], [lift, lift, lift - 0.7, lift - 0.7])
+        batch.quad(p, uv([[min(max(s, s0 + 0.1), s1 - 0.1), z] for z in (zl, top, top, zl)]))
     for a, b, c, e, depth, _ in openings:
         ring = rect(a, b, c, e)
         front, back = wall.world(*ring.T, depth), wall.world(*ring.T, depth - REVEAL)
         t = uv(ring)
         for i in range(4):
             j = (i + 1) % 4
-            batch.quad([front[j], front[i], back[i], back[j]], np.array([t[j], t[i], t[i], t[j]]))
-        batch.quad(back, flat["glass"])
+            batch.quad([front[j], front[i], back[i], back[j]], np.array([t[j], t[i], t[i], t[j]]),
+                       "reveal")
+        # Old sashes never hang quite true: a tilt of up to half a degree gives every window
+        # its own reflection.
+        tilt = rng.uniform(-0.008, 0.008, 2)
+        lean = tilt[0] * (ring[:, 0] - (a + c) / 2) + tilt[1] * (ring[:, 1] - (b + e) / 2)
+        batch.quad(back + wall.n * lean[:, None], flat["glass"], "glass")
         g, z = 0.075, depth - REVEAL
         bars = [(a, b, a + g, e), (c - g, b, c, e), (a + g, b, c - g, b + g),
                 (a + g, e - g, c - g, e)]
@@ -860,21 +889,78 @@ def carve(tri: np.ndarray, uv: np.ndarray, walls: list[tuple[Wall, float]]):
     return tri, uv, removed
 
 
+def drop_loose(parts, walls: list[tuple[Wall, float]], reach: float = 4.0,
+               max_area: float = 30.0):
+    """Drop shreds of crowns and old wall that hang in the air in front of a rebuilt facade."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+
+    if not parts or not walls:
+        return parts, 0
+    tri = np.concatenate([p[1] for p in parts])
+    _, idx = np.unique(np.round(tri.reshape(-1, 3), 2), axis=0, return_inverse=True)
+    idx = idx.reshape(-1, 3)
+    n = int(idx.max()) + 1
+    pairs = np.concatenate([idx[:, :2], idx[:, 1:]])
+    _, label = connected_components(
+        coo_matrix((np.ones(len(pairs)), (pairs[:, 0], pairs[:, 1])), shape=(n, n)))
+    label = label[idx[:, 0]]
+    area = np.linalg.norm(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1) / 2
+    small = np.bincount(label, area) < max_area
+    centre = tri.mean(axis=1)
+    front = np.zeros(len(tri), bool)
+    for w, ground in walls:
+        d = centre - w.origin
+        s, t = d @ w.u, d @ w.n
+        front |= ((s > w.box[0] - 1) & (s < w.box[2] + 1) & (t > -1.5) & (t < reach)
+                  & (centre[:, 2] > ground + 0.8) & (centre[:, 2] < w.detected["top"] + 0.5))
+    # A component goes as a whole, and only if most of it hangs in front of the wall.
+    share = np.bincount(label, area * front) / np.maximum(np.bincount(label, area), 1e-9)
+    gone = (small & (share > 0.6))[label]
+    out, at = [], 0
+    for name, t, uv, tex in parts:
+        keep = ~gone[at:at + len(t)]
+        at += len(t)
+        out.append((name, t[keep], uv[keep], tex))
+    return out, int(gone.sum())
+
+
+_job: dict = {}  # shared with forked workers, so the tile is not copied to them
+
+
+def _scan_and_analyse(i: int):
+    wall, ground = _job["walls"][i]
+    scan(wall, _job["tile"], _job["ray"])
+    if not _job["analyse"]:
+        return wall, ground, True
+    if np.isfinite(wall.relief).mean() < 0.25:
+        return None  # party wall or fully hidden
+    settle(wall)
+    analyse(wall, ground)
+    return wall, ground, trustworthy(wall.detected)
+
+
+def scan_walls(tile: Tile, walls: list[tuple[Wall, float]], measure: bool = True) -> list:
+    """Scan walls on all cores, in the given order; with ``measure`` also read the windows."""
+    import multiprocessing as mp
+    import os
+
+    _job.update(tile=tile, ray=intersector(tile), walls=walls, analyse=measure)
+    try:
+        workers = min(os.cpu_count() or 1, 8, len(walls))
+        if workers < 2 or "fork" not in mp.get_all_start_methods():
+            return [_scan_and_analyse(i) for i in range(len(walls))]
+        with mp.get_context("fork").Pool(workers) as pool:
+            return pool.map(_scan_and_analyse, range(len(walls)), chunksize=4)
+    finally:
+        _job.clear()
+
+
 def find_facades(tile: Tile, buildings: list[Building], inside) -> list[tuple[Wall, float, bool]]:
     """Scan and analyse every wall whose middle lies ``inside`` the area."""
-    ray = intersector(tile)
-    out = []
-    for b in buildings:
-        ground = float(b.points()[:, 2].min())
-        for w in walls_of(b):
-            if not inside(w.world(np.mean(w.box[::2]), 0)):
-                continue
-            scan(w, tile, ray)
-            if np.isfinite(w.relief).mean() < 0.25:
-                continue  # party wall or fully hidden
-            analyse(w, ground)
-            out.append((w, ground, trustworthy(w.detected)))
-    return out
+    walls = [(w, float(b.points()[:, 2].min())) for b in buildings for w in walls_of(b)
+             if inside(w.world(np.mean(w.box[::2]), 0))]
+    return [r for r in scan_walls(tile, walls) if r is not None]
 
 
 def summary(walls, stats) -> dict:
@@ -888,6 +974,26 @@ def summary(walls, stats) -> dict:
         "balconies": sum(len(w.detected["balconies"]) for w in kept),
         "modelled_not_measured": "reveal depth, sash bars, railing bars, moulding depth",
     }
+
+
+def tile_textures(obj: Path, tile: Tile) -> list[str]:
+    """Texture file of every material, in the order of ``tile.textures``."""
+    from berlin_lab_pipeline.fetch_tum import textures_from_mtl
+
+    text = obj.with_suffix(".mtl").read_text()
+    by_name, name = {}, None
+    for line in text.splitlines():
+        key, _, value = line.strip().partition(" ")
+        if key == "newmtl":
+            name = value.strip()
+        elif key == "map_Kd":
+            by_name[name] = value.strip()
+    if all(n in by_name for n in tile.texture_names):
+        return [by_name[n] for n in tile.texture_names]
+    files = textures_from_mtl(text)
+    if len(files) != len(tile.texture_names):
+        raise ValueError(f"{obj.name}: cannot match materials to texture files")
+    return files
 
 
 def write_obj(path: Path, parts: list[tuple[str, np.ndarray, np.ndarray, str]]) -> None:
@@ -928,36 +1034,31 @@ def rebuild_tile(obj: Path, gml: list[Path], out: Path, delit: Path | None = Non
     if delit:
         del tile
         tile = load_mesh(delit, centre)
-        ray = intersector(tile)
-        for w, _ in chosen:
-            scan(w, tile, ray)
+        chosen = [r[:2] for r in scan_walls(tile, chosen, measure=False)]
     source = delit or obj
     atlas = Atlas([w.rgb.shape[:2] for w, _ in chosen], width=4096)
     batch = Batch()
     stats = [build_facade(batch, w, atlas, i, g) for i, (w, g) in enumerate(chosen)]
 
     out.mkdir(parents=True, exist_ok=True)
-    from berlin_lab_pipeline.fetch_tum import textures_from_mtl
-
-    textures = textures_from_mtl(source.with_suffix(".mtl").read_text())
     corner = tile.vertices + centre
     parts, removed = [], 0
-    for i, name in enumerate(tile.texture_names):
+    for i, tex in enumerate(tile_textures(source, tile)):
         f = tile.faces[tile.material == i]
         tri, uv, n = carve(corner[f], tile.uv[f], chosen)
         removed += n
-        tex = next((x for x in textures if Path(x).stem == Path(name).stem or x == name),
-                   textures[i] if len(textures) == len(tile.texture_names) else None)
-        if tex is None:
-            raise ValueError(f"no texture file for material {name}")
         shutil.copyfile(source.parent / tex, out / Path(tex).name)
         parts.append((f"photo{i}", tri, uv, Path(tex).name))
+    parts, loose = drop_loose(parts, chosen)
     faces = 0
     if chosen:
         v, f, uv = batch.arrays()
         faces = len(f)
         Image.fromarray(atlas.image).save(out / "facades.jpg", quality=94, subsampling=0)
-        parts.append(("facades", v[f], uv[f], "facades.jpg"))
+        kind = np.concatenate(batch.kind)
+        for i, name in enumerate(Batch.KINDS):
+            sel = f[kind == i]
+            parts.append((f"facades-{name}", v[sel], uv[sel], "facades.jpg"))
     write_obj(out / obj.name, parts)
     (out / "facades.json").write_text(
         json.dumps([{**w.detected, "rebuilt": ok} for w, _, ok in walls], indent=1))
@@ -969,7 +1070,8 @@ def rebuild_tile(obj: Path, gml: list[Path], out: Path, delit: Path | None = Non
         "colours_from": source.parent.parent.name + "/" + source.name,
         "buildings": len(buildings), **summary(walls, stats),
         "photomesh_triangles": int(sum(len(p[1]) for p in parts[: len(tile.texture_names)])),
-        "photomesh_triangles_removed": removed, "facade_triangles": faces,
+        "photomesh_triangles_removed": removed,
+        "loose_remnants_removed": loose, "facade_triangles": faces,
         "atlas_px": [atlas.width, atlas.height], "seconds": round(time.time() - t0, 1),
     }
     (out / "facades-manifest.json").write_text(json.dumps(report, indent=2) + "\n")

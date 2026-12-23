@@ -128,7 +128,8 @@ const TEXTURE_SOURCE: Record<TextureOption, TilesetSource | null> = {
   hybridtrellis: config.alt,
   procedural: null,
   preserved: null,
-  facades: config.alt,
+  // Whole tiles rebuilt by bl-facades, not a patch.
+  facades: config.facades,
   clean: config.alt,
   photo: config.alt,
 };
@@ -149,7 +150,7 @@ const PATCH_SOURCE: Record<TextureOption, TilesetSource | null> = {
   hybridtrellis: config.hybridtrellis,
   procedural: config.procedural,
   preserved: config.preserved,
-  facades: config.facades,
+  facades: null,
   clean: config.clean,
   photo: config.photo,
 };

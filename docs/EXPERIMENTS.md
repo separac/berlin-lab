@@ -307,3 +307,24 @@ geprüft, nicht als amtliche Höhenkorrektur interpretiert. Keine FPS-Qualifikat
 
 **Aufgaben:** B-077, B-078. [Messwerte](../benchmarks/procedural-pilot-prenzlauer-berg.json),
 [Pilot](PROCEDURAL_CITY_PILOT.md).
+
+
+## E-FACADES — Fassaden aus gemessenen Fenstern
+
+**Frage:** Reicht das Fotomesh selbst als Vorlage, um Fassaden mit echten Öffnungen zu bauen,
+ohne etwas zu erfinden?
+
+**Methode:** Jede LoD2-Wand senkrecht mit 5-cm-Strahlen abtasten (Farbe und Relief). Fenster
+per Kontrast suchen, zu Achsen und Geschossen ordnen. Zwölf Fassaden von Hand markiert, sechs
+zum Einstellen, sechs nur zum Prüfen. Danach die ganze Kachel rechnen und im Viewer bei
+gleicher Kamera und Sonne gegen das entschattete Fotomesh vergleichen
+(`scripts/facade_check.mjs`).
+
+**Schwelle:** Präzision und Trefferquote auf den Prüffassaden über 0,9; sichtbar besser als das
+Fotomesh; höchstens 20 % mehr Daten je Kachel.
+
+**Ergebnis:** Präzision 0,97, Trefferquote 0,92, 4 % mehr Daten. Aus der Nähe deutlich besser.
+Einschränkung: Die Markierungen stammen von Claude, nicht von einer Vermessung, und alle zwölf
+Fassaden liegen in einem Block. Die Bildrate ist nicht gemessen.
+
+**Aufgaben:** B-079. [Messwerte](../benchmarks/facades-prenzlauer-berg.json).
