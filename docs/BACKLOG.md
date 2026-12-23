@@ -65,7 +65,7 @@
 - [ ] **B-012: Geometrie.** Meshopt (gltfpack) als Default; Draco nur bei Auffälligkeiten. *Nach:* B-011.
 - [ ] **B-013: KTX2-Profile.** ETC1S gegen UASTC, Mipmaps, GPU-Speicher. *Nach:* B-011.
 - [ ] **B-015: Benchmark mit Bildmetriken.** Varianten A, B, C; FLIP und LPIPS an festen Kamerapositionen (E2). *Nach:* B-012, B-013.
-- [ ] **B-016: Adaptive Qualität.** Dynamische Auflösung mit Hysterese, TAA-Upsampling. *Nach:* B-030.
+- [ ] **B-016: Adaptive Qualität.** Dynamische Auflösung mit Hysterese, TAA-Upsampling. *Nach:* B-030. *Stand 2026-12-24:* `perf/qualityGovernor.ts` (D-047): Im Stand zeichnet der Viewer ein Bild in Gerätepixeln (bis Faktor 2), in Bewegung in CSS-Pixeln wie bisher. Bleiben die Bilder langsamer als 25 ms, probiert er erst weniger Pixel, dann gröbere Kacheln und behält nur, was mindestens 10 % bringt. Abschalten mit `&adaptive=0`; Referenzflüge laufen ohne. Offen: Messung auf iPhone und Mac mini, TAA.
 - [ ] **B-031: JS-Bundle-Budget.** Größe messen (Brotli), Budget aus der Baseline ableiten. *Nach:* B-030.
 - [ ] **B-010: Privates Test-Hosting und CI.** Cloudflare hinter Login, CI führt Tests und `scripts/check_docs.py` aus. *Stand:* GitHub-Actions-CI vorhanden (Lint, Typen, Tests, Build, Pipeline-Tests, Doku-Prüfung, Validator); *Stand 2026-12-11:* Pages Function für Kacheln aus R2, `build:pages`, `scripts/r2_upload.sh` und Anleitung [HOSTING.md](HOSTING.md) fertig (D-040); Einrichtung im Cloudflare-Dashboard durch Caspar offen.
 

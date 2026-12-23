@@ -87,4 +87,10 @@ describe("readConfig", () => {
     expect(readConfig("?tilecache=128", "", true).tileCacheMb).toBe(128);
     expect(readConfig("?tilecache=5", "", false).tileCacheMb).toBe(512);
   });
+
+  it("adapts quality unless a fixed picture is wanted", () => {
+    expect(readConfig("?x=1", "").adaptive).toBe(true);
+    for (const q of ["?adaptive=0", "?resolution=1", "?quality=ultra", "?autorun=1"])
+      expect(readConfig(q, "").adaptive).toBe(false);
+  });
 });

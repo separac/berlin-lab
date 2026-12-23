@@ -45,6 +45,7 @@ import "cesium/Build/Cesium/Widgets/widgets.css";
 import { sunDirectionENU, sunPosition, type SunPosition } from "@berlin-lab/solar-core";
 import type { TilesetSource } from "../config";
 import type { Keyframe } from "../flight/referenceFlight";
+import { QualityGovernor, restScale, type QualityState } from "../perf/qualityGovernor";
 import { casterBias, sunLook, type SunLook } from "./sunLook";
 import {
   decodeHeightGrid,
@@ -103,6 +104,8 @@ export type ShadowSource = "mesh" | "lod2";
 export interface ViewerOptions {
   basemap: boolean;
   resolutionScale?: number;
+  /** Adaptive quality (perf/qualityGovernor.ts, B-016). */
+  adaptive?: boolean;
   ultra?: boolean;
   /** Edge length of one shadow map cascade in pixels (Cesium packs four into one texture). */
   shadowMapSize: number;
@@ -291,6 +294,7 @@ export class ViewerAdapter {
   private lod2: Cesium3DTileset | null = null;
   private readonly tileCacheBytes: number;
   private readonly tileSse: number;
+  private readonly baseScale: number;
   private shadowSource: ShadowSource = "mesh";
   private analysisView = false;
   private lod2Bias = 1;
@@ -390,7 +394,8 @@ export class ViewerAdapter {
       showRenderLoopErrors: false,
     });
     this.ultra = opts.ultra ?? false;
-    this.viewer.resolutionScale = opts.resolutionScale ?? 1;
+    this.baseScale = opts.resolutionScale ?? 1;
+    this.viewer.resolutionScale = this.baseScale;
     const scene = this.viewer.scene;
     if (this.ultra) scene.msaaSamples = 4;
     const ctrl = scene.screenSpaceCameraController;
@@ -408,6 +413,8 @@ export class ViewerAdapter {
     this.enuRotation = Matrix4.getMatrix3(m4, new Matrix3());
     this.tileCacheBytes = opts.tileCacheMb * 1024 * 1024;
     this.tileSse = opts.tileSse ?? 16;
+    this.setAdaptive(opts.adaptive ?? false);
+    scene.postRender.addEventListener(() => this.adaptAfterFrame());
     this.configureShadowMap(opts);
     this.applyControls();
     this.watchInteraction();
@@ -953,11 +960,12 @@ export class ViewerAdapter {
   private async loadTileset(source: TilesetSource): Promise<Cesium3DTileset> {
     // With texture levels (bl-texture-lod) the cache decides how much detail a device keeps.
     const tileset = await Cesium3DTileset.fromUrl(source.url, {
-      maximumScreenSpaceError: this.tileSse,
+      maximumScreenSpaceError: this.tileSse * this.detail,
       cacheBytes: this.tileCacheBytes,
       maximumCacheOverflowBytes: this.tileCacheBytes / 2,
       ...(this.ultra ? { dynamicScreenSpaceError: false, foveatedScreenSpaceError: false } : {}),
     });
+    this.tileLabels.set(tileset, source.label);
     // Physically based models have their own glTF normals and materials.
     // The photomesh shader treats images as unlit and must not replace them.
     const extras = tileset.extras as { renderMaterial?: string } | undefined;
@@ -1050,7 +1058,8 @@ export class ViewerAdapter {
       height: canvas.height,
       cssWidth: canvas.clientWidth,
       cssHeight: canvas.clientHeight,
-      sse: this.tileSse,
+      sse: this.tileSse * this.detail,
+      resolutionScale: this.viewer.resolutionScale,
       tiles: [...this.tileLabels.entries()].map(([t, label]) => ({
         label,
         visible: t.show,
@@ -1529,6 +1538,75 @@ export class ViewerAdapter {
     return c ? [CesiumMath.toDegrees(c.longitude), CesiumMath.toDegrees(c.latitude)] : null;
   }
 
+  private governor: QualityGovernor | null = null;
+  private restTimer: ReturnType<typeof setTimeout> | null = null;
+  private lastChangeAt = 0;
+  private lastView = new Matrix4();
+  private lastLight = new Cartesian3();
+  private detail = 1;
+
+  /** Adaptive quality on or off; off restores the configured resolution and detail. */
+  setAdaptive(on: boolean): void {
+    if (this.restTimer !== null) clearTimeout(this.restTimer);
+    this.restTimer = null;
+    const canvas = this.viewer.canvas;
+    this.governor = on
+      ? new QualityGovernor({
+          baseScale: this.baseScale,
+          restScale: () =>
+            restScale(
+              { width: canvas.clientWidth, height: canvas.clientHeight },
+              window.devicePixelRatio,
+              matchMedia("(pointer: coarse)").matches ? 4 : 6,
+            ),
+        })
+      : null;
+    this.applyQuality(this.governor?.state ?? { scale: this.baseScale, detail: 1 });
+  }
+
+  private adaptAfterFrame(): void {
+    const view = this.viewer.camera.viewMatrix;
+    const changed =
+      !Matrix4.equalsEpsilon(view, this.lastView, 1e-7) ||
+      !Cartesian3.equals(this.light.direction, this.lastLight);
+    Matrix4.clone(view, this.lastView);
+    Cartesian3.clone(this.light.direction, this.lastLight);
+    if (!this.governor) return;
+    const now = performance.now();
+    if (changed) this.lastChangeAt = now;
+    this.governor.frame(now, changed);
+    this.applyQuality(this.governor.state);
+    if (this.restTimer === null && this.governor.isMoving) this.watchForRest(this.governor.restAfterMs);
+  }
+
+  /** One timer per movement instead of one per frame. */
+  private watchForRest(delay: number): void {
+    this.restTimer = setTimeout(() => {
+      this.restTimer = null;
+      if (!this.governor) return;
+      const left = this.lastChangeAt + this.governor.restAfterMs - performance.now();
+      if (left > 5) return this.watchForRest(left);
+      this.governor.rest();
+      this.applyQuality(this.governor.state);
+    }, delay);
+  }
+
+  private applyQuality(q: QualityState): void {
+    let changed = false;
+    if (Math.abs(this.viewer.resolutionScale - q.scale) > 1e-3) {
+      this.viewer.resolutionScale = q.scale;
+      changed = true;
+    }
+    if (this.detail !== q.detail) {
+      this.detail = q.detail;
+      // Splats keep their own error (addSplats).
+      for (const t of this.tileLabels.keys())
+        if (t !== this.splats?.tileset) t.maximumScreenSpaceError = this.tileSse * q.detail;
+      changed = true;
+    }
+    if (changed) this.viewer.scene.requestRender();
+  }
+
   /** Register a callback for every rendered frame; returns an unsubscribe function. */
   onPostRender(cb: () => void): () => void {
     return this.viewer.scene.postRender.addEventListener(cb);
@@ -1542,6 +1620,7 @@ export class ViewerAdapter {
   destroy(): void {
     this.stopRotation();
     if (this.shadowTimer !== null) clearTimeout(this.shadowTimer);
+    if (this.restTimer !== null) clearTimeout(this.restTimer);
     this.pickHandler?.destroy();
     this.viewer.destroy();
   }

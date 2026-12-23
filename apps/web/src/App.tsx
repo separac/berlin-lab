@@ -334,6 +334,7 @@ export function App() {
       basemap: config.basemap,
       ultra: config.ultra,
       resolutionScale: config.resolutionScale,
+      adaptive: config.adaptive,
       shadowMapSize: config.shadowMapSize,
       tileCacheMb: config.tileCacheMb,
       tileSse: config.tileSse,
@@ -376,7 +377,10 @@ export function App() {
 
     const runFlight = async () => {
       setStatus("Referenzflug läuft …");
+      // Flights are compared with each other, so every frame has the same quality.
+      adapter.setAdaptive(false);
       const r = await runReferenceFlight(adapter, { label: config.label, firstUsableSceneMs: firstUsable });
+      adapter.setAdaptive(config.adaptive);
       setResult(r);
       setStatus(meetsFrameGate(r.frames) ? "Flug fertig: Gate M1 erfüllt" : "Flug fertig: Gate M1 verfehlt");
       return r;

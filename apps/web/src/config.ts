@@ -9,6 +9,8 @@ export type Quality = "auto" | "balanced" | "ultra";
 export interface AppConfig {
   quality: Quality;
   resolutionScale: number;
+  /** Sharp resting picture, lower load while moving if frames are slow (B-016). */
+  adaptive: boolean;
   ultra: boolean;
   procedural: TilesetSource | null;
   preserved: TilesetSource | null;
@@ -94,7 +96,7 @@ const SHADOW_MAP_SIZES = [512, 1024, 2048, 4096];
 /**
  * ?tiles=mesh:/data/mesh/tileset.json,lod2:/data/lod2/tileset.json
  * &autorun=1 &label=iphone16pro &basemap=0 &focus=1 &shadows=0 &shadowmap=1024 &tilecache=256
- * &ondemand=0 &cascades=1|4 &shadowdist=1000
+ * &adaptive=0 &ondemand=0 &cascades=1|4 &shadowdist=1000
  * &alt=delit:/data/mesh/tileset-delit.json &ai=ai:/data/mesh/tileset-delit-ai.json
  * &block=block:/data/detail/tileset-block.json &seedvr2=… &flux2=… &flux2berlin=… &splatsberlin=… &hybrid=… &hybridflux=… &hybridselect=… &hybridtrellis=…
  * &lod2=lod2:/data/lod2/tileset.json &lod2bias=1
@@ -167,6 +169,8 @@ export function readConfig(
     quality,
     ultra,
     resolutionScale: resolution >= 0.5 && resolution <= 3 ? resolution : ultra ? 2 : 1,
+    // A fixed resolution, Ultra and benchmark flights want the same picture in every frame.
+    adaptive: q.get("adaptive") !== "0" && !ultra && !q.has("resolution") && q.get("autorun") !== "1",
     preserved: q.get("preserved") ? parseSource(q.get("preserved")!, "preserved") : null,
     facades: q.get("facades") ? parseSource(q.get("facades")!, "facades") : null,
     procedural: q.get("procedural") ? parseSource(q.get("procedural")!, "procedural") : null,

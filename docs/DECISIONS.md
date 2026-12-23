@@ -488,6 +488,25 @@ in Viewer und Manifest so benannt. Die Wand steht dort, wo das Fotomesh sie zeig
 die Standardansicht ändert sich nicht. Vor dem Ausrollen: Bildrate auf den Geräten aus D-024,
 eine zweite Gegend mit anderer Bebauung.
 
+## D-047 — Scharf im Stand, flüssig in Bewegung
+
+**Status:** entschieden, Messung auf Geräten offen · **Datum:** 2026-12-24
+
+**Kontext:** Cesium zeichnet hier in CSS-Pixeln; auf dem iPhone nutzt das Bild damit nur ein
+Neuntel der Displaypixel. Die Messung vom 15.12. (`benchmarks/fps-before-after-mac.json`)
+deutet auf dem Mac mini eher auf Draw Calls und Schatten als auf Pixel als Grenze.
+
+**Optionen:** (a) immer volle Auflösung; kostet Bildrate. (b) Feste Qualitätsstufen je Gerät;
+rät, wo die Grenze liegt. (c) Ein Regler, der im Stand ein teures Bild zeichnet und in Bewegung
+Hebel einzeln ausprobiert.
+
+**Entscheidung:** (c). Seit `requestRenderMode` (D-041) kostet ein ruhendes Bild nur einmal.
+Ein Hebel bleibt nur, wenn er die Bildzeit um mindestens 10 % senkt; so wird ein Gerät, das an
+Draw Calls hängt, nicht umsonst unscharf. Der Regler ist reine Logik ohne Cesium und getestet.
+
+**Folgen:** B-016. Referenzflüge schalten ihn ab, damit Messungen vergleichbar bleiben.
+Rückfall: `&adaptive=0`.
+
 ## Offene Entscheidungen
 
 - ~~O-001: Darf das amtliche 2025er Mesh in einer frei zugänglichen App und einem CDN als Ableitung bereitgestellt werden?~~ Entfällt bis zur Veröffentlichung (D-012).
