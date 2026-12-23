@@ -24,6 +24,7 @@ export type TextureOption =
   | "hybridselect"
   | "hybridtrellis"
   | "preserved"
+  | "facades"
   | "procedural"
   | "clean"
   | "photo";
@@ -55,6 +56,7 @@ export type Feature =
   | "hybridselect"
   | "hybridtrellis"
   | "preserved"
+  | "facades"
   | "procedural"
   | "clean"
   | "photo";
@@ -208,6 +210,14 @@ export const AXES: readonly Axis[] = [
         fallback: "original",
         title:
           "Bildflug-Gebäude samt Dachaufbauten erhalten; nur erkannte Kronen durch Baumgeometrie ersetzt.",
+      },
+      {
+        value: "facades",
+        label: "Gemessene Fassaden",
+        needs: "facades",
+        fallback: "delit",
+        title:
+          "Fenster, Balkone und Putzfarben aus dem entzerrten Fotomesh gelesen und als scharfe Geometrie gebaut; Dächer bleiben Fotomesh.",
       },
       {
         value: "procedural",
@@ -377,6 +387,12 @@ export const COMPARISONS: readonly Comparison[] = [
     b: { ...BEST, texture: "preserved" },
   },
   {
+    id: "facades",
+    label: "Fotomesh ↔ gemessene Fassaden",
+    a: BEST,
+    b: { ...BEST, texture: "facades" },
+  },
+  {
     id: "procedural",
     label: "Fotomesh ↔ Stadtgenerator",
     a: { ...BEST, texture: "original" },
@@ -482,6 +498,7 @@ export function availableComparisons(f: Features): Comparison[] {
   for (const c of COMPARISONS) {
     if (c.id === "procedural" && !f.procedural) continue;
     if (c.id === "preserved" && !f.preserved) continue;
+    if (c.id === "facades" && !f.facades) continue;
     if ((c.id === "quality-clean" && !f.clean) || (c.id === "quality-photo" && (!f.clean || !f.photo)))
       continue;
     const a = normalize(c.a, f);

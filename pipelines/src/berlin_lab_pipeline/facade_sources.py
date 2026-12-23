@@ -35,7 +35,8 @@ def read_url(url: str, cap: int, content_type: str) -> bytes:
 
 
 def query(url: str, **params):
-    return json.loads(read_url(url + "?" + urllib.parse.urlencode(params), 4 * 1024**2, "application/json"))
+    full = url + "?" + urllib.parse.urlencode(params)
+    return json.loads(read_url(full, 4 * 1024**2, "application/json"))
 
 
 def in_bbox(coords, bbox):
@@ -82,7 +83,8 @@ def download_preview(record, out):
         raise ValueError("Not a JPEG preview")
     path = out / f'commons-{record["page_id"]}.jpg'
     path.write_bytes(data)
-    record.update(preview_file=path.name, preview_bytes=len(data), sha256=hashlib.sha256(data).hexdigest())
+    digest = hashlib.sha256(data).hexdigest()
+    record.update(preview_file=path.name, preview_bytes=len(data), sha256=digest)
 
 
 def inventory(bbox, page_ids, out):
@@ -106,7 +108,7 @@ def inventory(bbox, page_ids, out):
         panoramax.append({
             "id": item["id"], "coordinates": coords,
             "properties": item.get("properties", {}),
-            "license_links": [l["href"] for l in item.get("links", []) if l["rel"] == "license"],
+            "license_links": [k["href"] for k in item.get("links", []) if k["rel"] == "license"],
         })
     records = []
     if page_ids:
@@ -129,22 +131,24 @@ def inventory(bbox, page_ids, out):
         "commons_candidates": list(tags.values()),
         "commons_selected_previews": records,
         "panoramax_in_bbox": panoramax,
-        "panoramax_has_next_page": any(l["rel"] == "next" for l in px.get("links", [])),
+        "panoramax_has_next_page": any(k["rel"] == "next" for k in px.get("links", [])),
         "warning": "Candidate locations are not facade coverage or registered camera poses.",
     }
-    (out / "inventory.json").write_text(json.dumps(result, indent=2, ensure_ascii=False))
+    text = json.dumps(result, indent=2, ensure_ascii=False)
+    (out / "inventory.json").write_text(text)
     return result
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--bbox", nargs=4, type=float, required=True, metavar=("WEST", "SOUTH", "EAST", "NORTH"))
+    parser.add_argument("--bbox", nargs=4, type=float, required=True,
+                        metavar=("WEST", "SOUTH", "EAST", "NORTH"))
     parser.add_argument("--commons-id", nargs="*", type=int, default=[])
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     result = inventory(args.bbox, args.commons_id, args.out)
-    print(f'Commons: {result["commons_search_count"]} geotags, '
-          f'{sum("preview_file" in r for r in result["commons_selected_previews"])} downloaded previews; '
+    previews = sum("preview_file" in r for r in result["commons_selected_previews"])
+    print(f'Commons: {result["commons_search_count"]} geotags, {previews} downloaded previews; '
           f'Panoramax: {len(result["panoramax_in_bbox"])} locations in bbox')
 
 

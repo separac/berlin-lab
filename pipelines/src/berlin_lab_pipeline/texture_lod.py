@@ -48,6 +48,14 @@ from berlin_lab_pipeline.georef import build_chain
 SSE = 16  # maximumScreenSpaceError in the viewer
 
 
+def georeference_at(geoms, chain, centre, R, offset) -> None:
+    """Like ``georeference_geoms``, but in the frame of an already converted tile."""
+    for g in geoms:
+        v = np.asarray(g.vertices, dtype=np.float64) + np.asarray(offset)
+        enu = (np.column_stack(chain.to_ecef.transform(*v.T)) - centre) @ R
+        g.vertices = np.column_stack([enu[:, 0], enu[:, 2], -enu[:, 1]])
+
+
 def uv_islands(uv: np.ndarray, faces: np.ndarray) -> np.ndarray:
     """Island label per face: faces sharing a UV coordinate belong together.
 
@@ -171,7 +179,8 @@ def export_cell(path: Path, verts, uvs, atlas, template, quality: int, meshopt: 
 
 def build(obj: Path, out: Path, levels: int = 4, leaf_scale: float = 1.0, pad: int = 4,
           quality: int = 88, meshopt: bool = False, name: str = "tileset",
-          offset=(0.0, 0.0, 0.0), allow_ballpark: bool = False) -> dict:
+          offset=(0.0, 0.0, 0.0), allow_ballpark: bool = False, near_obj: Path | None = None,
+          near_error: float = 6.0) -> dict:
     import pyproj
     import trimesh
     from PIL import Image
@@ -186,16 +195,26 @@ def build(obj: Path, out: Path, levels: int = 4, leaf_scale: float = 1.0, pad: i
     template = geoms[0].visual.material.to_pbr()
     texel = texel_size(geoms, images)
 
-    labels = [uv_islands(g.visual.uv, g.faces) for g in geoms]
-    tri_v = [np.asarray(g.vertices)[g.faces] for g in geoms]
-    tri_uv = [np.asarray(g.visual.uv)[g.faces] for g in geoms]
-    # Cells by face centroid in the ENU ground plane (glTF x = east, -z = north).
-    cen = [np.column_stack([v[:, :, 0].mean(1), -v[:, :, 2].mean(1)]) for v in tri_v]
+    def soup(geoms):
+        tri_v = [np.asarray(g.vertices)[g.faces] for g in geoms]
+        # Cells by face centroid in the ENU ground plane (glTF x = east, -z = north).
+        return ([uv_islands(g.visual.uv, g.faces) for g in geoms], tri_v,
+                [np.asarray(g.visual.uv)[g.faces] for g in geoms],
+                [np.column_stack([v[:, :, 0].mean(1), -v[:, :, 2].mean(1)]) for v in tri_v])
+
+    labels, tri_v, tri_uv, cen = soup(geoms)
     allc = np.vstack(cen)
     lo, hi = allc.min(axis=0), allc.max(axis=0) + 1e-6
 
     report, tiles_by_level = [], []
     for k in range(levels):
+        if near_obj and k == levels - 1:
+            # Detailed geometry (bl-facades) replaces the plain photomesh at the finest level.
+            near = [g for g in trimesh.load(near_obj, force="scene", process=False)
+                    .geometry.values() if len(g.faces)]
+            georeference_at(near, chain, centre, R, offset)
+            images = [np.asarray(g.visual.material.image.convert("RGB")) for g in near]
+            labels, tri_v, tri_uv, cen = soup(near)
         n, scale = 2**k, leaf_scale * 2.0 ** (k - levels + 1)
         images_k = []
         for img in images:
@@ -207,6 +226,11 @@ def build(obj: Path, out: Path, levels: int = 4, leaf_scale: float = 1.0, pad: i
             small = Image.fromarray(img).resize(size, Image.Resampling.LANCZOS)
             images_k.append(np.asarray(small))
         level_texel = texel / min(scale, 1.0)
+        error = level_texel * SSE
+        if near_obj and k == levels - 2:
+            error = max(error, near_error)
+        elif near_obj and k < levels - 2:
+            error = max(error, near_error * 2.0 ** (levels - 2 - k))
         cells = {}
         for gi, c in enumerate(cen):
             ij = np.clip(((c - lo) / (hi - lo) * n).astype(int), 0, n - 1)
@@ -224,7 +248,7 @@ def build(obj: Path, out: Path, levels: int = 4, leaf_scale: float = 1.0, pad: i
             box, _ = enu_box([verts])
             tiles[(ix, iy)] = {
                 "boundingVolume": {"box": box},
-                "geometricError": 0.0 if k == levels - 1 else level_texel * SSE,
+                "geometricError": 0.0 if k == levels - 1 else error,
                 "refine": "REPLACE",
                 "content": {"uri": f"{name}/{uri}"},
             }
@@ -233,7 +257,7 @@ def build(obj: Path, out: Path, levels: int = 4, leaf_scale: float = 1.0, pad: i
         px = [s["texture"][0] * s["texture"][1] for s in stats]
         report.append({
             "level": k, "grid": n, "texture_scale": scale, "texel_cm": round(level_texel * 100, 2),
-            "geometric_error": 0.0 if k == levels - 1 else round(level_texel * SSE, 3),
+            "geometric_error": 0.0 if k == levels - 1 else round(error, 3),
             "tiles": len(stats), "texture_px_max": max(max(s["texture"]) for s in stats),
             "texture_mpx_sum": round(sum(px) / 1e6, 2),
             "texture_mpx_mean": round(sum(px) / len(px) / 1e6, 2),
@@ -269,6 +293,7 @@ def build(obj: Path, out: Path, levels: int = 4, leaf_scale: float = 1.0, pad: i
         "input": {"file": obj.name, "sha256": _sha256(obj)},
         "parameters": {"levels": levels, "leaf_scale": leaf_scale, "pad": pad,
                        "jpeg_quality": quality, "sse": SSE, "offset": list(offset)},
+        "near_input": {"file": near_obj.name, "sha256": _sha256(near_obj)} if near_obj else None,
         "source_textures": [list(img.shape[1::-1]) for img in images],
         "texel_cm_full_resolution": round(texel * 100, 2),
         "levels": report,
@@ -302,13 +327,17 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--name", default="tileset", help="tileset file name without .json")
     p.add_argument("--offset", type=float, nargs=3, default=(0.0, 0.0, 0.0),
                    metavar=("E", "N", "H"))
+    p.add_argument("--near-obj", type=Path,
+                   help="tile with detailed geometry (bl-facades) for the finest level only")
+    p.add_argument("--near-error", type=float, default=6.0,
+                   help="geometric error in metres that calls up the near level (default 6)")
     p.add_argument("--meshopt", action="store_true",
                    help="compress geometry with EXT_meshopt_compression (needs npm ci)")
     p.add_argument("--allow-ballpark", action="store_true",
                    help="tests only: accept the transformation without geoid grid")
     a = p.parse_args(argv)
     m = build(a.obj, a.out, a.levels, a.leaf_scale, a.pad, a.quality, a.meshopt, a.name,
-              tuple(a.offset), a.allow_ballpark)
+              tuple(a.offset), a.allow_ballpark, a.near_obj, a.near_error)
     print(json.dumps({k: m[k] for k in ("texel_cm_full_resolution", "seconds", "output")},
                      indent=2))
 

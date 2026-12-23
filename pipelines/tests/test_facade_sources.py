@@ -35,8 +35,8 @@ def test_preview_preserves_attribution_and_does_not_claim_pose(tmp_path, monkeyp
 
 
 def test_never_download_without_attribution_or_disk_space(tmp_path, monkeypatch):
-    record = {"preview_url": "https://example.test/p.jpg", "license": None, "creator_html": "Author"}
-    monkeypatch.setattr(sources, "read_url", lambda *args: pytest.fail("Unexpected download"))
+    record = {"preview_url": "https://example.test/p.jpg", "license": None, "creator_html": "A"}
+    monkeypatch.setattr(sources, "read_url", lambda *a: pytest.fail("download"))
     with pytest.raises(ValueError, match="attribution"):
         sources.download_preview(record, tmp_path)
     record["license"] = "CC BY-SA 4.0"

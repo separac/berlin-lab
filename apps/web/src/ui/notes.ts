@@ -27,6 +27,14 @@ export function variantNotes(geometry: GeometryOption, texture: TextureOption): 
       },
     ];
   }
+  if (texture === "facades") {
+    return [
+      {
+        ai: false,
+        text: "Wände neu gebaut: Lage und Größe der Fenster, Balkone und Putzfarben sind aus dem entzerrten Fotomesh gelesen. Wo Bäume oder Balkone die Wand verdecken, setzen Fenster die gemessenen Achsen fort. Laibungstiefe, Sprossen und Geländer sind modelliert, nicht gemessen. Keine KI.",
+      },
+    ];
+  }
   if (texture === "procedural") {
     return [
       {

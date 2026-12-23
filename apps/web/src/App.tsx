@@ -106,6 +106,7 @@ const FEATURES: Features = {
   hybridtrellis: config.hybridtrellis !== null,
   procedural: config.procedural !== null,
   preserved: config.preserved !== null,
+  facades: config.facades !== null,
   clean: config.clean !== null,
   photo: config.photo !== null,
 };
@@ -127,6 +128,7 @@ const TEXTURE_SOURCE: Record<TextureOption, TilesetSource | null> = {
   hybridtrellis: config.alt,
   procedural: null,
   preserved: null,
+  facades: config.alt,
   clean: config.alt,
   photo: config.alt,
 };
@@ -147,6 +149,7 @@ const PATCH_SOURCE: Record<TextureOption, TilesetSource | null> = {
   hybridtrellis: config.hybridtrellis,
   procedural: config.procedural,
   preserved: config.preserved,
+  facades: config.facades,
   clean: config.clean,
   photo: config.photo,
 };
@@ -823,11 +826,13 @@ export function App() {
             <IconInfo />
             {textureShown === "procedural"
               ? "Modellierte Fassaden"
-              : textureShown === "preserved"
-                ? "Originalgebäude · modellierte Bäume"
-                : anyAi
-                  ? "KI-verändert"
-                  : "Textur verändert"}
+              : textureShown === "facades"
+                ? "Gemessene Fassaden · teils ergänzt"
+                : textureShown === "preserved"
+                  ? "Originalgebäude · modellierte Bäume"
+                  : anyAi
+                    ? "KI-verändert"
+                    : "Textur verändert"}
           </button>
         )}
         {notesOpen && notes.length > 0 && (

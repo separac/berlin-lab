@@ -29,6 +29,7 @@ const ALL: Features = {
   hybridtrellis: true,
   procedural: true,
   preserved: true,
+  facades: true,
   clean: true,
   photo: true,
 };
@@ -49,6 +50,7 @@ const MESH_ONLY: Features = {
   hybridtrellis: false,
   procedural: false,
   preserved: false,
+  facades: false,
   clean: false,
   photo: false,
 };
