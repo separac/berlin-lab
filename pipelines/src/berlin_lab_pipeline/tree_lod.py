@@ -321,7 +321,7 @@ def crown_body(t: dict) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     if t.get("conifer"):
         levels, scale = (0.0, 0.25, 0.55, 0.85), (1.0, 0.8, 0.5, 0.2)
     else:
-        levels, scale = (0.0, 0.2, 0.5, 0.82), (0.55, 0.92, 1.0, 0.7)
+        levels, scale = (0.0, 0.2, 0.6, 0.9), (0.6, 0.94, 1.0, 0.68)  # round, not a cone
     vs = []
     for lv, sc in zip(levels, scale, strict=True):
         z = g + base + (h - base) * lv

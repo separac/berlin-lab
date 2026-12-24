@@ -56,6 +56,8 @@ import {
   UniformType,
   Viewer,
 } from "cesium";
+// @ts-expect-error exported, but left out of the type definitions
+import { ShadowMapShader } from "cesium";
 import "cesium/Build/Cesium/Widgets/widgets.css";
 import { sunDirectionENU, sunPosition, type SunPosition } from "@berlin-lab/solar-core";
 import type { TilesetSource } from "../config";
@@ -294,12 +296,7 @@ void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
 }
 `;
 
-/**
- * Modelled trees (bl-tree-models, B-058): leaf cards carry normals that point away
- * from the crown centre, so the crown shades like a volume instead of by the
- * random orientation of each card. Wrapped lighting keeps the shaded side green.
- */
-const TREE_SHADER_GLSL = `${HAZE_GLSL}
+const LEAF_NOISE_GLSL = `
 float hash31(vec3 p) {
   p = fract(p * 0.3183099 + vec3(0.1, 0.27, 0.43));
   p *= 17.0;
@@ -315,6 +312,15 @@ float leafNoise(vec3 p) {
     mix(mix(hash31(i + vec3(0, 0, 1)), hash31(i + vec3(1, 0, 1)), f.x),
         mix(hash31(i + vec3(0, 1, 1)), hash31(i + vec3(1, 1, 1)), f.x), f.y), f.z);
 }
+`;
+
+/**
+ * Modelled trees (bl-tree-models, B-058): leaf cards carry normals that point away
+ * from the crown centre, so the crown shades like a volume instead of by the
+ * random orientation of each card. Wrapped lighting keeps the shaded side green.
+ */
+const TREE_SHADER_GLSL = `${HAZE_GLSL}
+${LEAF_NOISE_GLSL}
 void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
   vec3 n = normalize(fsInput.attributes.normalEC);
   float clump = 0.5;
@@ -362,6 +368,38 @@ void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
   discard;
 }
 `;
+
+/**
+ * Tree crowns as casters (B-086). A closed body throws a solid blot with straight edges; light
+ * falls through real crowns in patches. Gaps follow the direction of the sun, so a gap in the
+ * sunny side meets the one in the shady side, and widen towards the rim. The colour pass still
+ * discards everything.
+ */
+const CROWN_CASTER_FRAGMENT_GLSL = `${LEAF_NOISE_GLSL}
+// LEAF_GAPS marks this shader for the shadow pass, see below.
+void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
+#ifndef SHADOW_MAP
+  discard;
+#else
+  vec3 q = fsInput.attributes.positionMC * length(czm_model[0].xyz);
+  vec3 sun = normalize((czm_inverseModel * vec4(czm_lightDirectionWC, 0.0)).xyz);
+  q -= dot(q, sun) * sun;
+  vec3 p = fsInput.attributes.positionEC;
+  // The light looks along its own z axis here.
+  float facing = abs(normalize(cross(dFdx(p), dFdy(p))).z);
+  float leaves = 0.55 * leafNoise(q * 0.8) + 0.45 * leafNoise(q * 2.3 + 7.0);
+  if (leaves < mix(0.56, 0.37, smoothstep(0.1, 0.7, facing))) discard;
+#endif
+}
+`;
+
+/**
+ * Cesium's shadow pass runs the fragment code of opaque models only when they are clipped.
+ * Crowns need it for their gaps. If a later version drops this hook, they cast solid again.
+ */
+const clipsInShadowPass = ShadowMapShader.hasClippingForShadowCast;
+ShadowMapShader.hasClippingForShadowCast = (fs: { sources: string[] }) =>
+  clipsInShadowPass(fs) || fs.sources.some((text) => text.includes("LEAF_GAPS"));
 
 /**
  * Gaussian splats (B-053, D-029): Cesium draws them without a shadow map, so the
@@ -469,7 +507,7 @@ export class ViewerAdapter {
   private crownCasterShader = new CustomShader({
     uniforms: { u_bias: { type: UniformType.FLOAT, value: 1 } },
     vertexShaderText: CASTER_VERTEX_GLSL,
-    fragmentShaderText: CASTER_FRAGMENT_GLSL,
+    fragmentShaderText: CROWN_CASTER_FRAGMENT_GLSL,
   });
   private look: SunLook = sunLook(45);
   private shadowsWanted = true;

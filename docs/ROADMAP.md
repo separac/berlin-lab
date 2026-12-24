@@ -158,7 +158,8 @@ Gate nicht; keine flächige Erzeugung.
 ## Gemessene Fassaden (Stand 2026-12-24)
 
 **Aufgaben:** B-079 (D-046), aufbauend auf B-078; dazu Bäume (B-081), Kachelgröße (B-083),
-der Sonnentipp in jedem Gebiet (B-084) und das Wasser (B-085).
+der Sonnentipp in jedem Gebiet (B-084), das Wasser (B-085)
+und Laubschatten (B-086).
 
 **Gate:** Bildrate auf iPhone und Mac mini nicht schlechter als mit den heutigen Kacheln
 (offen), eine zweite Gegend geprüft (erledigt: zehn Kacheln in Mitte). Dann Stapellauf Innenstadt mit `--facades` und KTX2.
