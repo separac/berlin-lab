@@ -511,6 +511,29 @@ def cornices(wall: Wall, windows: list[dict], top: float) -> list[dict]:
     return out
 
 
+def flatness(wall: Wall, d: dict, ground: float) -> dict:
+    """How well "a flat wall with these windows, bays and balconies" describes the photomesh.
+
+    ``back`` and ``front``: share of the wall more than 0.4 m behind or before its plane without
+    a detected part to explain it. ``panes``: window area over wall area. Colonnades, pilasters
+    and loggias stand out in the first two, walls whose windows were mostly missed in the third.
+    """
+    relief = _shrink(wall.relief)
+    s0, _, s1, z1 = wall.box
+    z = (z1 - (np.arange(relief.shape[0]) + 0.5) * RES * STEP)[:, None]
+    s = (s0 + (np.arange(relief.shape[1]) + 0.5) * RES * STEP)[None]
+    use = np.isfinite(relief) & (z < d["top"]) & (z > ground + 3)
+    parts = [(b, b["z0"] - 0.5, b["z1"] + 0.5) for b in d["bays"]]
+    parts += [(b, b["z"] - 0.6, b["z"] + 2.8) for b in d["balconies"]]
+    for b, low, high in parts:
+        use &= ~((z > low) & (z < high) & (s > b["s0"] - 0.5) & (s < b["s1"] + 0.5))
+    rest = relief[use] if use.sum() >= 50 else np.zeros(1)
+    area = (s1 - s0) * max(d["top"] - ground, 1.0)
+    return {"back": round(float((rest < -0.4).mean()), 3),
+            "front": round(float((rest > 0.4).mean()), 3),
+            "panes": round(sum(q["w"] * q["h"] for q in d["windows"]) / area, 3)}
+
+
 def analyse(wall: Wall, ground: float) -> dict:
     """Everything that is known about a scanned wall, ready for the manifest."""
     found = detect_windows(wall)
@@ -526,11 +549,19 @@ def analyse(wall: Wall, ground: float) -> dict:
         "readable": round(float(readable(relief).mean()), 3), "windows": windows,
         "bays": bays, "balconies": balconies, "cornices": cornices(wall, windows, top),
     }
+    wall.detected["fit"] = flatness(wall, wall.detected, ground)
     return wall.detected
 
 
 def trustworthy(d: dict) -> bool:
-    """Rebuild a facade only when most of its windows were really seen."""
+    """Rebuild a facade only when most of its windows were really seen and the wall is flat.
+
+    The limits come from Prenzlauer Berg (flat fronts) against the monuments in Mitte: a
+    portico rebuilt as a flat wall is worse than any soft photomesh.
+    """
+    fit = d.get("fit")
+    if fit and (fit["back"] > 0.15 or fit["back"] + fit["front"] > 0.42 or fit["panes"] < 0.06):
+        return False
     measured = sum(q["status"] == "measured" for q in d["windows"])
     return measured >= 5 and measured >= 0.4 * len(d["windows"]) and d["readable"] >= 0.3
 

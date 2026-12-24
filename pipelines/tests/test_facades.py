@@ -129,9 +129,19 @@ def test_glass_and_reveals_are_marked_for_the_shader(tmp_path):
     for p in (tmp_path / "out" / "tileset" / "L1").glob("*.glb"):
         for g in trimesh.load(p, force="scene").geometry.values():
             c = g.visual.vertex_attributes.get("color")
-            alpha += [255] * len(g.vertices) if c is None else list(np.asarray(c)[:, 3])
+            per_vertex = np.full(len(g.vertices), 255) if c is None else np.asarray(c)[:, 3]
+            alpha += per_vertex[g.faces.ravel()].tolist()  # corners share vertices
     assert alpha.count(0) == 12
     assert set(alpha) == {0, 255}
+
+
+def test_portico_stays_photomesh():
+    windows = [{"status": "measured"}] * 10
+    flat = {"windows": windows, "readable": 0.8, "fit": {"back": 0.01, "front": 0.1, "panes": 0.16}}
+    assert fc.trustworthy(flat)
+    # colonnade: wall far behind the columns; palace: most windows missed
+    assert not fc.trustworthy({**flat, "fit": {"back": 0.26, "front": 0.2, "panes": 0.1}})
+    assert not fc.trustworthy({**flat, "fit": {"back": 0.0, "front": 0.1, "panes": 0.04}})
 
 
 def test_crown_mask_follows_the_sectors():
