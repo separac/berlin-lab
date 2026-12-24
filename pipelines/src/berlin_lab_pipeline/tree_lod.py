@@ -528,7 +528,8 @@ def write_near(trees: list[dict], skel: list[dict], out: Path, chain, atlas, mes
                                  visual=TextureVisuals(uv=luv, material=mat))
         leaves.visual.vertex_attributes["color"] = _colour_attr(lc)
         scene.add_geometry(leaves, geom_name="leaves")
-        scene.add_geometry(core, geom_name="cores")
+        # write_tile moves the vertices into the tile's frame, so every attempt needs its own copy.
+        scene.add_geometry(core.copy(), geom_name="cores")
         tile = write_tile(scene, out, chain, meshopt=meshopt, generator="tree_lod near",
                           normals=True)
         level = {"min_branch_radius_m": min_r, "leaf_cards_per_tree": cards,

@@ -327,4 +327,12 @@ Fotomesh; höchstens 20 % mehr Daten je Kachel.
 Einschränkung: Die Markierungen stammen von Claude, nicht von einer Vermessung, und alle zwölf
 Fassaden liegen in einem Block. Die Bildrate ist nicht gemessen.
 
+**Nachtrag Mitte (24. Dezember 2026):** Zweite Gegend mit anderer Bebauung, zehn Kacheln.
+Wohn- und Geschäftshäuser gelingen, Säulenfronten (Humboldt-Universität, Alte Nationalgalerie)
+wurden zu glatten Wänden. Seitdem bleibt eine Wand Fotomesh, wenn sie nicht flach ist
+(`flatness()`). Zu schmale und versetzte Fenster misst `refine()` am Median der ganzen Reihe
+nach. Die Prüffassaden stehen damit bei Präzision 1,00 und Trefferquote 0,95; sie wurden dafür
+nicht zum Einstellen benutzt, waren aber schon bekannt. Rundbögen zu erkennen ist gescheitert
+(29 Treffer, einer echt). [Messwerte Mitte](../benchmarks/facades-mitte.json).
+
 **Aufgaben:** B-079. [Messwerte](../benchmarks/facades-prenzlauer-berg.json).

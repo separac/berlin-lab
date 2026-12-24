@@ -93,3 +93,25 @@ def test_plausible_height_drops_towers_and_caps_register_trees():
     h = tree_lod.plausible_height({**row, "from_register": True}, tp, reg_h=16)
     assert 16 <= h <= 25.6
     assert tree_lod.plausible_height({"height": 18.0, "ground": 35.0}, None) == 18.0
+
+
+def test_near_level_stays_in_place_when_it_steps_down(tmp_path):
+    """Every step to a smaller level starts from fresh vertices, also for the crown cores."""
+    trimesh = pytest.importorskip("trimesh")
+    from PIL import Image
+
+    from berlin_lab_pipeline.georef import build_chain
+
+    try:
+        chain = build_chain()
+    except Exception as e:  # geoid grid not available offline
+        pytest.skip(str(e))
+    t = {"id": "a", "x": 391500.0, "y": 5820000.0, "ground": 35.0, "height": 12.0,
+         "crown_radius": 4.0, "sectors": [4.0] * 8, "crown_base": 3.0, "conifer": False,
+         "colour": [0.1, 0.15, 0.08], "_tint": np.array([0.5, 0.6, 0.4])}
+    skel = [tree_lod.grow_tree((t, None))]
+    _, level = tree_lod.write_near([t], skel, tmp_path, chain, Image.new("RGBA", (8, 8)), False, 1)
+    assert level["leaf_cards_per_tree"] == tree_lod.NEAR_LEVELS[-1][1]
+    scene = trimesh.load(tmp_path / "content.glb", force="scene")
+    for g in scene.geometry.values():
+        assert np.isfinite(g.vertices).all() and np.ptp(g.vertices, axis=0).max() < 20

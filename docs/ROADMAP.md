@@ -160,5 +160,5 @@ Gate nicht; keine flächige Erzeugung.
 **Aufgaben:** B-079 (D-046), aufbauend auf B-078; dazu Bäume (B-081), Kachelgröße (B-083)
 und der Sonnentipp in jedem Gebiet (B-084).
 
-**Gate:** Bildrate auf iPhone und Mac mini nicht schlechter als mit den heutigen Kacheln, eine
-zweite Gegend geprüft. Dann Stapellauf Innenstadt mit `--facades` und KTX2.
+**Gate:** Bildrate auf iPhone und Mac mini nicht schlechter als mit den heutigen Kacheln
+(offen), eine zweite Gegend geprüft (erledigt: zehn Kacheln in Mitte). Dann Stapellauf Innenstadt mit `--facades` und KTX2.
