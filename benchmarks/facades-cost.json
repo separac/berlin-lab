@@ -65,5 +65,16 @@
   "fewer triangles in the coarse levels: no change of frame time in software rendering"
  ],
  "reading": "Rebuilt facades and water cost next to nothing. The tree models make the difference, about half in drawing them and half in casting shadows.",
- "not_measured": "frame rate on iPhone and Mac"
+ "not_measured": "frame rate on iPhone and Mac",
+ "collapsed_casters_ms_median": {
+  "facades": {
+   "before": 774,
+   "after": 655
+  },
+  "delit_as_live_today": {
+   "before": 566,
+   "after": 466
+  },
+  "image": "identical, compared pixel by pixel in one view"
+ }
 }

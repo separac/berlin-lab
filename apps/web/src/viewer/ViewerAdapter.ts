@@ -374,7 +374,7 @@ void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
 
 /**
  * LoD2 as an invisible shadow caster for the photomesh (B-018, D-028).
- * Colour pass: every fragment is discarded. Cesium's shadow pass for opaque
+ * Colour pass: every triangle collapses to a point. Cesium's shadow pass for opaque
  * models only writes depth and never runs this fragment code, so the buildings
  * still land in the shadow map. The vertex step pushes the caster u_bias metres
  * away from the sun: the shadow volume stays the same, but mesh surfaces that
@@ -387,7 +387,13 @@ void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
  */
 const CASTER_VERTEX_GLSL = `
 void vertexMain(VertexInput vsInput, inout czm_modelVertexOutput vsOutput) {
+#ifdef SHADOW_MAP
   vsOutput.positionMC -= (czm_inverseModel * vec4(czm_lightDirectionWC * u_bias, 0.0)).xyz;
+#else
+  // Colour pass: fold every triangle into a point, so that nothing is rasterised just to be
+  // discarded (B-089).
+  vsOutput.positionMC = vec3(0.0);
+#endif
 }
 `;
 const CASTER_FRAGMENT_GLSL = `
