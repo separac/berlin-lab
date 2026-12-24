@@ -59,8 +59,18 @@ def build_facades(a, tile: str, obj: Path, delit: Path, tdir: Path, st: dict, lo
     if not (walls / "facades-manifest.json").exists():
         st["facades_s"] = run(["bl-facades", str(obj), "--delit", str(clean / obj.name),
                                "--gml", *gml, "--out", str(walls)], log)
+    if a.water:
+        # Last, because it cuts both meshes: river at its measured level, quay walls.
+        wet = mesh / "tum-water" / tile
+        for part, src in (("far", clean), ("near", walls)):
+            if not (wet / part / "water-manifest.json").exists():
+                st[f"water_{part}_s"] = run(["bl-water", "tile", str(src / obj.name), "--water",
+                                             str(a.water), "--out", str(wet / part)], log)
+        clean, walls_obj = wet / "far", wet / "near" / obj.name
+    else:
+        walls_obj = walls / obj.name
     st["facades_lod_s"] = run(["bl-texture-lod", str(clean / obj.name),
-                               "--near-obj", str(walls / obj.name), "--out", str(tdir),
+                               "--near-obj", str(walls_obj), "--out", str(tdir),
                                "--name", "tileset-facades", "--meshopt",
                                "--levels", str(a.levels), "--quality", str(a.quality)], log)
     m = json.loads((walls / "facades-manifest.json").read_text())
@@ -109,6 +119,7 @@ def main() -> None:
                    help="also write tileset-facades.json (needs --trees and --gml)")
     p.add_argument("--trees", type=Path, help="bl-tree-lod output directory for the same area")
     p.add_argument("--gml", type=Path, nargs="+", help="LoD2 CityGML files of the area")
+    p.add_argument("--water", type=Path, help="output of 'bl-water area' (with --facades)")
     a = p.parse_args()
     if a.facades and not (a.trees and a.gml):
         p.error("--facades needs --trees and --gml")

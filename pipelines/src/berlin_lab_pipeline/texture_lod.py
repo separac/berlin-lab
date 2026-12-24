@@ -56,8 +56,8 @@ def georeference_at(geoms, chain, centre, R, offset) -> None:
         g.vertices = np.column_stack([enu[:, 0], enu[:, 2], -enu[:, 1]])
 
 
-# COLOR_0 alpha per surface kind of bl-facades (ViewerAdapter SUN_SHADER_GLSL reads it).
-SURFACE_ALPHA = {"facades-glass": 0, "facades-reveal": 128}
+# COLOR_0 alpha per surface kind of bl-facades and bl-water (SUN_SHADER_GLSL reads it).
+SURFACE_ALPHA = {"facades-glass": 0, "water": 64, "facades-reveal": 128}
 
 
 def uv_islands(uv: np.ndarray, faces: np.ndarray) -> np.ndarray:
@@ -232,7 +232,7 @@ def build(obj: Path, out: Path, levels: int = 4, leaf_scale: float = 1.0, pad: i
                 [np.column_stack([v[:, :, 0].mean(1), -v[:, :, 2].mean(1)]) for v in tri_v])
 
     labels, tri_v, tri_uv, cen = soup(geoms)
-    alpha = None
+    alpha = [SURFACE_ALPHA.get(g.visual.material.name, 255) for g in geoms]
     allc = np.vstack(cen)
     lo, hi = allc.min(axis=0), allc.max(axis=0) + 1e-6
 
@@ -276,7 +276,7 @@ def build(obj: Path, out: Path, levels: int = 4, leaf_scale: float = 1.0, pad: i
             verts, uvs, atlas = build_cell(parts, images_k, max(1, round(pad * min(scale, 1))))
             uri = f"L{k}/{ix}_{iy}.glb"
             surface = None
-            if alpha and any(alpha[p[0]] != 255 for p in parts):
+            if any(alpha[p[0]] != 255 for p in parts):
                 surface = np.concatenate([np.full(3 * len(p[1]), alpha[p[0]]) for p in parts])
             st = export_cell(out / name / uri, verts, uvs, atlas, template, quality, meshopt,
                              surface)

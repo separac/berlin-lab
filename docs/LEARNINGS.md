@@ -141,6 +141,7 @@ Die gemeinsame Lehre: **Bildraum-KI auf schlechter Vorlage stößt an eine harte
 - **`czm_view` gehört im Schattendurchgang der Lichtkamera.** Alles, was dort mit der Sonnenrichtung rechnet, muss im Weltraum rechnen (B-080).
 - **Ecken teilen spart 44 % je Kachel ohne einen geänderten Pixel** (B-083). Vor jeder neuen Kompression nachsehen, ob die Geometrie überhaupt indiziert ist.
 - **Cesiums Kommentarfilter stürzt bei einzeiligen `/** */`-Kommentaren in GLSL ab.** Betroffene Kacheln verschwinden ohne klare Meldung.
+- **Auf Wasser findet die Photogrammetrie nichts.** Das Fotomesh spannt dort eine Fläche von Ufer zu Ufer, in Mitte bis zu 4 m über der Spree. Der Laserscan kennt den Wasserstand auf wenige Zentimeter, die Gewässerkarte den Umriss; beides zusammen reicht ohne KI (B-085).
 - Im Cloud-Container brauchen Delighting (bis 8,5 GB) und mehrere Browser zusammen zu viel Speicher. Neben einem Stapellauf nur einen Browser starten.
 
 ## Offene Fragen und mögliche spätere Wege

@@ -31,7 +31,7 @@ export function variantNotes(geometry: GeometryOption, texture: TextureOption): 
     return [
       {
         ai: false,
-        text: "Wände neu gebaut: Lage und Größe der Fenster, Balkone und Putzfarben sind aus dem entzerrten Fotomesh gelesen. Wo Bäume oder Balkone die Wand verdecken, setzen Fenster die gemessenen Achsen fort. Laibungstiefe, Sprossen und Geländer sind modelliert, nicht gemessen. Keine KI.",
+        text: "Wände neu gebaut: Lage und Größe der Fenster, Balkone und Putzfarben sind aus dem entzerrten Fotomesh gelesen. Wo Bäume oder Balkone die Wand verdecken, setzen Fenster die gemessenen Achsen fort. Laibungstiefe, Sprossen und Geländer sind modelliert, nicht gemessen; ebenso Kaimauern und Wellen, der Wasserstand ist gemessen. Keine KI.",
       },
     ];
   }

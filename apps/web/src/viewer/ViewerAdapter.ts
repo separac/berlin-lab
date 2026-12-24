@@ -217,8 +217,8 @@ czm_material czm_getMaterial(czm_materialInput materialInput) {
 
 const SUN_SHADER_GLSL = `${SUN_HOURS_GLSL}${HAZE_GLSL}
 /**
- * Rebuilt facades (bl-facades) mark their surfaces in the alpha of COLOR_0:
- * 0 = window glass, 0.5 = reveal, 1 = everything else and the default without COLOR_0.
+ * Rebuilt surfaces (bl-facades, bl-water) are marked in the alpha of COLOR_0:
+ * 0 = window glass, 0.25 = water, 0.5 = reveal, 1 = everything else and the default.
  * Glass mirrors a simple world: sky above, the sunlit houses opposite, the street, and the sun.
  */
 void shadeGlass(vec3 p, vec3 n, inout czm_modelMaterial material) {
@@ -238,13 +238,53 @@ void shadeGlass(vec3 p, vec3 n, inout czm_modelMaterial material) {
   material.diffuse = material.diffuse * u_ambient * (1.0 - mirror) + seen * mirror + sun;
 }
 
+/**
+ * River: a level mirror with small waves. The slope of the waves comes from drifting noise in
+ * metres; waves finer than a pixel fade into a wider glint instead of flickering.
+ */
+vec2 waveSlope(vec2 q) {
+  vec2 i = floor(q);
+  vec2 f = fract(q);
+  vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  vec4 h = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i + vec2(1, 0), vec2(127.1, 311.7)),
+    dot(i + vec2(0, 1), vec2(127.1, 311.7)), dot(i + vec2(1, 1), vec2(127.1, 311.7)))) * 43758.5453);
+  vec2 d = 30.0 * f * f * (f - 1.0) * (f - 1.0);
+  float k = h.x - h.y - h.z + h.w;
+  return d * (vec2(h.y - h.x, h.z - h.x) + k * u.yx);
+}
+
+void shadeWater(vec3 p, vec3 pMC, inout czm_modelMaterial material) {
+  vec3 view = normalize(p);
+  // The model unit is not a metre (meshopt quantises): scale by the model matrix, z is up there.
+  vec2 q = vec2(pMC.x, -pMC.z) * length(czm_model[0].xyz);
+  float px = length(fwidth(q));
+  // Each layer is turned against the others, or the grid of the noise shows as lines.
+  vec2 slope = 0.03 * waveSlope(mat2(0.80, 0.60, -0.60, 0.80) * q * 0.4) * clamp(1.5 - px * 0.3, 0.0, 1.0)
+    + 0.035 * waveSlope(mat2(0.28, 0.96, -0.96, 0.28) * q * 1.4 + 17.0) * clamp(1.3 - px, 0.0, 1.0)
+    + 0.03 * waveSlope(mat2(-0.55, 0.835, -0.835, -0.55) * q * 3.7 + 5.0) * clamp(1.2 - px * 3.0, 0.0, 1.0);
+  vec3 up = normalize((czm_view * vec4(normalize(czm_viewerPositionWC), 0.0)).xyz);
+  vec3 side = normalize(cross(up, vec3(0.31, 0.17, 0.93)));
+  vec3 n = normalize(up + slope.x * side + slope.y * cross(up, side));
+  vec3 r = reflect(view, n);
+  float height = max(dot(r, up), 0.0);
+  vec3 sky = mix(u_haze.rgb, u_ambient * vec3(0.62, 0.85, 1.2), smoothstep(0.02, 0.7, height));
+  float facing = clamp(-dot(view, n), 0.0, 1.0);
+  float mirror = 0.03 + 0.97 * pow(1.0 - facing, 5.0);
+  float glint = max(dot(r, czm_lightDirectionEC), 0.0);
+  vec3 sun = u_sun * (5.0 * pow(glint, 700.0) + 0.6 * pow(glint, 60.0)) * (0.25 + mirror);
+  float ndl = max(dot(up, czm_lightDirectionEC), 0.0);
+  material.diffuse = material.diffuse * (u_ambient + u_sun * ndl) * (1.0 - mirror) + sky * mirror + sun;
+}
+
 void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
   vec3 p = fsInput.attributes.positionEC;
   vec3 n = normalize(cross(dFdx(p), dFdy(p)));
   float ndl = max(dot(n, czm_lightDirectionEC), 0.0);
   float surface = fsInput.attributes.color_0.a;
-  if (surface < 0.25) {
+  if (surface < 0.12) {
     shadeGlass(p, n, material);
+  } else if (surface < 0.37) {
+    shadeWater(p, fsInput.attributes.positionMC, material);
   } else {
     // Reveals are shaded by their own window; the shadow map is too coarse to know.
     material.diffuse *= u_ambient + u_sun * ndl * (surface < 0.75 ? 0.15 : 1.0);
