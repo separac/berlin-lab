@@ -469,6 +469,9 @@ export function App() {
         .catch((e: unknown) => setStatus(`Splats nicht geladen: ${String(e)}`));
     }
 
+    const first = normalize(INITIAL.show === "b" && INITIAL.b ? INITIAL.b : INITIAL.a, FEATURES);
+    const start = TEXTURE_SOURCE[first.texture];
+    if (start && start.url !== config.tilesets[0]?.url) adapter.startWithAlternative();
     Promise.all(config.tilesets.map((t) => adapter.addTileset(t, T0)))
       .catch((e: unknown) => setStatus(`Tileset-Fehler: ${String(e)}`))
       .finally(() => {

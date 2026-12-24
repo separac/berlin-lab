@@ -137,6 +137,27 @@ void applyHaze(vec3 pEC, inout czm_modelMaterial material) {
   material.diffuse = mix(material.diffuse, u_haze.rgb, f);
 }
 `;
+/**
+ * Above its cache budget Cesium raises a tileset's screen-space error by 2 % per frame without
+ * any limit. On a phone it reached 1e35 while tiles were decoded: not even the coarsest level was
+ * drawn, and the way back took thousands of frames. Capped, the city gets coarser, never empty.
+ */
+const MAX_COARSENING = 6;
+/** Push of the invisible crown bodies away from the sun: outer leaves lit, the far side in shade. */
+const CROWN_BIAS_M = 3;
+
+interface RuntimeTile {
+  geometricError: number;
+  children: RuntimeTile[];
+  _header: { content?: unknown };
+}
+
+function capCoarsening(tileset: Cesium3DTileset): void {
+  const t = tileset as unknown as { _memoryAdjustedScreenSpaceError?: number };
+  const cap = tileset.maximumScreenSpaceError * MAX_COARSENING;
+  if ((t._memoryAdjustedScreenSpaceError ?? 0) > cap) t._memoryAdjustedScreenSpaceError = cap;
+}
+
 /** Half of the haze's full strength is reached about 0.7 times this far away, metres. */
 const HAZE_RANGE_M = 9000;
 /** The empty ground melts into the horizon sooner, so its edge does not cut the sky. */
@@ -201,11 +222,41 @@ void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
  * random orientation of each card. Wrapped lighting keeps the shaded side green.
  */
 const TREE_SHADER_GLSL = `${HAZE_GLSL}
+float hash31(vec3 p) {
+  p = fract(p * 0.3183099 + vec3(0.1, 0.27, 0.43));
+  p *= 17.0;
+  return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+float leafNoise(vec3 p) {
+  vec3 i = floor(p);
+  vec3 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(mix(hash31(i), hash31(i + vec3(1, 0, 0)), f.x),
+        mix(hash31(i + vec3(0, 1, 0)), hash31(i + vec3(1, 1, 0)), f.x), f.y),
+    mix(mix(hash31(i + vec3(0, 0, 1)), hash31(i + vec3(1, 0, 1)), f.x),
+        mix(hash31(i + vec3(0, 1, 1)), hash31(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
 void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
   vec3 n = normalize(fsInput.attributes.normalEC);
+  float clump = 0.5;
+#ifndef HAS_BASE_COLOR_TEXTURE
+  // Closed crown bodies: clumps of leaves instead of a smooth balloon. The model unit is not a
+  // metre (meshopt quantises), so the scale comes from the model matrix. Clumps finer than a
+  // pixel fade out, otherwise distant crowns would flicker.
+  vec3 pM = fsInput.attributes.positionMC * length(czm_model[0].xyz);
+  float px = length(fwidth(pM));
+  float big = leafNoise(pM * 0.6);
+  float fine = mix(leafNoise(pM * 1.9), 0.5, clamp(px * 2.0, 0.0, 1.0));
+  clump = mix(0.6 * big + 0.4 * fine, 0.5, clamp(px * 0.3, 0.0, 1.0));
+  float facing = abs(dot(n, normalize(-fsInput.attributes.positionEC)));
+  if (facing < 0.9 * (clump - 0.3)) discard;
+  vec3 bump = vec3(leafNoise(pM * 0.6 + 11.0), leafNoise(pM * 0.6 + 23.0), big) - 0.5;
+  n = normalize(n + 1.9 * bump * clamp(1.0 - px * 0.3, 0.0, 1.0));
+#endif
   float ndl = dot(n, czm_lightDirectionEC);
   float wrap = clamp((ndl + 0.45) / 1.45, 0.0, 1.0);
-  material.diffuse *= u_ambient + u_sun * wrap;
+  material.diffuse *= (0.3 + 1.4 * clump) * (u_ambient + u_sun * wrap);
   applyHaze(fsInput.attributes.positionEC, material);
 }
 `;
@@ -331,6 +382,13 @@ export class ViewerAdapter {
   private analysisView = false;
   private lod2Bias = 1;
   private casterShader = new CustomShader({
+    uniforms: { u_bias: { type: UniformType.FLOAT, value: 1 } },
+    vertexShaderText: CASTER_VERTEX_GLSL,
+    fragmentShaderText: CASTER_FRAGMENT_GLSL,
+  });
+
+  /** Crown bodies as casters for the tree models; the longer push leaves the sunny side lit. */
+  private crownCasterShader = new CustomShader({
     uniforms: { u_bias: { type: UniformType.FLOAT, value: 1 } },
     vertexShaderText: CASTER_VERTEX_GLSL,
     fragmentShaderText: CASTER_FRAGMENT_GLSL,
@@ -476,9 +534,16 @@ export class ViewerAdapter {
     });
   }
 
+  /** The view starts with an alternative: the base stays hidden, so its tiles are not fetched too. */
+  private holdBase = false;
+
+  startWithAlternative(): void {
+    this.holdBase = true;
+  }
+
   /** Load a 3D Tiles tileset; resolves when the tileset JSON is parsed, not when tiles are loaded. */
   async addTileset(source: TilesetSource, t0: number): Promise<void> {
-    const tileset = await this.loadTileset(source);
+    const tileset = await this.loadTileset(source, !this.holdBase);
     const entry = { source, tileset, loadedAtMs: null as number | null };
     tileset.initialTilesLoaded.addEventListener(() => {
       entry.loadedAtMs = performance.now() - t0;
@@ -517,9 +582,17 @@ export class ViewerAdapter {
           });
         this.alternatives.set(source.url, pending);
       }
-      alt = await pending;
+      try {
+        alt = await pending;
+      } catch (e) {
+        // Better the base than an empty scene.
+        this.holdBase = false;
+        this.applyGeometry();
+        throw e;
+      }
     }
     if (request !== this.alternativeRequest) return;
+    this.holdBase = false;
     this.activeAlt = alt ?? null;
     this.applyGeometry();
   }
@@ -600,6 +673,9 @@ export class ViewerAdapter {
           url: new URL(c.url, base).href,
         });
         tileset.customShader = this.treeShader;
+        if (c.role === "trees" && !c.clipToPatch) {
+          await this.addCrownCaster(tileset, { label: source.label, url: new URL(c.url, base).href });
+        }
         if (c.clipToPatch) {
           const ring = (patch.extras as { clipPolygon: number[][] }).clipPolygon;
           tileset.clippingPolygons = new ClippingPolygonCollection({
@@ -612,6 +688,34 @@ export class ViewerAdapter {
       }),
     );
     this.companions.set(patch, loaded);
+  }
+
+  /**
+   * Leaf cards that cast and receive shadows darken each other to black speckles, and their
+   * alpha test makes the shadow pass expensive. So the visible trees only receive, and the
+   * coarsest level of the same tileset (closed crown bodies) casts for them, invisible.
+   */
+  private crownCasters = new Map<Cesium3DTileset, Cesium3DTileset>();
+
+  private async addCrownCaster(trees: Cesium3DTileset, source: TilesetSource): Promise<void> {
+    const caster = await this.loadTileset({ label: `${source.label}-caster`, url: source.url }, false);
+    // Stay at the far level (about 200 KB for 384 m): no error left, nothing to refine.
+    const stack: RuntimeTile[] = [caster.root as unknown as RuntimeTile];
+    for (let t = stack.pop(); t; t = stack.pop()) {
+      if (t._header.content) t.geometricError = 0;
+      else stack.push(...t.children);
+    }
+    this.crownCasters.set(trees, caster);
+  }
+
+  private showTrees(trees: Cesium3DTileset, show: boolean): void {
+    const caster = this.crownCasters.get(trees);
+    trees.show = show;
+    trees.shadows = caster ? ShadowMode.RECEIVE_ONLY : ShadowMode.ENABLED;
+    if (!caster) return;
+    caster.show = show && this.shadowsWanted;
+    caster.customShader = this.crownCasterShader;
+    caster.shadows = ShadowMode.CAST_ONLY;
   }
 
   /** Load the LoD2 tileset (analysis geometry); hidden until a mode needs it. */
@@ -642,7 +746,7 @@ export class ViewerAdapter {
   async addTreeModels(source: TilesetSource): Promise<void> {
     const tileset = await this.loadTileset(source);
     tileset.customShader = this.treeShader;
-    tileset.shadows = ShadowMode.ENABLED;
+    await this.addCrownCaster(tileset, source);
     this.treeModels = tileset;
     this.applyGeometry();
   }
@@ -935,13 +1039,12 @@ export class ViewerAdapter {
     const lod2Casts = lod2 !== null && this.shadowSource === "lod2";
     const splatsShown = this.splats !== null && this.splatView && !this.analysisView;
     for (const t of meshes) {
-      t.show = !this.analysisView && t === shownMesh;
+      t.show = !this.analysisView && t === shownMesh && !this.holdBase;
       t.shadows = lod2Casts ? ShadowMode.RECEIVE_ONLY : ShadowMode.ENABLED;
       if (this.splats && !t.clippingPlanes) t.clippingPlanes = cropHole(this.splats.crop);
       if (t.clippingPlanes) t.clippingPlanes.enabled = splatsShown;
       for (const c of this.companions.get(t) ?? []) {
-        c.tileset.show = t.show && (c.role !== "leaves" || this.leaves);
-        c.tileset.shadows = ShadowMode.ENABLED;
+        this.showTrees(c.tileset, t.show && (c.role !== "leaves" || this.leaves));
       }
     }
     // Trees that come with the shown mesh replace the crown casters and tree models everywhere.
@@ -977,7 +1080,7 @@ export class ViewerAdapter {
         lod2.shadows = ShadowMode.CAST_ONLY;
       }
     }
-    if (this.treeModels) this.treeModels.show = !meshTrees;
+    if (this.treeModels) this.showTrees(this.treeModels, !meshTrees);
     if (this.trees) {
       for (const [kind, t] of Object.entries(this.trees)) {
         if (!t) continue;
@@ -1002,9 +1105,10 @@ export class ViewerAdapter {
     this.viewer.scene.requestRender();
   }
 
-  private async loadTileset(source: TilesetSource): Promise<Cesium3DTileset> {
+  private async loadTileset(source: TilesetSource, show = true): Promise<Cesium3DTileset> {
     // With texture levels (bl-texture-lod) the cache decides how much detail a device keeps.
     const tileset = await Cesium3DTileset.fromUrl(source.url, {
+      show,
       maximumScreenSpaceError: this.tileSse * this.detail,
       cacheBytes: this.tileCacheBytes,
       maximumCacheOverflowBytes: this.tileCacheBytes / 2,
@@ -1024,6 +1128,9 @@ export class ViewerAdapter {
         ...Array.from({ length: 8 }, () => new Cartesian3()),
       ];
     }
+    this.viewer.scene.preUpdate.addEventListener(() => {
+      if (!tileset.isDestroyed()) capCoarsening(tileset);
+    });
     this.viewer.scene.primitives.add(tileset);
     return tileset;
   }
@@ -1090,6 +1197,7 @@ export class ViewerAdapter {
     return (
       this.tilesets.length > 0 &&
       this.pendingGeometry === 0 &&
+      !this.holdBase &&
       this.viewer.scene.globe.tilesLoaded &&
       [...this.tileLabels.keys()].every((t) => !t.show || t.tilesLoaded) &&
       (!this.splats?.tileset.show || this.splats.tileset.tilesLoaded)
@@ -1180,6 +1288,7 @@ export class ViewerAdapter {
     this.viewer.shadows = this.shadowsWanted && look.shadows;
     this.viewer.scene.shadowMap.darkness = look.shadowDarkness;
     this.casterShader.setUniform("u_bias", casterBias(this.lod2Bias, this.sun?.elevation ?? 45));
+    this.crownCasterShader.setUniform("u_bias", CROWN_BIAS_M);
     if (this.splats) {
       const sl = sunLook(this.sun?.elevation ?? 45, SPLAT_DIRECT_SCALE);
       this.splatShader.setUniform("u_ambient", new Cartesian3(...sl.ambient));
