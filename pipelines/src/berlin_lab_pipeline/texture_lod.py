@@ -178,8 +178,15 @@ def weld(verts, uvs, surface=None):
         rank[inverse.ravel()].reshape(-1, 3)
 
 
+def glb_triangles(path: Path) -> int:
+    data = path.read_bytes()
+    doc = json.loads(data[20:20 + int.from_bytes(data[12:16], "little")])
+    return sum(doc["accessors"][p["indices"]]["count"] // 3
+               for m in doc["meshes"] for p in m["primitives"])
+
+
 def export_cell(path: Path, verts, uvs, atlas, template, quality: int, meshopt: bool,
-                surface=None) -> dict:
+                surface=None, simplify_m: float = 0.0) -> dict:
     import trimesh
     from PIL import Image
 
@@ -200,16 +207,20 @@ def export_cell(path: Path, verts, uvs, atlas, template, quality: int, meshopt: 
         mesh.visual.vertex_attributes["color"] = rgba
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(mesh.export(file_type="glb", include_normals=False))
+    triangles = len(faces)
     if meshopt:
-        meshopt_compress(path)
+        meshopt_compress(path, simplify_m / float(np.ptp(verts, axis=0).max()))
+        if simplify_m > 0:
+            triangles = glb_triangles(path)
     return {"texture": [atlas.shape[1], atlas.shape[0]], "bytes": path.stat().st_size,
-            "triangles": len(faces)}
+            "triangles": triangles}
 
 
 def build(obj: Path, out: Path, levels: int = 4, leaf_scale: float = 1.0, pad: int = 4,
           quality: int = 88, meshopt: bool = False, name: str = "tileset",
           offset=(0.0, 0.0, 0.0), allow_ballpark: bool = False, near_obj: Path | None = None,
-          near_error: float = 4.0, trees_url: str | None = None) -> dict:
+          near_error: float = 4.0, trees_url: str | None = None,
+          simplify_px: float = 0.0) -> dict:
     import pyproj
     import trimesh
     from PIL import Image
@@ -278,8 +289,10 @@ def build(obj: Path, out: Path, levels: int = 4, leaf_scale: float = 1.0, pad: i
             surface = None
             if any(alpha[p[0]] != 255 for p in parts):
                 surface = np.concatenate([np.full(3 * len(p[1]), alpha[p[0]]) for p in parts])
+            # A level is replaced once its error covers SSE pixels, so this is what one shows.
+            slack = 0.0 if k == levels - 1 else simplify_px * error / SSE
             st = export_cell(out / name / uri, verts, uvs, atlas, template, quality, meshopt,
-                             surface)
+                             surface, slack)
             box, _ = enu_box([verts])
             tiles[(ix, iy)] = {
                 "boundingVolume": {"box": box},
@@ -296,6 +309,7 @@ def build(obj: Path, out: Path, levels: int = 4, leaf_scale: float = 1.0, pad: i
             "tiles": len(stats), "texture_px_max": max(max(s["texture"]) for s in stats),
             "texture_mpx_sum": round(sum(px) / 1e6, 2),
             "texture_mpx_mean": round(sum(px) / len(px) / 1e6, 2),
+            "triangles": sum(s["triangles"] for s in stats),
             "bytes_sum": sum(s["bytes"] for s in stats),
             "bytes_max": max(s["bytes"] for s in stats),
         })
@@ -330,7 +344,8 @@ def build(obj: Path, out: Path, levels: int = 4, leaf_scale: float = 1.0, pad: i
         "step": "texture_lod (B-054)",
         "input": {"file": obj.name, "sha256": _sha256(obj)},
         "parameters": {"levels": levels, "leaf_scale": leaf_scale, "pad": pad,
-                       "jpeg_quality": quality, "sse": SSE, "offset": list(offset)},
+                       "jpeg_quality": quality, "sse": SSE, "simplify_px": simplify_px,
+                       "offset": list(offset)},
         "near_input": {"file": near_obj.name, "sha256": _sha256(near_obj)} if near_obj else None,
         "source_textures": [list(img.shape[1::-1]) for img in images],
         "texel_cm_full_resolution": round(texel * 100, 2),
@@ -373,12 +388,15 @@ def main(argv: list[str] | None = None) -> None:
                    help="tree tileset (bl-tree-lod) to load with this tile, relative URL")
     p.add_argument("--meshopt", action="store_true",
                    help="compress geometry with EXT_meshopt_compression (needs npm ci)")
+    p.add_argument("--simplify-px", type=float, default=0.0,
+                   help="drop triangles of the coarser levels while the surface moves by less "
+                        "than this many pixels (0.5 is not visible; needs --meshopt)")
     p.add_argument("--allow-ballpark", action="store_true",
                    help="tests only: accept the transformation without geoid grid")
     a = p.parse_args(argv)
     m = build(a.obj, a.out, a.levels, a.leaf_scale, a.pad, a.quality, a.meshopt, a.name,
               tuple(a.offset), a.allow_ballpark, a.near_obj, a.near_error,
-              a.trees_url)
+              a.trees_url, a.simplify_px)
     print(json.dumps({k: m[k] for k in ("texel_cm_full_resolution", "seconds", "output")},
                      indent=2))
 

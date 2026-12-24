@@ -105,8 +105,12 @@ def downscale_textures(geoms, max_size: int, quality: int = 90) -> list[dict]:
     return report
 
 
-def meshopt_compress(glb: Path) -> str:
-    """Compress a GLB in place with glTF Transform; returns the tool version."""
+def meshopt_compress(glb: Path, simplify: float = 0.0) -> str:
+    """Compress a GLB in place with glTF Transform; returns the tool version.
+
+    ``simplify`` first drops triangles as long as the surface moves by less than this fraction
+    of the longest side. Outer borders stay, so neighbouring tiles still meet.
+    """
     from berlin_lab_pipeline import REPO_ROOT
 
     npx = shutil.which("npx")
@@ -116,6 +120,11 @@ def meshopt_compress(glb: Path) -> str:
     version = subprocess.run([*cmd, "--version"], cwd=REPO_ROOT, check=True,
                              capture_output=True, text=True).stdout.strip()
     tmp = glb.with_name(glb.stem + ".meshopt.glb")
+    if simplify > 0:
+        subprocess.run([*cmd, "simplify", str(glb), str(tmp), "--ratio", "0", "--error",
+                        f"{simplify:.8f}", "--lock-border", "true"], cwd=REPO_ROOT, check=True,
+                       capture_output=True, text=True)
+        tmp.replace(glb)
     subprocess.run([*cmd, "meshopt", str(glb), str(tmp)], cwd=REPO_ROOT, check=True,
                    capture_output=True, text=True)
     tmp.replace(glb)

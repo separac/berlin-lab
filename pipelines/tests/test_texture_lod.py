@@ -2,8 +2,10 @@ import json
 
 import numpy as np
 import pytest
+import trimesh
 
-from berlin_lab_pipeline.texture_lod import build, shelf_pack, uv_islands
+from berlin_lab_pipeline import REPO_ROOT
+from berlin_lab_pipeline.texture_lod import build, glb_triangles, shelf_pack, uv_islands
 
 
 def test_shelf_pack_has_no_overlaps():
@@ -77,3 +79,20 @@ def test_weld_shares_corners_and_keeps_every_triangle():
     uvs[3:] += 0.25
     assert len(weld(quad, uvs)[0]) == 6
     assert len(weld(quad, quad[:, :2], np.array([0, 0, 0, 128, 128, 128]))[0]) == 6
+
+
+@pytest.mark.skipif(not (REPO_ROOT / "node_modules/.bin/gltf-transform").exists(),
+                    reason="needs npm ci")
+def test_simplify_drops_flat_triangles_and_keeps_the_outline(tmp_path):
+    from berlin_lab_pipeline.convert_obj import meshopt_compress
+
+    x, y = np.meshgrid(np.arange(21.0), np.arange(21.0))
+    v = np.column_stack([x.ravel(), np.zeros(441), y.ravel()])
+    a = (np.arange(20)[:, None] * 21 + np.arange(20)).ravel()
+    f = np.concatenate([np.column_stack([a, a + 1, a + 22]), np.column_stack([a, a + 22, a + 21])])
+    glb = tmp_path / "flat.glb"
+    glb.write_bytes(trimesh.Trimesh(v, f, process=False).export(file_type="glb"))
+    assert glb_triangles(glb) == 800
+    meshopt_compress(glb, simplify=0.001)
+    # The 80 border points stay so that neighbours still meet; the inside goes.
+    assert 78 <= glb_triangles(glb) < 200

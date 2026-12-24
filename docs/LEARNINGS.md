@@ -145,6 +145,7 @@ Die gemeinsame Lehre: **Bildraum-KI auf schlechter Vorlage stößt an eine harte
 - **Verstärkung nie je Farbkanal begrenzen.** Der violette Stich im entschatteten Fotomesh, den wir für Restlicht hielten, war eine Kappung bei 4,0: Rot und Grün stießen an, Blau nicht (B-087).
 - **Cesiums Schattendurchgang führt den Fragmentcode undurchsichtiger Modelle nicht aus**, außer sie werden beschnitten. Über diesen Haken bekommen Baumkronen Lücken im Schatten; die Lücken müssen der Sonnenrichtung folgen, sonst schließt die Rückseite der Krone sie wieder (B-086).
 - **Der Himmel rechnet mit Lichtstärke 50, `czm_computeAtmosphereColor` mit 10.** Wer den Boden in den Horizont übergehen lässt, braucht den Faktor 5, sonst bleibt eine dunkle Linie.
+- **Neue Darstellung immer gegen das Speicherbudget messen.** Die gemessenen Fassaden sahen gut aus, lagen aber mit 817 MB über dem Budget; Cesium hätte die Stadt dann vergröbert. Volle Texturauflösung war der Grund und nicht zu sehen (B-088).
 - Im Cloud-Container brauchen Delighting (bis 8,5 GB, seit B-087 weniger) und mehrere Browser zusammen zu viel Speicher. Neben einem Stapellauf nur einen Browser starten.
 
 ## Offene Fragen und mögliche spätere Wege

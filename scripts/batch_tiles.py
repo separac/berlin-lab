@@ -72,7 +72,8 @@ def build_facades(a, tile: str, obj: Path, delit: Path, tdir: Path, st: dict, lo
     st["facades_lod_s"] = run(["bl-texture-lod", str(clean / obj.name),
                                "--near-obj", str(walls_obj), "--out", str(tdir),
                                "--name", "tileset-facades", "--meshopt",
-                               "--levels", str(a.levels), "--quality", str(a.quality)], log)
+                               "--levels", str(a.levels), "--quality", str(a.quality),
+                               "--leaf-scale", str(a.facade_scale), "--simplify-px", "0.5"], log)
     m = json.loads((walls / "facades-manifest.json").read_text())
     st["facades"] = {k: m[k] for k in ("walls_scanned", "walls_rebuilt", "windows")}
 
@@ -114,6 +115,8 @@ def main() -> None:
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--levels", type=int, default=3)
     p.add_argument("--leaf-scale", type=float, default=0.5)
+    p.add_argument("--facade-scale", type=float, default=0.6,
+                   help="like --leaf-scale for the facade tiles (1.0 doubles the GPU memory)")
     p.add_argument("--quality", type=int, default=88, help="JPEG quality of texture levels")
     p.add_argument("--facades", action="store_true",
                    help="also write tileset-facades.json (needs --trees and --gml)")
