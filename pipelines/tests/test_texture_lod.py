@@ -63,3 +63,17 @@ def test_artifact_tiles_inline_the_binary(cube_dir, tmp_path):
     assert doc["buffers"][0]["uri"].startswith("data:application/octet-stream;base64,")
     scene = trimesh.load(tmp_path / "art" / uri, file_type="gltf", force="scene")
     assert sum(len(g.faces) for g in scene.geometry.values()) == 12
+
+
+def test_weld_shares_corners_and_keeps_every_triangle():
+    from berlin_lab_pipeline.texture_lod import weld
+
+    quad = np.array([[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 0, 0], [1, 1, 0], [0, 1, 0]], float)
+    uvs = quad[:, :2].copy()
+    v, uv, mark, faces = weld(quad, uvs, np.zeros(6, np.uint8))
+    assert len(v) == 4 and len(mark) == 4
+    assert np.allclose(v[faces.ravel()], quad) and np.allclose(uv[faces.ravel()], uvs)
+    # a texture seam or another surface keeps its own corner
+    uvs[3:] += 0.25
+    assert len(weld(quad, uvs)[0]) == 6
+    assert len(weld(quad, quad[:, :2], np.array([0, 0, 0, 128, 128, 128]))[0]) == 6

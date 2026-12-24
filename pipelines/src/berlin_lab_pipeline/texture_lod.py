@@ -159,6 +159,25 @@ def build_cell(parts, images_k, pad: int):
     return np.vstack(verts), np.vstack(uvs), atlas
 
 
+def weld(verts, uvs, surface=None):
+    """Share corners with the same place (0.1 mm), texture point and surface mark.
+
+    The atlas step gives every triangle its own three corners; most of them are equal to a
+    neighbour's. Shared corners halve the compressed geometry without moving anything."""
+    key = np.column_stack([np.round(np.asarray(verts) * 1e4), np.round(np.asarray(uvs) * 2**20),
+                           np.zeros(len(verts)) if surface is None else surface]).astype(np.int64)
+    key = np.ascontiguousarray(key)
+    rows = key.view(np.dtype((np.void, key.dtype.itemsize * key.shape[1]))).ravel()
+    _, first, inverse = np.unique(rows, return_index=True, return_inverse=True)
+    # keep the original order of first use, good for the vertex cache
+    order = np.argsort(first)
+    rank = np.empty(len(order), np.int64)
+    rank[order] = np.arange(len(order))
+    first = first[order]
+    return verts[first], uvs[first], None if surface is None else surface[first], \
+        rank[inverse.ravel()].reshape(-1, 3)
+
+
 def export_cell(path: Path, verts, uvs, atlas, template, quality: int, meshopt: bool,
                 surface=None) -> dict:
     import trimesh
@@ -171,7 +190,7 @@ def export_cell(path: Path, verts, uvs, atlas, template, quality: int, meshopt: 
     img.load()
     material = template.copy()
     material.baseColorTexture = img
-    faces = np.arange(len(verts)).reshape(-1, 3)
+    verts, uvs, surface, faces = weld(np.asarray(verts), np.asarray(uvs), surface)
     mesh = trimesh.Trimesh(verts, faces, process=False,
                            visual=trimesh.visual.TextureVisuals(uv=uvs, material=material))
     if surface is not None:

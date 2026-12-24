@@ -1383,7 +1383,7 @@
   "tiles": {
     "delit_bytes": 57818729,
     "facades_bytes": 57729826,
-    "trees_near_bytes": 4558880,
+    "trees_near_bytes": 7215664,
     "trees_far_bytes": 203928,
     "levels": 3,
     "finest_texel_cm": 10,
@@ -1397,6 +1397,20 @@
       "facade_texture_cm": 5,
       "jpeg_gpu_mb_all_refined_sse6": 809,
       "effect": "above the tile cache, Cesium raised the error until nothing refined"
+    },
+    "facades_welded_bytes": 32566092,
+    "weld_check": "screenshot 'block' before and after identical, 0 of 640000 pixels differ",
+    "trees_note": "B-081: crown core plus 260 leaf cards, before 4558880 bytes with 120 cards",
+    "first_load_mb": {
+      "phone_profile": {
+        "before": 47.4,
+        "after": 23.5
+      },
+      "desktop_1280x720": {
+        "before": 89.6,
+        "after": 49.9
+      },
+      "note": "tiles as glTF JSON for the artifact, a third larger than GLB; Chromium with SwiftShader"
     }
   },
   "machine": "cloud container, 4 vCPU, no GPU",
