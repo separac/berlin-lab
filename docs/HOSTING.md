@@ -63,3 +63,30 @@ Wandelt einen fertigen Kachelordner in einen neuen Ordner um (gröbere Stufen ET
 
 Die Übersichtsstufen (oben) danach auf dem neuen Ordner bauen. Im Viewer vergleicht `&alt=ktx2:tiles/innenstadt-ktx2/tileset-delit.json` beide Stände per A/B.
 
+
+## Innenstadt mit gemessenen Fassaden neu rechnen (B-079 bis B-091)
+
+Die Kacheln, die heute in R2 liegen, haben weder gemessene Fassaden noch Wasser noch die korrigierten Farben (B-087). Der Lauf erzeugt neue Ordner und ein neues Präfix und lässt die heutigen Kacheln unberührt. Zuerst zehn Kacheln in Mitte, dann alle: Jeder Schritt überspringt, was schon fertig ist.
+
+```bash
+D=~/berlin-lab-data; T=$D/tiles
+BBOX="390858.4 5819629.6 392778.4 5820397.6"        # Mitte, zehn Kacheln; für die Innenstadt der größere Rahmen
+GML=$(ls $D/raw/lod2/LoD2_33_*.xml)                  # CityGML des Rahmens plus Rand
+TILES="3908_58196_-002 3912_58196_-002 3916_58196_-002 3919_58196_-002 3923_58196_-002 \
+       3908_58200_-002 3912_58200_-002 3916_58200_-002 3919_58200_-002 3923_58200_-002"
+
+bl-tree-lod --bbox $BBOX --lod2 $GML --data-dir $D --out $T/innenstadt-baeume-2 --near-budget 5000000 --meshopt
+bl-water area --bbox $BBOX --data-dir $D --out $T/innenstadt-wasser
+python scripts/batch_tiles.py $TILES --data-dir $D --out $T/innenstadt-fassaden \
+  --facades --trees $T/innenstadt-baeume-2 --gml $GML --water $T/innenstadt-wasser
+for i in 0 1 2 3; do node scripts/ktx2_tiles.mjs $T/innenstadt-fassaden $T/innenstadt-fassaden-ktx2 --shard $i/4 --resume & done; wait
+node scripts/hlod_overview.mjs $T/innenstadt-fassaden-ktx2 --name tileset-facades --out tileset-facades-overview
+```
+
+- **Baumordner mit hochladen:** Die Fassadenkacheln haben keine Baumklumpen mehr und nennen ihre Baummodelle mit relativem Pfad (`extras.companions`). `innenstadt-baeume-2` muss deshalb in R2 neben `innenstadt-fassaden-ktx2` liegen und genauso heißen.
+- **Alte Zwischenstände:** Liegen in `raw/mesh/tum-delit` noch entschattete Kacheln von vor dem 2026-12-24, übernimmt der Lauf sie samt Blaustich. Dann diesen Ordner vorher umbenennen.
+- **Dauer (Schätzung):** rund 4,5 min je Kachel für die Pipeline und 1,5 min für KTX2, gemessen auf vier Cloud-Kernen. Zehn Kacheln brauchen danach etwa eine Stunde, 207 Kacheln etwa 21 Stunden. Auf dem Mac mini nicht gemessen. Nicht zwei Läufe gleichzeitig starten, das Entschatten braucht bis 9,4 GB.
+- **Speicher in R2 (Schätzung):** Die Museumsinsel-Kachel belegt als KTX2 35 MB (Grafikspeicher 166 → 42 MB), 207 Kacheln also grob 7 GB. Zusammen mit den heutigen Ordnern kann das über die freien 10 GB gehen. Vorher im Dashboard nachsehen.
+- **Freigabe:** Hochladen und Umstellen von `build:pages` macht erst der nächste Schritt, nach dem Blick auf die lokalen Kacheln und der Messung der Bildrate auf iPhone und Mac.
+
+Lokal ansehen: `?tiles=heute:/tiles/innenstadt-fassaden-ktx2/tileset-delit.json&facades=facades:/tiles/innenstadt-fassaden-ktx2/tileset-facades-overview.json&lod2=lod2:/tiles/innenstadt-lod2/tileset.json&basemap=0`.

@@ -163,4 +163,4 @@ Laubschatten (B-086), Farben ohne Blaustich (B-087), halber Speicher (B-088),
 günstigere Schattenwerfer (B-089) und ein Dunstband am Horizont (B-090).
 
 **Gate:** Bildrate auf iPhone und Mac mini nicht schlechter als mit den heutigen Kacheln
-(offen), eine zweite Gegend geprüft (erledigt: zehn Kacheln in Mitte). Dann Stapellauf Innenstadt mit `--facades` und KTX2.
+(offen), eine zweite Gegend geprüft (erledigt: zehn Kacheln in Mitte). Dann Stapellauf Innenstadt mit `--facades` und KTX2 (B-091).

@@ -391,8 +391,12 @@ if (blockTiles.length > 1) {
   root = b;
 }
 
+// Facade tiles name their tree models in extras.companions of the batch root; the paths stay valid here.
+const batchRoot = JSON.parse(await readFile(join(dir, `${name}.json`), "utf8").catch(() => "{}"));
+
 const tileset = {
   asset: { version: "1.1", generator: "berlin-lab hlod_overview" },
+  ...(batchRoot.extras ? { extras: batchRoot.extras } : {}),
   // Below this tileset error Cesium draws nothing at all, so keep the whole area visible from far away.
   geometricError: Math.max(root.geometricError * 4, all.radius * 4),
   root,

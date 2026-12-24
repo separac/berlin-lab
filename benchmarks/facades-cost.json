@@ -76,5 +76,18 @@
    "after": 466
   },
   "image": "identical, compared pixel by pixel in one view"
+ },
+ "ktx2_one_tile": {
+  "tile": "3912_58200_-002",
+  "mode": "mixed",
+  "gpu_mb": {
+   "jpeg": 166.1,
+   "ktx2": 41.6
+  },
+  "disk_mb": {
+   "jpeg": 12.2,
+   "ktx2": 35.9
+  },
+  "seconds_4_processes": 88
  }
 }
