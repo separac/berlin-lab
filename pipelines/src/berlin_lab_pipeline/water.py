@@ -405,8 +405,8 @@ def build_tile(obj: Path, water: Path, out: Path) -> dict:
         f = tile.faces[tile.material == i]
         tri, uv, gone = take_out(tile.vertices[f], tile.uv[f], area, z["z"], grid, mask, level)
         removed += gone
-        if not (out / Path(tex).name).exists():
-            shutil.copyfile(obj.parent / tex, out / Path(tex).name)
+        # Always: after a new bl-facades run an old atlas would not match the new coordinates.
+        shutil.copyfile(obj.parent / tex, out / Path(tex).name)
         parts.append((name, tri, uv, Path(tex).name))
     meet_mesh(area, np.concatenate([p[1] for p in parts]))
     surface, quay, quay_uv = surfaces(area, box)

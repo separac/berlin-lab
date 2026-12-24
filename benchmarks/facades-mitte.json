@@ -174,5 +174,28 @@
    "facades_s": 102.7,
    "tile_mb": 27.2
   }
- ]
+ ],
+ "tall_windows_rule": {
+  "date": "2026-12-24",
+  "tiles_rerun": {
+   "3908_58196_-002": {
+    "walls_rebuilt": 109,
+    "measured": 1654
+   },
+   "3912_58196_-002": {
+    "walls_rebuilt": 61,
+    "measured": 1601
+   },
+   "3908_58200_-002": {
+    "walls_rebuilt": 106,
+    "measured": 1779
+   },
+   "3912_58200_-002": {
+    "walls_rebuilt": 88,
+    "measured": 1941
+   }
+  },
+  "note": "join_tall(); the other six tiles and the totals above are from before this rule",
+  "still_wrong": "end walls with pilasters (Unter den Linden) get windows on the pilasters"
+ }
 }
