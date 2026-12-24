@@ -31,20 +31,24 @@ import {
   Cartographic,
   Color,
   CustomShader,
+  CylinderGeometry,
   DirectionalLight,
   Entity,
+  GeometryInstance,
   HeadingPitchRange,
   ImageryLayer,
   JulianDate,
   KeyboardEventModifier,
   LightingModel,
   Material,
+  MaterialAppearance,
   Math as CesiumMath,
   Matrix3,
   Matrix4,
   OpenStreetMapImageryProvider,
   PixelDatatype,
   PixelFormat,
+  Primitive,
   ScreenSpaceEventHandler,
   ScreenSpaceEventType,
   ShadowMap,
@@ -203,43 +207,39 @@ const HAZE_RANGE_M = 9000;
 /** The empty ground melts into the horizon sooner, so its edge does not cut the sky. */
 const GROUND_HAZE_RANGE_M = 1800;
 
+/** Distance of the haze band, metres: beyond every tile, but in front of the horizon (36 km at 100 m). */
+const HAZE_BAND_RADIUS_M = 25_000;
+
 /**
  * Ground without a base map: a matt plane in the light of the hour that dissolves into the
- * haze, instead of a black disc under the city. Far out it takes the colour that Cesium's
- * SkyAtmosphere draws just above the horizon in the same direction (its formula, five samples),
- * otherwise a hard line separates warm haze from blue sky in the evening.
+ * haze, instead of a black disc under the city.
  */
 const GROUND_GLSL = `
-vec3 skyAtHorizon(vec3 toGround) {
-  vec3 up = normalize(czm_viewerPositionWC);
-  vec3 dir = normalize(toGround - dot(toGround, up) * up + 0.002 * length(toGround) * up);
-  czm_ray ray = czm_ray(czm_viewerPositionWC, dir);
-  float inner = length(czm_viewerPositionWC) - czm_eyeHeight
-    - (czm_ellipsoidRadii.x - czm_ellipsoidRadii.z) / 4.0;
-  vec3 rayleigh;
-  vec3 mie;
-  float opacity;
-  czm_computeScattering(ray, 1.5e6, czm_lightDirectionWC, inner, rayleigh, mie, opacity);
-  // SkyAtmosphere shines with 50, the scene's atmosphere behind this function with 10.
-  vec3 sky = 5.0 * czm_computeAtmosphereColor(ray, czm_lightDirectionWC, rayleigh, mie, 1.0).rgb;
-  sky = czm_inverseGamma(czm_pbrNeutralTonemapping(sky));
-  // Its dome dims with the sun's height at the point where the ray leaves the atmosphere.
-  vec3 dome = normalize(czm_viewerPositionWC + 1.4e6 * dir);
-  float alpha = sqrt(clamp(dot(dome, czm_lightDirectionWC), 0.0, 1.0));
-  return sky * mix(sky.b, 1.0, alpha);
-}
-
 czm_material czm_getMaterial(czm_materialInput materialInput) {
   czm_material material = czm_getDefaultMaterial(materialInput);
-  float range = length(materialInput.positionToEyeEC);
-  float f = 1.0 - exp(-range * haze.w);
+  float f = 1.0 - exp(-length(materialInput.positionToEyeEC) * haze.w);
   material.diffuse = mix(ground.rgb, haze.rgb, f);
-  float far = smoothstep(700.0, 7000.0, range);
-  if (far > 0.0) {
-    vec3 toGround = czm_inverseViewRotation * -materialInput.positionToEyeEC;
-    material.diffuse = mix(material.diffuse, skyAtHorizon(toGround), far);
-  }
   material.alpha = 1.0;
+  return material;
+}
+`;
+
+/**
+ * The same haze in front of the sky: opaque at the horizon, thinning out above it. Without it
+ * a hard line separates the ground from Cesium's sky, which turns nearly black at the horizon
+ * opposite a low sun. The sun itself shines through.
+ */
+const HAZE_BAND_GLSL = `
+czm_material czm_getMaterial(czm_materialInput materialInput) {
+  czm_material material = czm_getDefaultMaterial(materialInput);
+  vec3 dir = normalize(czm_inverseViewRotation * -materialInput.positionToEyeEC);
+  float elevation = asin(clamp(dot(dir, normalize(czm_viewerPositionWC)), -1.0, 1.0));
+  float dip = sqrt(2.0 * max(czm_eyeHeight, 0.0) / czm_ellipsoidRadii.x);
+  float above = max(elevation + dip, 0.0);
+  material.diffuse = haze.rgb;
+  material.alpha = exp(-above * above / (0.07 * 0.07)) * 0.6 + exp(-above / 0.06) * 0.4;
+  float glow = pow(max(dot(dir, czm_lightDirectionWC), 0.0), 250.0);
+  material.alpha *= 1.0 - 0.9 * glow * smoothstep(0.0, 0.03, above);
   return material;
 }
 `;
@@ -572,6 +572,11 @@ export class ViewerAdapter {
     },
   });
 
+  private hazeBand = new Material({
+    translucent: true,
+    fabric: { uniforms: { haze: new Color() }, source: HAZE_BAND_GLSL },
+  });
+
   private treeShader = new CustomShader({
     lightingModel: LightingModel.UNLIT,
     uniforms: {
@@ -665,6 +670,7 @@ export class ViewerAdapter {
       Cartesian3.fromDegrees(MUSEUMSINSEL.longitude, MUSEUMSINSEL.latitude, MUSEUMSINSEL.elevation),
     );
     this.enuRotation = Matrix4.getMatrix3(m4, new Matrix3());
+    if (!opts.basemap) this.addHazeBand(m4);
     this.tileCacheBytes = opts.tileCacheMb * 1024 * 1024;
     this.tileSse = opts.tileSse ?? 16;
     this.setAdaptive(opts.adaptive ?? false);
@@ -688,6 +694,31 @@ export class ViewerAdapter {
       heading: 0,
       pitch: -35,
     });
+  }
+
+  private addHazeBand(modelMatrix: Matrix4): void {
+    this.viewer.scene.primitives.add(
+      new Primitive({
+        geometryInstances: new GeometryInstance({
+          geometry: new CylinderGeometry({
+            length: HAZE_BAND_RADIUS_M,
+            topRadius: HAZE_BAND_RADIUS_M,
+            bottomRadius: HAZE_BAND_RADIUS_M,
+            vertexFormat: MaterialAppearance.MaterialSupport.BASIC.vertexFormat,
+          }),
+          modelMatrix,
+        }),
+        appearance: new MaterialAppearance({
+          material: this.hazeBand,
+          flat: true,
+          translucent: true,
+          materialSupport: MaterialAppearance.MaterialSupport.BASIC,
+        }),
+        asynchronous: false,
+        allowPicking: false,
+        shadows: ShadowMode.DISABLED,
+      }),
+    );
   }
 
   /** The view starts with an alternative: the base stays hidden, so its tiles are not fetched too. */
@@ -1494,6 +1525,7 @@ export class ViewerAdapter {
     const [r, gr, b] = look.ambient.map((a, i) => 0.42 * a + 0.12 * look.sun[i]);
     g.ground = new Color(r, gr, b, 1);
     g.haze = new Color(...look.haze, 1 / GROUND_HAZE_RANGE_M);
+    (this.hazeBand.uniforms as { haze: Color }).haze = new Color(...look.haze, 1);
     this.viewer.shadows = this.shadowsWanted && look.shadows;
     this.viewer.scene.shadowMap.darkness = look.shadowDarkness;
     this.casterShader.setUniform("u_bias", casterBias(this.lod2Bias, this.sun?.elevation ?? 45));

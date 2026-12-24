@@ -159,8 +159,8 @@ Gate nicht; keine flächige Erzeugung.
 
 **Aufgaben:** B-079 (D-046), aufbauend auf B-078; dazu Bäume (B-081), Kachelgröße (B-083),
 der Sonnentipp in jedem Gebiet (B-084), das Wasser (B-085),
-Laubschatten (B-086), Farben ohne Blaustich (B-087), halber Speicher (B-088)
-und günstigere Schattenwerfer (B-089).
+Laubschatten (B-086), Farben ohne Blaustich (B-087), halber Speicher (B-088),
+günstigere Schattenwerfer (B-089) und ein Dunstband am Horizont (B-090).
 
 **Gate:** Bildrate auf iPhone und Mac mini nicht schlechter als mit den heutigen Kacheln
 (offen), eine zweite Gegend geprüft (erledigt: zehn Kacheln in Mitte). Dann Stapellauf Innenstadt mit `--facades` und KTX2.
