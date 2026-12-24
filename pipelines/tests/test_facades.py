@@ -9,8 +9,9 @@ from berlin_lab_pipeline import facades as fc
 from berlin_lab_pipeline import tree_clean as tc
 
 
-def painted_wall(width=16.0, height=14.0, rows=(2.0, 5.5, 9.0), cols=(2.0, 5.0, 8.0, 11.0, 14.0)):
-    """Plaster wall with dark windows (1.1 x 1.7 m) whose centres are known."""
+def painted_wall(width=16.0, height=14.0, rows=(2.0, 5.5, 9.0), cols=(2.0, 5.0, 8.0, 11.0, 14.0),
+                 half=0.55):
+    """Plaster wall with dark windows (1.1 x 1.7 m by default) whose centres are known."""
     ring = np.array([[0, 0], [width, 0], [width, height], [0, height]], float)
     w = fc.Wall("b", 0, np.zeros(3), np.array([1.0, 0, 0]), np.array([0, -1.0, 0]), [ring])
     h, n = round(height / fc.RES), round(width / fc.RES)
@@ -18,7 +19,7 @@ def painted_wall(width=16.0, height=14.0, rows=(2.0, 5.5, 9.0), cols=(2.0, 5.0, 
     for z in rows:
         for s in cols:
             r0, r1 = (int((height - z - k * 0.85) / fc.RES) for k in (1, -1))
-            c0, c1 = (int((s + k * 0.55) / fc.RES) for k in (-1, 1))
+            c0, c1 = (int((s + k * half) / fc.RES) for k in (-1, 1))
             rgb[r0:r1, c0:c1] = 60
     w.rgb = rgb.clip(0, 255).astype(np.uint8)
     w.relief = np.full((h, n), 0.3, np.float32)
@@ -37,6 +38,19 @@ def test_finds_every_painted_window_and_nothing_else():
         assert 0.8 < q["w"] < 1.5 and 1.3 < q["h"] < 2.2
     assert fc.trustworthy(d)
     assert not d["bays"] and not d["balconies"]
+
+
+def test_wide_windows_get_their_real_size_and_place():
+    # Wider than any box of the first search (1.8 m).
+    w = painted_wall(width=20.0, cols=(2.5, 7.5, 12.5, 17.5), half=1.2)
+    fc.settle(w)
+    first = fc.detect_windows(w)
+    assert max(q["w"] for q in first) <= 1.8
+    got = fc.refine(w, first)
+    assert len(got) == 12
+    for q in got:
+        assert min(abs(q["s"] - s) for s in (2.5, 7.5, 12.5, 17.5)) < 0.15
+        assert q["w"] == pytest.approx(2.4, abs=0.25) and q["h"] == pytest.approx(1.7, abs=0.25)
 
 
 def test_blank_wall_is_left_alone():

@@ -132,6 +132,17 @@ Die gemeinsame Lehre: **Bildraum-KI auf schlechter Vorlage stößt an eine harte
 - Varianten für Blöcke als Aufsatz mit `extras.clipPolygon` liefern statt als ganze Kachelkopie. `bl-convert --meshopt` verkleinert stark (TRELLIS-Kachel von 15 auf 5,9 MB).
 - Das JS-Bundle nur aus dem gemergten main bauen, wenn mehrere Threads am selben Artefakt arbeiten.
 
+### Nacht vom 23. auf den 24. Dezember 2026
+
+- **Der Median einer Fensterreihe ist schärfer als jedes einzelne Fenster.** Ein Fenster ist im Fotomesh nur rund zehn unscharfe Pixel breit. Legt man alle Fenster eines Geschosses übereinander, treten die Kanten klar hervor. Damit stimmen Lage und Größe auch bei Fenstern über 1,8 m Breite, und eine um 0,8 m falsch gemessene Reihe rückte von selbst an ihren Platz (`refine()` in `facades.py`).
+- **Rundbögen lassen sich so nicht erkennen.** Zwei Regeln auf demselben Medianbild fanden in drei Kacheln 29 „Bögen“, davon war einer echt. Die Unschärfe rundet alle Ecken. Verworfen; Bogenfenster werden eckig oder die Wand bleibt Fotomesh.
+- **Monumente brauchen eine Ablehnungsregel, keine bessere Erkennung.** Säulenhallen wurden zu glatten Wänden. Wie weit das Fotomesh von „glatte Wand mit diesen Fenstern“ abweicht, trennt sie gut von Wohnhäusern (`flatness()`).
+- **Cesium zeichnet bei Speichermangel irgendwann nichts mehr**, weil es den erlaubten Bildfehler ohne Obergrenze erhöht (B-082). Eigene Grenze setzen.
+- **`czm_view` gehört im Schattendurchgang der Lichtkamera.** Alles, was dort mit der Sonnenrichtung rechnet, muss im Weltraum rechnen (B-080).
+- **Ecken teilen spart 44 % je Kachel ohne einen geänderten Pixel** (B-083). Vor jeder neuen Kompression nachsehen, ob die Geometrie überhaupt indiziert ist.
+- **Cesiums Kommentarfilter stürzt bei einzeiligen `/** */`-Kommentaren in GLSL ab.** Betroffene Kacheln verschwinden ohne klare Meldung.
+- Im Cloud-Container brauchen Delighting (bis 8,5 GB) und mehrere Browser zusammen zu viel Speicher. Neben einem Stapellauf nur einen Browser starten.
+
 ## Offene Fragen und mögliche spätere Wege
 
 - **Mesh 2025 aus dem Downloadportal:** Ist es schärfer als der TUM-Spiegel? Das ist die wichtigste offene Datenfrage (R-007).

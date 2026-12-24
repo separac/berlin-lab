@@ -1346,6 +1346,25 @@
           ]
         ]
       }
+    },
+    "with_refine_2026_12_24": {
+      "change": "refine(): size and place per floor from the median picture of all its windows",
+      "tuning_facades": {
+        "true_positive": 104,
+        "false_positive": 2,
+        "false_negative": 6,
+        "precision": 0.981,
+        "recall": 0.945
+      },
+      "test_facades": {
+        "true_positive": 131,
+        "false_positive": 0,
+        "false_negative": 7,
+        "precision": 1.0,
+        "recall": 0.949,
+        "note": "not used to tune refine(), but the earlier result on them was known; the row that looked mislabelled was a detection 0.8 m too high"
+      },
+      "failed_attempt": "round arches from the same median picture: 29 floors flagged in three tiles, one real; dropped"
     }
   },
   "tile_run": {

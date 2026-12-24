@@ -340,6 +340,103 @@ def detect_windows(wall: Wall, threshold: float = 0.075) -> list[dict]:
     return out
 
 
+REACH = 16  # cells around a window centre that ``refine`` looks at
+
+
+def _patches(e: np.ndarray, good: np.ndarray, at: list[tuple[int, int]]) -> np.ndarray:
+    """Median picture of equal windows; unreadable cells do not vote."""
+    k = REACH
+    src = np.pad(np.where(good, e, np.nan), k, constant_values=np.nan)
+    stack = np.stack([src[r: r + 2 * k, c: c + 2 * k] for r, c in at])
+    votes = np.isfinite(stack).sum(axis=0)
+    mid = np.zeros(stack.shape[1:])
+    enough = votes >= max(2, len(at) // 3)
+    mid[enough] = np.nanmedian(stack[:, enough], axis=0)
+    return np.where(enough, mid, np.nan)
+
+
+def _best_box(p: np.ndarray, start: tuple[int, int, int, int], reach: tuple[int, int]):
+    """Box (left, right, top, bottom) in patch cells that stands out most from its surroundings.
+
+    Same measure as the detection, but every edge moves on its own, so wide windows and
+    windows beside the detected centre fit too. ``reach`` is the free space sideways and in
+    height before the neighbouring window begins.
+    """
+    k = REACH
+    t = np.pad(np.nan_to_num(p), ((1, 0), (1, 0))).cumsum(0).cumsum(1)
+    n = np.pad(np.isfinite(p).astype(float), ((1, 0), (1, 0))).cumsum(0).cumsum(1)
+
+    def mean(r0, r1, c0, c1):
+        r0, r1, c0, c1 = (np.clip(x, 0, 2 * k) for x in (r0, r1, c0, c1))
+        a = [q[r1, c1] - q[r0, c1] - q[r1, c0] + q[r0, c0] for q in (t, n)]
+        return a[0] / np.maximum(a[1], 1)
+
+    def score(a, c, b, d):
+        box = mean(b, d, a, c)
+        side = box - np.maximum(mean(b, d, a - 3, a), mean(b, d, c, c + 3))
+        ends = box - np.minimum(mean(b - 2, b, a, c), mean(d, d + 2, a, c))
+        return (0.8 * side + 0.2 * ends) * ((c - a) * (d - b)) ** 0.35
+
+    mx, my = reach
+    a, c, b, d = (x.ravel() for x in np.meshgrid(
+        np.arange(k - mx, k - 2), np.arange(k + 3, k + mx + 1),
+        np.arange(k - my, k - 3), np.arange(k + 4, k + my + 1), indexing="ij"))
+    ok = (c - a >= 7) & (d - b >= 10) & (d - b >= 0.6 * (c - a)) & (d - b <= 32) & (c - a <= 30)
+    a, c, b, d = a[ok], c[ok], b[ok], d[ok]
+    if not len(a):
+        return start, False
+    q = score(a, c, b, d)
+    i = int(np.argmax(q))
+    # The detected box stays unless another one is clearly better.
+    if q[i] < 1.08 * score(*(np.array([x]) for x in start))[0]:
+        return start, False
+    return (int(a[i]), int(c[i]), int(b[i]), int(d[i])), True
+
+
+def refine(wall: Wall, windows: list[dict]) -> list[dict]:
+    """Measure window size and position per floor on the median of all its windows.
+
+    One window is ten blurred pixels wide; the median of a whole row shows its edges clearly.
+    """
+    rgb, good = _shrink(wall.rgb.astype(np.float32)), readable(_shrink(wall.relief))
+    e = contrast_map(rgb, good)
+    sums = _Sums(e)
+    s0, _, s1, z1 = wall.box
+    res = RES * STEP
+    out = []
+    mids = sorted({q["floor"]: q["z"] for q in windows}.values())
+    storey = min(np.diff(mids), default=9.0)
+    for f in sorted({q["floor"] for q in windows}):
+        row = sorted((dict(q) for q in windows if q["floor"] == f), key=lambda q: q["s"])
+        out += row
+        if len(row) < 3:
+            continue
+        gap = min(np.diff([q["s"] for q in row])) / res
+        for again in (False, True):
+            at = [(round((z1 - q["z"]) / res), round((q["s"] - s0) / res)) for q in row]
+            hw, hh = round(row[0]["w"] / 2 / res), round(row[0]["h"] / 2 / res)
+            k = REACH
+            reach = (int(np.clip(gap - hw - 2, hw, k - 1)),
+                     int(np.clip(storey / res / 2, hh, k)))
+            (a, c, b, d), moved = _best_box(_patches(e, good, at),
+                                            (k - hw, k + hw, k - hh, k + hh), reach)
+            if not moved or (c - a) + 3 > gap:
+                break
+            if again:  # the second look, on windows now in line, only settles the width
+                b, d = k - hh, k + hh
+            for q, (r0, c0) in zip(row, at, strict=True):
+                # Each window then settles on its own place, sideways only: rows stay level.
+                x0 = c0 + (a + c) / 2 - k
+                y = r0 + (b + d) / 2 - k
+                shift = np.arange(-3, 4)
+                own = _response(sums, round(y), np.round(x0 + shift).astype(int),
+                                (d - b) // 2, (c - a) // 2)
+                best = shift[np.argmax(own - 0.004 * np.abs(shift))]
+                q["s"], q["z"] = round(float(s0 + (x0 + best) * res), 3), round(z1 - y * res, 3)
+                q["w"], q["h"] = round((c - a) * res, 2), round((d - b) * res, 2)
+    return [q for q in out if q["s"] - q["w"] / 2 > s0 and q["s"] + q["w"] / 2 < s1]
+
+
 # ---------------------------------------------------------------- reading the facade
 
 
@@ -536,7 +633,7 @@ def flatness(wall: Wall, d: dict, ground: float) -> dict:
 
 def analyse(wall: Wall, ground: float) -> dict:
     """Everything that is known about a scanned wall, ready for the manifest."""
-    found = detect_windows(wall)
+    found = refine(wall, detect_windows(wall))
     top = wall_top(wall)
     found = [q for q in found if q["z"] + q["h"] / 2 < top + 0.1]
     windows = complete_grid(wall, found, ground)
@@ -813,8 +910,10 @@ def build_facade(batch: Batch, wall: Wall, atlas: Atlas, slot: int, ground: floa
         g, z = 0.075, depth - REVEAL
         bars = [(a, b, a + g, e), (c - g, b, c, e), (a + g, b, c - g, b + g),
                 (a + g, e - g, c - g, e)]
-        if c - a > 0.85:  # double casement
-            bars.append(((a + c) / 2 - 0.05, b + g, (a + c) / 2 + 0.05, e - g))
+        # Double casement; wide windows get one sash per metre.
+        sashes = max(1 + (c - a > 0.85), round((c - a) / 1.0))
+        for x in np.linspace(a, c, sashes + 1)[1:-1]:
+            bars.append((x - 0.05, b + g, x + 0.05, e - g))
         if e - b > 1.55:  # top light
             zz = e - 0.3 * min(e - b, 2.4)
             bars += [(a + g, zz - 0.035, c - g, zz + 0.035)]
