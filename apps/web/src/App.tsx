@@ -14,6 +14,7 @@ import {
   type TreesDoc,
 } from "./analysis/sunTimeline";
 import { readConfig, type TilesetSource } from "./config";
+import { TOUR_DURATION_S, tourCaption, tourMinutes, tourView, type Place } from "./flight/goldenHour";
 import type { Keyframe } from "./flight/referenceFlight";
 import { runReferenceFlight, type FlightResult } from "./flight/runFlight";
 import { meetsFrameGate, summarize } from "./perf/frameStats";
@@ -36,10 +37,11 @@ import {
   IconRound,
   IconStreet,
   IconTop,
+  IconSunset,
 } from "./ui/icons";
 import { Joystick } from "./ui/Joystick";
 import { Minimap } from "./ui/Minimap";
-import { frameFor } from "./ui/minimap";
+import { frameFor } from "./ui/minimapGeometry";
 import { variantNotes } from "./ui/notes";
 import { clock, TimeDock, type QuickDay } from "./ui/TimeDock";
 import {
@@ -68,6 +70,7 @@ declare global {
     /** Hook for Playwright and manual runs in the device console. */
     __berlinLab?: {
       ready: boolean;
+      renderMetrics: () => ReturnType<ViewerAdapter["renderMetrics"]>;
       firstUsableSceneMs: number | null;
       runFlight: () => Promise<FlightResult>;
       setWallClock: (iso: string) => void;
@@ -103,6 +106,11 @@ const FEATURES: Features = {
   hybridflux: config.hybridflux !== null,
   hybridselect: config.hybridselect !== null,
   hybridtrellis: config.hybridtrellis !== null,
+  procedural: config.procedural !== null,
+  preserved: config.preserved !== null,
+  facades: config.facades !== null,
+  clean: config.clean !== null,
+  photo: config.photo !== null,
 };
 
 /** Tileset behind each texture option; null is the first tileset itself. */
@@ -120,6 +128,12 @@ const TEXTURE_SOURCE: Record<TextureOption, TilesetSource | null> = {
   hybridflux: config.alt,
   hybridselect: config.alt,
   hybridtrellis: config.alt,
+  procedural: null,
+  preserved: null,
+  // Whole tiles rebuilt by bl-facades, not a patch.
+  facades: config.facades,
+  clean: config.alt,
+  photo: config.alt,
 };
 
 /** Patch over the mesh for each texture option (bl-detail), null for none. */
@@ -136,6 +150,11 @@ const PATCH_SOURCE: Record<TextureOption, TilesetSource | null> = {
   hybridflux: config.hybridflux,
   hybridselect: config.hybridselect,
   hybridtrellis: config.hybridtrellis,
+  procedural: config.procedural,
+  preserved: config.preserved,
+  facades: null,
+  clean: config.clean,
+  photo: config.photo,
 };
 
 const DEFAULT_VARIANT = normalize(config.shadows ? BEST : { ...BEST, shadow: "off" }, FEATURES);
@@ -315,6 +334,9 @@ export function App() {
     if (!container.current) return;
     const adapter = new ViewerAdapter(container.current, {
       basemap: config.basemap,
+      ultra: config.ultra,
+      resolutionScale: config.resolutionScale,
+      adaptive: config.adaptive,
       shadowMapSize: config.shadowMapSize,
       tileCacheMb: config.tileCacheMb,
       tileSse: config.tileSse,
@@ -357,7 +379,10 @@ export function App() {
 
     const runFlight = async () => {
       setStatus("Referenzflug läuft …");
+      // Flights are compared with each other, so every frame has the same quality.
+      adapter.setAdaptive(false);
       const r = await runReferenceFlight(adapter, { label: config.label, firstUsableSceneMs: firstUsable });
+      adapter.setAdaptive(config.adaptive);
       setResult(r);
       setStatus(meetsFrameGate(r.frames) ? "Flug fertig: Gate M1 erfüllt" : "Flug fertig: Gate M1 verfehlt");
       return r;
@@ -365,6 +390,7 @@ export function App() {
 
     window.__berlinLab = {
       ready: false,
+      renderMetrics: () => adapter.renderMetrics(),
       firstUsableSceneMs: null,
       runFlight,
       // Goes through React state so the panel shows the same time as the scene.
@@ -409,7 +435,7 @@ export function App() {
     }
     if (config.sunHours) {
       adapter
-        .addSunHours(config.sunHours)
+        .addSunHours(config.sunHours, isTouch() ? 3 : 5)
         .then(() => setSunHoursReady(true))
         .catch((e: unknown) => setStatus(`Sonnenstunden nicht geladen: ${String(e)}`));
     }
@@ -443,9 +469,13 @@ export function App() {
         .catch((e: unknown) => setStatus(`Splats nicht geladen: ${String(e)}`));
     }
 
+    const first = normalize(INITIAL.show === "b" && INITIAL.b ? INITIAL.b : INITIAL.a, FEATURES);
+    const start = TEXTURE_SOURCE[first.texture];
+    if (start && start.url !== config.tilesets[0]?.url) adapter.startWithAlternative();
     Promise.all(config.tilesets.map((t) => adapter.addTileset(t, T0)))
       .catch((e: unknown) => setStatus(`Tileset-Fehler: ${String(e)}`))
       .finally(() => {
+        if (adapterRef.current !== adapter) return;
         // A camera from the URL wins over the default view, so a shared link shows the same picture.
         if (INITIAL.camera && !config.autorun) adapter.setView({ t: 0, ...INITIAL.camera });
         else if (config.focus && !config.autorun) adapter.focusFirstTileset();
@@ -606,6 +636,47 @@ export function App() {
       return !on;
     });
   }, []);
+  // Guided golden-hour flight (B-027): camera and clock together, any touch ends it.
+  const [touring, setTouring] = useState(false);
+  const tour = useRef<{ place: Place; azimuth: number; sunset: number } | null>(null);
+  const startTour = useCallback(() => {
+    const a = adapterRef.current;
+    if (!a || curve.sunset === null) return;
+    const place = a.viewCentre();
+    if (!place) return say("Erst auf die Stadt schauen, dann startet der Flug");
+    tour.current = {
+      place,
+      azimuth: sunPosition(instant(day, Math.round(curve.sunset)), MUSEUMSINSEL).azimuth,
+      sunset: curve.sunset,
+    };
+    setPlaying(false);
+    setOrbiting(false);
+    setDrawer(false);
+    setNotesOpen(false);
+    setMode("orbit");
+    a.setCameraMode("orbit");
+    setTouring(true);
+  }, [curve.sunset, day, say]);
+  useEffect(() => {
+    const a = adapterRef.current;
+    const plan = tour.current;
+    if (!touring || !a || !plan) return;
+    const off = a.onUserInteraction(() => setTouring(false));
+    let start: number | null = null;
+    let id = requestAnimationFrame(function tick(now) {
+      start ??= now;
+      const t = (now - start) / 1000;
+      a.setView(tourView(t, plan.place, plan.azimuth));
+      setMinutes(tourMinutes(t, plan.sunset));
+      if (t < TOUR_DURATION_S) id = requestAnimationFrame(tick);
+      else setTouring(false);
+    });
+    return () => {
+      cancelAnimationFrame(id);
+      off();
+    };
+  }, [touring]);
+
   const goHome = useCallback(() => {
     setOrbiting(false);
     setMode("orbit");
@@ -641,6 +712,7 @@ export function App() {
       else if (k === "e") adapterRef.current?.rotateBy(30);
       else if (k === "n") adapterRef.current?.resetNorth();
       else if (k === "r") toggleOrbit();
+      else if (k === "g") startTour();
       else if (k === "h") goHome();
       else if (k === "m") setMapOpen((o) => !o);
       else if (k === "l") setDrawer((o) => !o);
@@ -654,6 +726,7 @@ export function App() {
         setPlaying((p) => !p);
       } else if (k === "?") setHelp((h) => !h);
       else if (k === "escape") {
+        setTouring(false);
         setHelp(false);
         setDrawer(false);
         setNotesOpen(false);
@@ -669,7 +742,7 @@ export function App() {
       window.removeEventListener("keyup", onUp);
       window.removeEventListener("blur", onBlur);
     };
-  }, [goHome, switchMode, toggleOrbit]);
+  }, [goHome, startTour, switchMode, toggleOrbit]);
 
   // Walking and panning with keys or the thumb stick; nothing is rendered while no key is held.
   useEffect(() => {
@@ -755,6 +828,18 @@ export function App() {
         />
       )}
 
+      {touring && (
+        <div className="cinema">
+          <p>
+            <strong>{clock(minutes)}</strong>
+            {sun && tourCaption(sun.apparentElevation, (curve.sunset ?? 0) - minutes)}
+          </p>
+          <button type="button" className="chip" onClick={() => setTouring(false)}>
+            Beenden
+          </button>
+        </div>
+      )}
+
       {/* ---------- top left: brand and layers ---------- */}
       <header className="hud-tl">
         <button
@@ -804,11 +889,30 @@ export function App() {
             onClick={() => setNotesOpen((o) => !o)}
           >
             <IconInfo />
-            {anyAi ? "KI-verändert" : "Textur verändert"}
+            {textureShown === "procedural"
+              ? "Modellierte Fassaden"
+              : textureShown === "facades"
+                ? "Gemessene Fassaden · teils ergänzt"
+                : textureShown === "preserved"
+                  ? "Originalgebäude · modellierte Bäume"
+                  : anyAi
+                    ? "KI-verändert"
+                    : "Textur verändert"}
           </button>
         )}
         {notesOpen && notes.length > 0 && (
           <div className="popover notes-pop">
+            {textureShown === "photo" && config.photo && (
+              <p>
+                <a
+                  href={new URL("photo-sources.json", new URL(config.photo.url, window.location.href)).href}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Fotoquellen und Lizenzen
+                </a>
+              </p>
+            )}
             {notes.map((n) => (
               <p key={n.text} className={n.ai ? "ai" : ""}>
                 {n.text}
@@ -877,6 +981,16 @@ export function App() {
                 <IconMinus />
               </button>
             </>
+          )}
+          {curve.sunset !== null && (
+            <button
+              type="button"
+              title="Goldene Stunde: Flug in den Sonnenuntergang (G)"
+              aria-label="Goldene Stunde: Flug in den Sonnenuntergang"
+              onClick={startTour}
+            >
+              <IconSunset />
+            </button>
           )}
           <button
             type="button"
@@ -1012,6 +1126,25 @@ export function App() {
 
         <section>
           <div className="micro">Ebenen</div>
+          <label htmlFor="quality">Bildqualität</label>
+          <select
+            id="quality"
+            value={config.quality}
+            onChange={(e) => {
+              const url = new URL(window.location.href);
+              url.searchParams.set("quality", e.target.value);
+              url.hash = encodeState({
+                ...compare,
+                time: `${day}T${clock(shown)}`,
+                camera: adapterRef.current?.getView() ?? null,
+              });
+              window.location.assign(url.href);
+            }}
+          >
+            <option value="auto">Automatisch</option>
+            <option value="balanced">Ausgewogen</option>
+            <option value="ultra">Ultra (hoher GPU-Bedarf)</option>
+          </select>
           <label className="switch">
             <span>
               Schatten
@@ -1098,6 +1231,17 @@ export function App() {
         {notes.length > 0 && (
           <section className="notes">
             <div className="micro">Kennzeichnung</div>
+            {textureShown === "photo" && config.photo && (
+              <p>
+                <a
+                  href={new URL("photo-sources.json", new URL(config.photo.url, window.location.href)).href}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Fotoquellen und Lizenzen
+                </a>
+              </p>
+            )}
             {notes.map((n) => (
               <p key={n.text} className={n.ai ? "ai" : ""}>
                 {n.text}
@@ -1277,6 +1421,10 @@ export function App() {
                 <kbd>R</kbd>
               </dt>
               <dd>Rundflug 360°</dd>
+              <dt>
+                <kbd>G</kbd>
+              </dt>
+              <dd>Goldene Stunde: Flug in den Sonnenuntergang</dd>
               <dt>
                 <kbd>N</kbd> <kbd>H</kbd>
               </dt>

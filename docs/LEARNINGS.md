@@ -132,11 +132,28 @@ Die gemeinsame Lehre: **Bildraum-KI auf schlechter Vorlage stößt an eine harte
 - Varianten für Blöcke als Aufsatz mit `extras.clipPolygon` liefern statt als ganze Kachelkopie. `bl-convert --meshopt` verkleinert stark (TRELLIS-Kachel von 15 auf 5,9 MB).
 - Das JS-Bundle nur aus dem gemergten main bauen, wenn mehrere Threads am selben Artefakt arbeiten.
 
+### Nacht vom 23. auf den 24. Dezember 2026
+
+- **Der Median einer Fensterreihe ist schärfer als jedes einzelne Fenster.** Ein Fenster ist im Fotomesh nur rund zehn unscharfe Pixel breit. Legt man alle Fenster eines Geschosses übereinander, treten die Kanten klar hervor. Damit stimmen Lage und Größe auch bei Fenstern über 1,8 m Breite, und eine um 0,8 m falsch gemessene Reihe rückte von selbst an ihren Platz (`refine()` in `facades.py`).
+- **Rundbögen lassen sich so nicht erkennen.** Zwei Regeln auf demselben Medianbild fanden in drei Kacheln 29 „Bögen“, davon war einer echt. Die Unschärfe rundet alle Ecken. Verworfen; Bogenfenster werden eckig oder die Wand bleibt Fotomesh.
+- **Monumente brauchen eine Ablehnungsregel, keine bessere Erkennung.** Säulenhallen wurden zu glatten Wänden. Wie weit das Fotomesh von „glatte Wand mit diesen Fenstern“ abweicht, trennt sie gut von Wohnhäusern (`flatness()`).
+- **Cesium zeichnet bei Speichermangel irgendwann nichts mehr**, weil es den erlaubten Bildfehler ohne Obergrenze erhöht (B-082). Eigene Grenze setzen.
+- **`czm_view` gehört im Schattendurchgang der Lichtkamera.** Alles, was dort mit der Sonnenrichtung rechnet, muss im Weltraum rechnen (B-080).
+- **Ecken teilen spart 44 % je Kachel ohne einen geänderten Pixel** (B-083). Vor jeder neuen Kompression nachsehen, ob die Geometrie überhaupt indiziert ist.
+- **Cesiums Kommentarfilter stürzt bei einzeiligen `/** */`-Kommentaren in GLSL ab.** Betroffene Kacheln verschwinden ohne klare Meldung.
+- **Auf Wasser findet die Photogrammetrie nichts.** Das Fotomesh spannt dort eine Fläche von Ufer zu Ufer, in Mitte bis zu 4 m über der Spree. Der Laserscan kennt den Wasserstand auf wenige Zentimeter, die Gewässerkarte den Umriss; beides zusammen reicht ohne KI (B-085).
+- **Verstärkung nie je Farbkanal begrenzen.** Der violette Stich im entschatteten Fotomesh, den wir für Restlicht hielten, war eine Kappung bei 4,0: Rot und Grün stießen an, Blau nicht (B-087).
+- **Cesiums Schattendurchgang führt den Fragmentcode undurchsichtiger Modelle nicht aus**, außer sie werden beschnitten. Über diesen Haken bekommen Baumkronen Lücken im Schatten; die Lücken müssen der Sonnenrichtung folgen, sonst schließt die Rückseite der Krone sie wieder (B-086).
+- **Hohe Fenster antworten dem Detektor zweimal.** Seine Kästen reichen bis 2,8 m; die hohen Fenster der Beletage (Unter den Linden) wurden so zu zwei Geschossen, aus Rundbogenfenstern wurden kleine Quadrate. Berühren sich zwei Reihen auf denselben Achsen und läuft der Kontrast über die Naht durch, ist es eine Reihe (`join_tall`). Ohne die Prüfung der Naht verschmolzen am Prenzlauer Berg echte Geschosse. Aufgefallen ist es erst im Vorher-nachher-Bild: Die Prüffassaden stammen alle aus einem Wohnviertel und kennen solche Fenster nicht.
+- **Den Horizont nicht an den Himmel anpassen, sondern überdecken.** Cesiums Himmel wird bei tiefer Sonne auf der Gegenseite am Horizont fast schwarz. Den Boden auf diese Farbe zu rechnen, ließ eine Linie stehen. Ein durchscheinendes Dunstband in der Farbe des Bodendunstes, das vor dem Horizont steht, schließt die Naht zu jeder Stunde und kommt ohne Atmosphärenrechnung je Bodenpixel aus. Steht es genau auf Horizontentfernung, blitzen Striche durch.
+- **Neue Darstellung immer gegen das Speicherbudget messen.** Die gemessenen Fassaden sahen gut aus, lagen aber mit 817 MB über dem Budget; Cesium hätte die Stadt dann vergröbert. Volle Texturauflösung war der Grund und nicht zu sehen (B-088).
+- Im Cloud-Container brauchen Delighting (bis 8,5 GB, seit B-087 weniger) und mehrere Browser zusammen zu viel Speicher. Neben einem Stapellauf nur einen Browser starten.
+
 ## Offene Fragen und mögliche spätere Wege
 
 - **Mesh 2025 aus dem Downloadportal:** Ist es schärfer als der TUM-Spiegel? Das ist die wichtigste offene Datenfrage (R-007).
 - **Berliner Straßenpanoramen** (Mobile Mapping) sind als Open Data angekündigt, Stand Dezember 2026 aber nicht veröffentlicht. Mit ihnen könnte die LoRA oder eine Fassadenprojektion wieder interessant werden.
-- **Fassaden als Geometrie** (Fenster als Laibungen per SAM 3 und VLM, SVI2LoD3) bleibt ein möglicher Hebel für Nahansichten, ist aber nicht MVP.
+- **Fassaden als Geometrie** geht ohne KI-Modell: Fenster lassen sich aus dem entzerrten Fotomesh messen (B-079, D-046). Offen sind Bildrate und andere Stadtteile.
 - **Video-Diffusion mit Geometriesteuerung** (z. B. Wan VACE) nur mit Miet-GPU und Kostendeckel (D-018).
 - **Messung auf echten Geräten** fehlt weiterhin für fast alle Varianten (Gate M1).
 

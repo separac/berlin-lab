@@ -4,6 +4,20 @@
  */
 import { monthMix, SUN_HOURS_GLSL, type SunHoursDoc } from "./sunHours";
 import {
+  BLOCKS,
+  CHANNELS,
+  levelFor,
+  mapPosition,
+  placeTile,
+  sameWindow,
+  type SunHoursIndex,
+  tilesOf,
+  tileUrl,
+  type TileWindow,
+  windowAt,
+  windowFit,
+} from "./sunHoursTiles";
+import {
   BoundingSphere,
   CameraEventType,
   Cartesian2,
@@ -17,19 +31,24 @@ import {
   Cartographic,
   Color,
   CustomShader,
+  CylinderGeometry,
   DirectionalLight,
   Entity,
+  GeometryInstance,
   HeadingPitchRange,
   ImageryLayer,
   JulianDate,
   KeyboardEventModifier,
   LightingModel,
+  Material,
+  MaterialAppearance,
   Math as CesiumMath,
   Matrix3,
   Matrix4,
   OpenStreetMapImageryProvider,
   PixelDatatype,
   PixelFormat,
+  Primitive,
   ScreenSpaceEventHandler,
   ScreenSpaceEventType,
   ShadowMap,
@@ -41,10 +60,13 @@ import {
   UniformType,
   Viewer,
 } from "cesium";
+// @ts-expect-error exported, but left out of the type definitions
+import { ShadowMapShader } from "cesium";
 import "cesium/Build/Cesium/Widgets/widgets.css";
 import { sunDirectionENU, sunPosition, type SunPosition } from "@berlin-lab/solar-core";
 import type { TilesetSource } from "../config";
 import type { Keyframe } from "../flight/referenceFlight";
+import { QualityGovernor, restScale, type QualityState } from "../perf/qualityGovernor";
 import { casterBias, sunLook, type SunLook } from "./sunLook";
 import {
   decodeHeightGrid,
@@ -102,6 +124,10 @@ export type ShadowSource = "mesh" | "lod2";
 
 export interface ViewerOptions {
   basemap: boolean;
+  resolutionScale?: number;
+  /** Adaptive quality (perf/qualityGovernor.ts, B-016). */
+  adaptive?: boolean;
+  ultra?: boolean;
   /** Edge length of one shadow map cascade in pixels (Cesium packs four into one texture). */
   shadowMapSize: number;
   /** Tile cache budget in MB; above it Cesium coarsens the detail levels on its own (B-054). */
@@ -121,13 +147,197 @@ export interface ViewerOptions {
  * comes from screen-space derivatives of the eye-space position (flat shading,
  * no extra vertex data). Cast shadows are added afterwards by Cesium's shadow map.
  */
-const SUN_SHADER_GLSL = `${SUN_HOURS_GLSL}
+/**
+ * Air between camera and surface (u_haze: colour, 1/range); nothing within 500 m.
+ * No one-line block comments inside GLSL: Cesium's comment stripper throws on them.
+ */
+const HAZE_GLSL = `
+void applyHaze(vec3 pEC, inout czm_modelMaterial material) {
+  float f = 1.0 - exp(-max(length(pEC) - 500.0, 0.0) * u_haze.w);
+  material.diffuse = mix(material.diffuse, u_haze.rgb, f);
+}
+`;
+/**
+ * Above its cache budget Cesium raises a tileset's screen-space error by 2 % per frame without
+ * any limit. On a phone it reached 1e35 while tiles were decoded: not even the coarsest level was
+ * drawn, and the way back took thousands of frames. Capped, the city gets coarser, never empty.
+ */
+const MAX_COARSENING = 6;
+/** Push of the invisible crown bodies away from the sun: outer leaves lit, the far side in shade. */
+const CROWN_BIAS_M = 3;
+
+interface RuntimeTile {
+  geometricError: number;
+  children: RuntimeTile[];
+  _header: { content?: unknown };
+}
+
+function capCoarsening(tileset: Cesium3DTileset): void {
+  const t = tileset as unknown as { _memoryAdjustedScreenSpaceError?: number };
+  const cap = tileset.maximumScreenSpaceError * MAX_COARSENING;
+  if ((t._memoryAdjustedScreenSpaceError ?? 0) > cap) t._memoryAdjustedScreenSpaceError = cap;
+}
+
+/** Rows of a 3x4 affine map as a Matrix4. */
+function affineRows(f: number[]): Matrix4 {
+  const [a, b, c, d, e, g, h, i, j, k, l, m] = f;
+  // Cesium's Matrix4 constructor takes rows.
+  return new Matrix4(a, b, c, d, e, g, h, i, j, k, l, m, 0, 0, 0, 1);
+}
+
+/** RGBA bytes of an image, decoded through a canvas so that row 0 is the image's top row. */
+async function decodePixels(
+  url: string,
+): Promise<{ pixels: Uint8ClampedArray; width: number; height: number }> {
+  const img = new Image();
+  img.src = url;
+  await img.decode();
+  const canvas = document.createElement("canvas");
+  canvas.width = img.width;
+  canvas.height = img.height;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) throw new Error("kein Canvas-Kontext");
+  ctx.drawImage(img, 0, 0);
+  const { data } = ctx.getImageData(0, 0, img.width, img.height);
+  return { pixels: data, width: img.width, height: img.height };
+}
+
+/** Half of the haze's full strength is reached about 0.7 times this far away, metres. */
+const HAZE_RANGE_M = 9000;
+/** The empty ground melts into the horizon sooner, so its edge does not cut the sky. */
+const GROUND_HAZE_RANGE_M = 1800;
+
+/** Distance of the haze band, metres: beyond every tile, but in front of the horizon (36 km at 100 m). */
+const HAZE_BAND_RADIUS_M = 25_000;
+
+/**
+ * Ground without a base map: a matt plane in the light of the hour that dissolves into the
+ * haze, instead of a black disc under the city.
+ */
+const GROUND_GLSL = `
+czm_material czm_getMaterial(czm_materialInput materialInput) {
+  czm_material material = czm_getDefaultMaterial(materialInput);
+  float f = 1.0 - exp(-length(materialInput.positionToEyeEC) * haze.w);
+  material.diffuse = mix(ground.rgb, haze.rgb, f);
+  material.alpha = 1.0;
+  return material;
+}
+`;
+
+/**
+ * The same haze in front of the sky: opaque at the horizon, thinning out above it. Without it
+ * a hard line separates the ground from Cesium's sky, which turns nearly black at the horizon
+ * opposite a low sun. The sun itself shines through.
+ */
+const HAZE_BAND_GLSL = `
+czm_material czm_getMaterial(czm_materialInput materialInput) {
+  czm_material material = czm_getDefaultMaterial(materialInput);
+  vec3 dir = normalize(czm_inverseViewRotation * -materialInput.positionToEyeEC);
+  float elevation = asin(clamp(dot(dir, normalize(czm_viewerPositionWC)), -1.0, 1.0));
+  float dip = sqrt(2.0 * max(czm_eyeHeight, 0.0) / czm_ellipsoidRadii.x);
+  float above = max(elevation + dip, 0.0);
+  material.diffuse = haze.rgb;
+  material.alpha = exp(-above * above / (0.07 * 0.07)) * 0.6 + exp(-above / 0.06) * 0.4;
+  float glow = pow(max(dot(dir, czm_lightDirectionWC), 0.0), 250.0);
+  material.alpha *= 1.0 - 0.9 * glow * smoothstep(0.0, 0.03, above);
+  return material;
+}
+`;
+
+const SUN_SHADER_GLSL = `${SUN_HOURS_GLSL}${HAZE_GLSL}
+/**
+ * Rebuilt surfaces (bl-facades, bl-water) are marked in the alpha of COLOR_0:
+ * 0 = window glass, 0.25 = water, 0.5 = reveal, 1 = everything else and the default.
+ * Glass mirrors a simple world: sky above, the sunlit houses opposite, the street, and the sun.
+ */
+void shadeGlass(vec3 p, vec3 n, inout czm_modelMaterial material) {
+  vec3 view = normalize(p);
+  if (dot(n, view) > 0.0) n = -n;
+  vec3 r = reflect(view, n);
+  vec3 up = normalize((czm_view * vec4(normalize(czm_viewerPositionWC), 0.0)).xyz);
+  float height = dot(r, up);
+  vec3 sky = u_ambient * mix(vec3(1.25, 1.2, 1.15), vec3(0.62, 0.85, 1.2), smoothstep(0.1, 0.8, height));
+  vec3 houses = (u_ambient + u_sun * 0.3) * vec3(0.5, 0.47, 0.42);
+  vec3 street = u_ambient * vec3(0.3, 0.3, 0.32);
+  vec3 seen = mix(street, mix(houses, sky, smoothstep(0.3, 0.55, height)), smoothstep(-0.15, 0.05, height));
+  float facing = clamp(-dot(view, n), 0.0, 1.0);
+  float mirror = 0.16 + 0.84 * pow(1.0 - facing, 5.0);
+  float glint = max(dot(r, czm_lightDirectionEC), 0.0);
+  vec3 sun = u_sun * (6.0 * pow(glint, 900.0) + 0.5 * pow(glint, 40.0));
+  material.diffuse = material.diffuse * u_ambient * (1.0 - mirror) + seen * mirror + sun;
+}
+
+/**
+ * River: a level mirror with small waves. The slope of the waves comes from drifting noise in
+ * metres; waves finer than a pixel fade into a wider glint instead of flickering.
+ */
+vec2 waveSlope(vec2 q) {
+  vec2 i = floor(q);
+  vec2 f = fract(q);
+  vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  vec4 h = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i + vec2(1, 0), vec2(127.1, 311.7)),
+    dot(i + vec2(0, 1), vec2(127.1, 311.7)), dot(i + vec2(1, 1), vec2(127.1, 311.7)))) * 43758.5453);
+  vec2 d = 30.0 * f * f * (f - 1.0) * (f - 1.0);
+  float k = h.x - h.y - h.z + h.w;
+  return d * (vec2(h.y - h.x, h.z - h.x) + k * u.yx);
+}
+
+void shadeWater(vec3 p, vec3 pMC, inout czm_modelMaterial material) {
+  vec3 view = normalize(p);
+  // The model unit is not a metre (meshopt quantises): scale by the model matrix, z is up there.
+  vec2 q = vec2(pMC.x, -pMC.z) * length(czm_model[0].xyz);
+  float px = length(fwidth(q));
+  // Each layer is turned against the others, or the grid of the noise shows as lines.
+  vec2 slope = 0.03 * waveSlope(mat2(0.80, 0.60, -0.60, 0.80) * q * 0.4) * clamp(1.5 - px * 0.3, 0.0, 1.0)
+    + 0.035 * waveSlope(mat2(0.28, 0.96, -0.96, 0.28) * q * 1.4 + 17.0) * clamp(1.3 - px, 0.0, 1.0)
+    + 0.03 * waveSlope(mat2(-0.55, 0.835, -0.835, -0.55) * q * 3.7 + 5.0) * clamp(1.2 - px * 3.0, 0.0, 1.0);
+  vec3 up = normalize((czm_view * vec4(normalize(czm_viewerPositionWC), 0.0)).xyz);
+  vec3 side = normalize(cross(up, vec3(0.31, 0.17, 0.93)));
+  vec3 n = normalize(up + slope.x * side + slope.y * cross(up, side));
+  vec3 r = reflect(view, n);
+  float height = max(dot(r, up), 0.0);
+  vec3 sky = mix(u_haze.rgb, u_ambient * vec3(0.62, 0.85, 1.2), smoothstep(0.02, 0.7, height));
+  float facing = clamp(-dot(view, n), 0.0, 1.0);
+  float mirror = 0.03 + 0.97 * pow(1.0 - facing, 5.0);
+  float glint = max(dot(r, czm_lightDirectionEC), 0.0);
+  vec3 sun = u_sun * (5.0 * pow(glint, 700.0) + 0.6 * pow(glint, 60.0)) * (0.25 + mirror);
+  float ndl = max(dot(up, czm_lightDirectionEC), 0.0);
+  material.diffuse = material.diffuse * (u_ambient + u_sun * ndl) * (1.0 - mirror) + sky * mirror + sun;
+}
+
 void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
   vec3 p = fsInput.attributes.positionEC;
   vec3 n = normalize(cross(dFdx(p), dFdy(p)));
   float ndl = max(dot(n, czm_lightDirectionEC), 0.0);
-  material.diffuse *= u_ambient + u_sun * ndl;
+  float surface = fsInput.attributes.color_0.a;
+  if (surface < 0.12) {
+    shadeGlass(p, n, material);
+  } else if (surface < 0.37) {
+    shadeWater(p, fsInput.attributes.positionMC, material);
+  } else {
+    // Reveals are shaded by their own window; the shadow map is too coarse to know.
+    material.diffuse *= u_ambient + u_sun * ndl * (surface < 0.75 ? 0.15 : 1.0);
+  }
   applySunHours(p, n, material);
+  applyHaze(p, material);
+}
+`;
+
+const LEAF_NOISE_GLSL = `
+float hash31(vec3 p) {
+  p = fract(p * 0.3183099 + vec3(0.1, 0.27, 0.43));
+  p *= 17.0;
+  return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+float leafNoise(vec3 p) {
+  vec3 i = floor(p);
+  vec3 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(mix(hash31(i), hash31(i + vec3(1, 0, 0)), f.x),
+        mix(hash31(i + vec3(0, 1, 0)), hash31(i + vec3(1, 1, 0)), f.x), f.y),
+    mix(mix(hash31(i + vec3(0, 0, 1)), hash31(i + vec3(1, 0, 1)), f.x),
+        mix(hash31(i + vec3(0, 1, 1)), hash31(i + vec3(1, 1, 1)), f.x), f.y), f.z);
 }
 `;
 
@@ -136,28 +346,54 @@ void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
  * from the crown centre, so the crown shades like a volume instead of by the
  * random orientation of each card. Wrapped lighting keeps the shaded side green.
  */
-const TREE_SHADER_GLSL = `
+const TREE_SHADER_GLSL = `${HAZE_GLSL}
+${LEAF_NOISE_GLSL}
 void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
   vec3 n = normalize(fsInput.attributes.normalEC);
+  float clump = 0.5;
+#ifndef HAS_BASE_COLOR_TEXTURE
+  // Closed crown bodies: clumps of leaves instead of a smooth balloon. The model unit is not a
+  // metre (meshopt quantises), so the scale comes from the model matrix. Clumps finer than a
+  // pixel fade out, otherwise distant crowns would flicker.
+  vec3 pM = fsInput.attributes.positionMC * length(czm_model[0].xyz);
+  float px = length(fwidth(pM));
+  float big = leafNoise(pM * 0.6);
+  float fine = mix(leafNoise(pM * 1.9), 0.5, clamp(px * 2.0, 0.0, 1.0));
+  clump = mix(0.6 * big + 0.4 * fine, 0.5, clamp(px * 0.3, 0.0, 1.0));
+  float facing = abs(dot(n, normalize(-fsInput.attributes.positionEC)));
+  if (facing < 0.9 * (clump - 0.3)) discard;
+  vec3 bump = vec3(leafNoise(pM * 0.6 + 11.0), leafNoise(pM * 0.6 + 23.0), big) - 0.5;
+  n = normalize(n + 1.9 * bump * clamp(1.0 - px * 0.3, 0.0, 1.0));
+#endif
   float ndl = dot(n, czm_lightDirectionEC);
   float wrap = clamp((ndl + 0.45) / 1.45, 0.0, 1.0);
-  material.diffuse *= u_ambient + u_sun * wrap;
+  material.diffuse *= (0.3 + 1.4 * clump) * (u_ambient + u_sun * wrap);
+  applyHaze(fsInput.attributes.positionEC, material);
 }
 `;
 
 /**
  * LoD2 as an invisible shadow caster for the photomesh (B-018, D-028).
- * Colour pass: every fragment is discarded. Cesium's shadow pass for opaque
+ * Colour pass: every triangle collapses to a point. Cesium's shadow pass for opaque
  * models only writes depth and never runs this fragment code, so the buildings
  * still land in the shadow map. The vertex step pushes the caster u_bias metres
  * away from the sun: the shadow volume stays the same, but mesh surfaces that
  * lie inside the generalised LoD2 solids no longer shade themselves.
- * The offset goes through eye space without normalising, because positionMC is
- * quantised (meshopt) and one model unit is not one metre.
+ * The offset goes through world space without normalising, because positionMC is
+ * quantised (meshopt) and one model unit is not one metre. Not through eye space:
+ * in the shadow pass czm_view belongs to the light camera, while czm_lightDirectionEC
+ * still belongs to the viewer's, so the push pointed anywhere and sunlit walls went
+ * dark depending on where one stood (B-080).
  */
 const CASTER_VERTEX_GLSL = `
 void vertexMain(VertexInput vsInput, inout czm_modelVertexOutput vsOutput) {
-  vsOutput.positionMC -= (czm_inverseModelView * vec4(czm_lightDirectionEC * u_bias, 0.0)).xyz;
+#ifdef SHADOW_MAP
+  vsOutput.positionMC -= (czm_inverseModel * vec4(czm_lightDirectionWC * u_bias, 0.0)).xyz;
+#else
+  // Colour pass: fold every triangle into a point, so that nothing is rasterised just to be
+  // discarded (B-089).
+  vsOutput.positionMC = vec3(0.0);
+#endif
 }
 `;
 const CASTER_FRAGMENT_GLSL = `
@@ -165,6 +401,38 @@ void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
   discard;
 }
 `;
+
+/**
+ * Tree crowns as casters (B-086). A closed body throws a solid blot with straight edges; light
+ * falls through real crowns in patches. Gaps follow the direction of the sun, so a gap in the
+ * sunny side meets the one in the shady side, and widen towards the rim. The colour pass still
+ * discards everything.
+ */
+const CROWN_CASTER_FRAGMENT_GLSL = `${LEAF_NOISE_GLSL}
+// LEAF_GAPS marks this shader for the shadow pass, see below.
+void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
+#ifndef SHADOW_MAP
+  discard;
+#else
+  vec3 q = fsInput.attributes.positionMC * length(czm_model[0].xyz);
+  vec3 sun = normalize((czm_inverseModel * vec4(czm_lightDirectionWC, 0.0)).xyz);
+  q -= dot(q, sun) * sun;
+  vec3 p = fsInput.attributes.positionEC;
+  // The light looks along its own z axis here.
+  float facing = abs(normalize(cross(dFdx(p), dFdy(p))).z);
+  float leaves = 0.55 * leafNoise(q * 0.8) + 0.45 * leafNoise(q * 2.3 + 7.0);
+  if (leaves < mix(0.56, 0.37, smoothstep(0.1, 0.7, facing))) discard;
+#endif
+}
+`;
+
+/**
+ * Cesium's shadow pass runs the fragment code of opaque models only when they are clipped.
+ * Crowns need it for their gaps. If a later version drops this hook, they cast solid again.
+ */
+const clipsInShadowPass = ShadowMapShader.hasClippingForShadowCast;
+ShadowMapShader.hasClippingForShadowCast = (fs: { sources: string[] }) =>
+  clipsInShadowPass(fs) || fs.sources.some((text) => text.includes("LEAF_GAPS"));
 
 /**
  * Gaussian splats (B-053, D-029): Cesium draws them without a shadow map, so the
@@ -258,6 +526,7 @@ export class ViewerAdapter {
   private lod2: Cesium3DTileset | null = null;
   private readonly tileCacheBytes: number;
   private readonly tileSse: number;
+  private readonly baseScale: number;
   private shadowSource: ShadowSource = "mesh";
   private analysisView = false;
   private lod2Bias = 1;
@@ -266,14 +535,23 @@ export class ViewerAdapter {
     vertexShaderText: CASTER_VERTEX_GLSL,
     fragmentShaderText: CASTER_FRAGMENT_GLSL,
   });
+
+  /** Crown bodies as casters for the tree models; the longer push leaves the sunny side lit. */
+  private crownCasterShader = new CustomShader({
+    uniforms: { u_bias: { type: UniformType.FLOAT, value: 1 } },
+    vertexShaderText: CASTER_VERTEX_GLSL,
+    fragmentShaderText: CROWN_CASTER_FRAGMENT_GLSL,
+  });
   private look: SunLook = sunLook(45);
   private shadowsWanted = true;
   private directScale = 1;
+  private pbrTilesets = new Set<Cesium3DTileset>();
   private light = new DirectionalLight({ direction: new Cartesian3(0, 0, -1) });
   private enuRotation: Matrix3;
   private sunShader = new CustomShader({
     lightingModel: LightingModel.UNLIT,
     uniforms: {
+      u_haze: { type: UniformType.VEC4, value: new Cartesian4(0, 0, 0, 0) },
       u_ambient: { type: UniformType.VEC3, value: new Cartesian3(1, 1, 1) },
       u_sun: { type: UniformType.VEC3, value: new Cartesian3(0, 0, 0) },
       u_sunOverlay: { type: UniformType.FLOAT, value: 0 },
@@ -287,15 +565,28 @@ export class ViewerAdapter {
     fragmentShaderText: SUN_SHADER_GLSL,
   });
 
+  private ground = new Material({
+    fabric: {
+      uniforms: { ground: new Color(), haze: new Color() },
+      source: GROUND_GLSL,
+    },
+  });
+
+  private hazeBand = new Material({
+    translucent: true,
+    fabric: { uniforms: { haze: new Color() }, source: HAZE_BAND_GLSL },
+  });
+
   private treeShader = new CustomShader({
     lightingModel: LightingModel.UNLIT,
     uniforms: {
+      u_haze: { type: UniformType.VEC4, value: new Cartesian4(0, 0, 0, 0) },
       u_ambient: { type: UniformType.VEC3, value: new Cartesian3(1, 1, 1) },
       u_sun: { type: UniformType.VEC3, value: new Cartesian3(0, 0, 0) },
     },
     fragmentShaderText: TREE_SHADER_GLSL,
   });
-  /** Tilesets a patch brings along (extras.companions), e.g. tree models with their leaves. */
+  /** Tilesets a patch or an alternative brings along (extras.companions), e.g. tree models with their leaves. */
   private companions = new Map<Cesium3DTileset, { tileset: Cesium3DTileset; role: string }[]>();
 
   private splats: SplatLayer | null = null;
@@ -328,6 +619,9 @@ export class ViewerAdapter {
   private lastShadowUpdate = -Infinity;
   private shadowTimer: ReturnType<typeof setTimeout> | null = null;
 
+  private ultra = false;
+  private tileLabels = new Map<Cesium3DTileset, string>();
+
   constructor(container: HTMLElement, opts: ViewerOptions) {
     this.viewer = new Viewer(container, {
       baseLayer: opts.basemap
@@ -352,7 +646,11 @@ export class ViewerAdapter {
       // Render errors are shown by the app (onGraphicsFailure), in German and with a reload button.
       showRenderLoopErrors: false,
     });
+    this.ultra = opts.ultra ?? false;
+    this.baseScale = opts.resolutionScale ?? 1;
+    this.viewer.resolutionScale = this.baseScale;
     const scene = this.viewer.scene;
+    if (this.ultra) scene.msaaSamples = 4;
     const ctrl = scene.screenSpaceCameraController;
     ctrl.minimumZoomDistance = MIN_CAMERA_DISTANCE_M;
     ctrl.maximumZoomDistance = MAX_CAMERA_DISTANCE_M;
@@ -360,20 +658,34 @@ export class ViewerAdapter {
     // The base map lies on the ellipsoid, metres below the mesh ground; shadows there would look detached.
     scene.globe.shadows = ShadowMode.DISABLED;
     // Without a base map (offline, artifact) a dark neutral ground reads better than Cesium's default blue.
-    if (!opts.basemap) scene.globe.baseColor = Color.fromCssColorString("#30343a");
+    if (!opts.basemap) {
+      scene.globe.baseColor = Color.fromCssColorString("#30343a");
+      scene.globe.showGroundAtmosphere = false;
+      scene.globe.material = this.ground;
+      // Our own haze and horizon replace Cesium's fog, which turns dark green at a low sun.
+      scene.fog.renderable = false;
+    }
     scene.light = this.light;
     const m4 = Transforms.eastNorthUpToFixedFrame(
       Cartesian3.fromDegrees(MUSEUMSINSEL.longitude, MUSEUMSINSEL.latitude, MUSEUMSINSEL.elevation),
     );
     this.enuRotation = Matrix4.getMatrix3(m4, new Matrix3());
+    if (!opts.basemap) this.addHazeBand(m4);
     this.tileCacheBytes = opts.tileCacheMb * 1024 * 1024;
     this.tileSse = opts.tileSse ?? 16;
+    this.setAdaptive(opts.adaptive ?? false);
+    scene.postRender.addEventListener(() => this.adaptAfterFrame());
     this.configureShadowMap(opts);
     this.applyControls();
     this.watchInteraction();
     this.viewer.clock.shouldAnimate = false;
     scene.preRender.addEventListener(() => this.updateSplatFrame());
     scene.preRender.addEventListener(() => this.updateSunHoursFrame());
+    this.viewer.camera.moveEnd.addEventListener(() => {
+      if (!this.sunTiles || !this.sunHoursOn) return;
+      this.sunTiles.checked = 0;
+      scene.requestRender();
+    });
     this.setView({
       t: 0,
       lon: MUSEUMSINSEL.longitude,
@@ -384,9 +696,41 @@ export class ViewerAdapter {
     });
   }
 
+  private addHazeBand(modelMatrix: Matrix4): void {
+    this.viewer.scene.primitives.add(
+      new Primitive({
+        geometryInstances: new GeometryInstance({
+          geometry: new CylinderGeometry({
+            length: HAZE_BAND_RADIUS_M,
+            topRadius: HAZE_BAND_RADIUS_M,
+            bottomRadius: HAZE_BAND_RADIUS_M,
+            vertexFormat: MaterialAppearance.MaterialSupport.BASIC.vertexFormat,
+          }),
+          modelMatrix,
+        }),
+        appearance: new MaterialAppearance({
+          material: this.hazeBand,
+          flat: true,
+          translucent: true,
+          materialSupport: MaterialAppearance.MaterialSupport.BASIC,
+        }),
+        asynchronous: false,
+        allowPicking: false,
+        shadows: ShadowMode.DISABLED,
+      }),
+    );
+  }
+
+  /** The view starts with an alternative: the base stays hidden, so its tiles are not fetched too. */
+  private holdBase = false;
+
+  startWithAlternative(): void {
+    this.holdBase = true;
+  }
+
   /** Load a 3D Tiles tileset; resolves when the tileset JSON is parsed, not when tiles are loaded. */
   async addTileset(source: TilesetSource, t0: number): Promise<void> {
-    const tileset = await this.loadTileset(source);
+    const tileset = await this.loadTileset(source, !this.holdBase);
     const entry = { source, tileset, loadedAtMs: null as number | null };
     tileset.initialTilesLoaded.addEventListener(() => {
       entry.loadedAtMs = performance.now() - t0;
@@ -399,23 +743,43 @@ export class ViewerAdapter {
    * Show an alternative in place of the first tileset (null = back to the first).
    * The alternative is loaded on first use and then kept, so switching back is instant.
    */
+  private alternativeRequest = 0;
+  private patchRequest = 0;
+  private pendingGeometry = 0;
+
   async showAlternative(source: TilesetSource | null): Promise<void> {
     const first = this.tilesets[0];
     if (!first) return;
+    const request = ++this.alternativeRequest;
     // An alternative with the base URL is the base itself: loading it twice doubles memory (B-066).
     if (source?.url === first.source.url) source = null;
     let alt: Cesium3DTileset | undefined;
     if (source) {
       let pending = this.alternatives.get(source.url);
       if (!pending) {
-        pending = this.loadTileset(source).then((t) => {
-          this.altTilesets.push(t);
-          return t;
-        });
+        this.pendingGeometry++;
+        pending = this.loadTileset(source)
+          .then((t) => {
+            t.show = false;
+            this.altTilesets.push(t);
+            return this.loadCompanions(t, source).then(() => t);
+          })
+          .finally(() => {
+            this.pendingGeometry--;
+          });
         this.alternatives.set(source.url, pending);
       }
-      alt = await pending;
+      try {
+        alt = await pending;
+      } catch (e) {
+        // Better the base than an empty scene.
+        this.holdBase = false;
+        this.applyGeometry();
+        throw e;
+      }
     }
+    if (request !== this.alternativeRequest) return;
+    this.holdBase = false;
     this.activeAlt = alt ?? null;
     this.applyGeometry();
   }
@@ -426,40 +790,67 @@ export class ViewerAdapter {
    * tileset while the patch shows. Loaded on first use and then kept.
    */
   async showPatch(source: TilesetSource | null): Promise<void> {
+    const request = ++this.patchRequest;
     let patch: Cesium3DTileset | null = null;
     if (source) {
       let pending = this.patches.get(source.url);
       if (!pending) {
-        pending = this.loadTileset(source).then((t) => {
-          const extras = t.extras as { clipPolygon?: number[][]; splats?: boolean } | undefined;
-          const ring = extras?.clipPolygon;
-          if (!ring || ring.length < 3) throw new Error(`${source.label}: tileset ohne extras.clipPolygon`);
-          const positions = Cartesian3.fromDegreesArray(ring.flat());
-          // The patch itself is clipped to the inside, so faces reaching over the outline do not overlap.
-          // Splat patches are cropped in the pipeline; clipping is not applied to splat primitives.
-          if (!extras?.splats) {
-            t.clippingPolygons = new ClippingPolygonCollection({
-              polygons: [new ClippingPolygon({ positions })],
-              inverse: true,
-            });
-          }
-          this.patchOutline = positions;
-          this.patchTilesets.push(t);
-          return this.loadCompanions(t, source).then(() => t);
-        });
+        this.pendingGeometry++;
+        pending = this.loadTileset(source)
+          .then((t) => {
+            t.show = false;
+            const extras = t.extras as { clipPolygon?: number[][]; splats?: boolean } | undefined;
+            const ring = extras?.clipPolygon;
+            if (!ring || ring.length < 3) throw new Error(`${source.label}: tileset ohne extras.clipPolygon`);
+            const positions = Cartesian3.fromDegreesArray(ring.flat());
+            // The patch itself is clipped to the inside, so faces reaching over the outline do not overlap.
+            // Splat patches are cropped in the pipeline; clipping is not applied to splat primitives.
+            if (!extras?.splats) {
+              t.clippingPolygons = new ClippingPolygonCollection({
+                polygons: [new ClippingPolygon({ positions })],
+                inverse: true,
+              });
+            }
+            this.patchOutlines.set(t, positions);
+            this.patchTilesets.push(t);
+            return this.loadCompanions(t, source).then(() => t);
+          })
+          .finally(() => {
+            this.pendingGeometry--;
+          });
         this.patches.set(source.url, pending);
       }
       patch = await pending;
     }
+    if (request !== this.patchRequest) return;
     this.activePatch = patch;
+    const outline = patch ? (this.patchOutlines.get(patch) ?? null) : null;
+    if (outline && outline !== this.patchOutline) {
+      this.patchOutline = outline;
+      // Existing collections were built for another patch outline.
+      for (const t of [
+        this.tilesets[0]?.tileset,
+        ...this.altTilesets,
+        this.trees?.deciduous,
+        this.trees?.evergreen,
+      ]) {
+        if (t?.clippingPolygons)
+          t.clippingPolygons = new ClippingPolygonCollection({
+            polygons: [new ClippingPolygon({ positions: outline })],
+          });
+      }
+    }
     this.applyGeometry();
   }
 
   private patchOutline: Cartesian3[] | null = null;
+  private patchOutlines = new Map<Cesium3DTileset, Cartesian3[]>();
 
-  /** Load the tilesets listed in a patch's extras.companions, relative to the patch. */
+  /** Load the tilesets listed in extras.companions of a patch or an alternative, relative to it. */
   private async loadCompanions(patch: Cesium3DTileset, source: TilesetSource): Promise<void> {
-    const list = (patch.extras as { companions?: { url: string; role?: string }[] } | undefined)?.companions;
+    const list = (
+      patch.extras as { companions?: { url: string; role?: string; clipToPatch?: boolean }[] } | undefined
+    )?.companions;
     if (!list?.length) return;
     const base = new URL(source.url, window.location.href);
     const loaded = await Promise.all(
@@ -469,11 +860,49 @@ export class ViewerAdapter {
           url: new URL(c.url, base).href,
         });
         tileset.customShader = this.treeShader;
+        if (c.role === "trees" && !c.clipToPatch) {
+          await this.addCrownCaster(tileset, { label: source.label, url: new URL(c.url, base).href });
+        }
+        if (c.clipToPatch) {
+          const ring = (patch.extras as { clipPolygon: number[][] }).clipPolygon;
+          tileset.clippingPolygons = new ClippingPolygonCollection({
+            polygons: [new ClippingPolygon({ positions: Cartesian3.fromDegreesArray(ring.flat()) })],
+            inverse: true,
+          });
+        }
         tileset.show = false;
         return { tileset, role: c.role ?? "extra" };
       }),
     );
     this.companions.set(patch, loaded);
+  }
+
+  /**
+   * Leaf cards that cast and receive shadows darken each other to black speckles, and their
+   * alpha test makes the shadow pass expensive. So the visible trees only receive, and the
+   * coarsest level of the same tileset (closed crown bodies) casts for them, invisible.
+   */
+  private crownCasters = new Map<Cesium3DTileset, Cesium3DTileset>();
+
+  private async addCrownCaster(trees: Cesium3DTileset, source: TilesetSource): Promise<void> {
+    const caster = await this.loadTileset({ label: `${source.label}-caster`, url: source.url }, false);
+    // Stay at the far level (about 200 KB for 384 m): no error left, nothing to refine.
+    const stack: RuntimeTile[] = [caster.root as unknown as RuntimeTile];
+    for (let t = stack.pop(); t; t = stack.pop()) {
+      if (t._header.content) t.geometricError = 0;
+      else stack.push(...t.children);
+    }
+    this.crownCasters.set(trees, caster);
+  }
+
+  private showTrees(trees: Cesium3DTileset, show: boolean): void {
+    const caster = this.crownCasters.get(trees);
+    trees.show = show;
+    trees.shadows = caster ? ShadowMode.RECEIVE_ONLY : ShadowMode.ENABLED;
+    if (!caster) return;
+    caster.show = show && this.shadowsWanted;
+    caster.customShader = this.crownCasterShader;
+    caster.shadows = ShadowMode.CAST_ONLY;
   }
 
   /** Load the LoD2 tileset (analysis geometry); hidden until a mode needs it. */
@@ -504,7 +933,7 @@ export class ViewerAdapter {
   async addTreeModels(source: TilesetSource): Promise<void> {
     const tileset = await this.loadTileset(source);
     tileset.customShader = this.treeShader;
-    tileset.shadows = ShadowMode.ENABLED;
+    await this.addCrownCaster(tileset, source);
     this.treeModels = tileset;
     this.applyGeometry();
   }
@@ -628,6 +1057,7 @@ export class ViewerAdapter {
     tileset.customShader = this.splatShader;
     tileset.show = false;
     this.viewer.scene.primitives.add(tileset);
+    this.tileLabels.set(tileset, source.label);
     this.splats = {
       tileset,
       worldToLocal: Matrix4.inverse(localToWorld, new Matrix4()),
@@ -693,60 +1123,112 @@ export class ViewerAdapter {
   }
 
   /**
-   * Load the sun hours map (bl-sunhours, B-044). The PNG is decoded through a canvas
-   * so the texture rows keep the image's order (row 0 = north edge of block 0).
+   * Load the sun hours: one map (bl-sunhours) or the index of a tile pyramid
+   * (bl-sunhours-tiles), of which ``count`` x ``count`` tiles around the target stay loaded.
    */
-  async addSunHours(url: string): Promise<void> {
-    const doc = (await (await fetch(url)).json()) as SunHoursDoc;
-    const img = new Image();
-    img.src = new URL(doc.image, new URL(url, window.location.href)).href;
-    await img.decode();
-    const canvas = document.createElement("canvas");
-    canvas.width = img.width;
-    canvas.height = img.height;
-    const ctx = canvas.getContext("2d", { willReadFrequently: true });
-    if (!ctx) throw new Error("kein Canvas-Kontext");
-    ctx.drawImage(img, 0, 0);
-    const pixels = ctx.getImageData(0, 0, img.width, img.height).data;
+  async addSunHours(url: string, count = 5): Promise<void> {
+    const base = new URL(url, window.location.href);
+    const doc = (await (await fetch(base)).json()) as SunHoursDoc | SunHoursIndex;
+    this.sunHoursScale = doc.scale;
+    if (doc.schema === "berlin-lab/sunhours-tiles@1") {
+      this.sunTiles = { index: doc, base, count, window: null, wanted: null, cache: new Map(), checked: 0 };
+    } else {
+      const { pixels, width, height } = await decodePixels(new URL(doc.image, base).href);
+      this.setSunTexture(new Uint8Array(pixels.buffer), width, height);
+      this.sunShader.setUniform("u_sunGrid", new Cartesian4(doc.cell, 4, doc.size[0], doc.size[1]));
+      this.ecefToMap = affineRows(doc.ecef_to_map.flat());
+    }
+    this.updateSunMonths();
+    this.viewer.scene.requestRender();
+  }
+
+  private setSunTexture(typedArray: Uint8Array, width: number, height: number): void {
     this.sunShader.setUniform(
       "u_sunHours",
       new TextureUniform({
-        typedArray: new Uint8Array(pixels.buffer),
-        width: img.width,
-        height: img.height,
+        typedArray,
+        width,
+        height,
         repeat: false,
         minificationFilter: TextureMinificationFilter.NEAREST,
         magnificationFilter: TextureMagnificationFilter.NEAREST,
       }),
     );
-    this.sunShader.setUniform("u_sunGrid", new Cartesian4(doc.cell, 0, doc.size[0], doc.size[1]));
-    const a = doc.ecef_to_map;
-    // Cesium's Matrix4 constructor takes rows.
-    this.ecefToMap = new Matrix4(
-      a[0][0],
-      a[0][1],
-      a[0][2],
-      a[0][3],
-      a[1][0],
-      a[1][1],
-      a[1][2],
-      a[1][3],
-      a[2][0],
-      a[2][1],
-      a[2][2],
-      a[2][3],
-      0,
-      0,
-      0,
-      1,
+  }
+
+  private sunTiles: {
+    index: SunHoursIndex;
+    base: URL;
+    count: number;
+    /** What the texture holds, and what is being loaded. */
+    window: TileWindow | null;
+    wanted: TileWindow | null;
+    cache: Map<string, Promise<Uint8ClampedArray>>;
+    checked: number;
+  } | null = null;
+  private sunHoursOn = false;
+
+  /** Follow the camera's target with the tile window; at most every 300 ms. */
+  private followSunTiles(): void {
+    const st = this.sunTiles;
+    if (!st || !this.sunHoursOn) return;
+    const now = performance.now();
+    if (now - st.checked < 300) return;
+    st.checked = now;
+    const camera = this.viewer.camera.positionWC;
+    // Looking at the sky or past the data: the ground below the camera counts.
+    const target = this.centerPivot() ?? camera;
+    const pos = mapPosition(st.index, [target.x, target.y, target.z]);
+    if (!pos) return;
+    const level = levelFor(st.index, Cartesian3.distance(camera, target));
+    const next = windowAt(st.index, pos, level, st.count);
+    if (sameWindow(next, st.wanted)) return;
+    st.wanted = next;
+    void this.loadSunWindow(next);
+  }
+
+  private async loadSunWindow(w: TileWindow): Promise<void> {
+    const st = this.sunTiles;
+    if (!st) return;
+    const { index, count } = st;
+    const fit = windowFit(index, w, count);
+    if (!fit) return;
+    const width = index.size * count;
+    const target = new Uint8Array(width * width * BLOCKS * 4).fill(index.no_data);
+    await Promise.all(
+      tilesOf(index, w, count).map(async ({ key, dc, dr }) => {
+        const url = new URL(tileUrl(index, w.level, key), st.base).href;
+        let tile = st.cache.get(url);
+        if (!tile) tile = decodePixels(url).then((d) => d.pixels);
+        // Most recently used last; about two windows stay decoded.
+        st.cache.delete(url);
+        st.cache.set(url, tile);
+        try {
+          placeTile(target, await tile, index.size, count, dc, dr);
+        } catch {
+          st.cache.delete(url); // leaves a gap, the next visit tries again
+        }
+      }),
     );
-    this.sunHoursScale = doc.scale;
-    this.updateSunMonths();
+    for (const url of st.cache.keys()) {
+      if (st.cache.size <= 2 * count * count) break;
+      st.cache.delete(url);
+    }
+    if (!sameWindow(w, st.wanted) || this.viewer.isDestroyed()) return;
+    st.window = w;
+    this.setSunTexture(target, width, width * BLOCKS);
+    this.sunShader.setUniform(
+      "u_sunGrid",
+      new Cartesian4(index.levels[w.level].cell, CHANNELS, width, width),
+    );
+    this.ecefToMap = affineRows(fit);
+    this.sunShader.setUniform("u_sunOverlay", this.sunHoursOn ? 1 : 0);
     this.viewer.scene.requestRender();
   }
 
   /** Colour roofs and ground by hours of direct sun on the shown day. */
   setSunHoursVisible(on: boolean): void {
+    this.sunHoursOn = on;
     this.sunShader.setUniform("u_sunOverlay", on && this.ecefToMap ? 1 : 0);
     this.viewer.scene.requestRender();
   }
@@ -761,6 +1243,7 @@ export class ViewerAdapter {
   }
 
   private updateSunHoursFrame(): void {
+    this.followSunTiles();
     if (!this.ecefToMap) return;
     Matrix4.multiply(this.ecefToMap, this.viewer.camera.inverseViewMatrix, this.eyeToMap);
     this.sunShader.setUniform("u_eyeToMap", this.eyeToMap);
@@ -796,11 +1279,16 @@ export class ViewerAdapter {
     const lod2Casts = lod2 !== null && this.shadowSource === "lod2";
     const splatsShown = this.splats !== null && this.splatView && !this.analysisView;
     for (const t of meshes) {
-      t.show = !this.analysisView && t === shownMesh;
+      t.show = !this.analysisView && t === shownMesh && !this.holdBase;
       t.shadows = lod2Casts ? ShadowMode.RECEIVE_ONLY : ShadowMode.ENABLED;
       if (this.splats && !t.clippingPlanes) t.clippingPlanes = cropHole(this.splats.crop);
       if (t.clippingPlanes) t.clippingPlanes.enabled = splatsShown;
+      for (const c of this.companions.get(t) ?? []) {
+        this.showTrees(c.tileset, t.show && (c.role !== "leaves" || this.leaves));
+      }
     }
+    // Trees that come with the shown mesh replace the crown casters and tree models everywhere.
+    const meshTrees = !this.analysisView && !!shownMesh && this.companions.has(shownMesh);
     if (this.splats) this.splats.tileset.show = splatsShown;
     const patchShown = this.activePatch !== null && !this.analysisView && !splatsShown;
     for (const t of meshes) {
@@ -832,7 +1320,7 @@ export class ViewerAdapter {
         lod2.shadows = ShadowMode.CAST_ONLY;
       }
     }
-    if (this.treeModels) this.treeModels.show = true;
+    if (this.treeModels) this.showTrees(this.treeModels, !meshTrees);
     if (this.trees) {
       for (const [kind, t] of Object.entries(this.trees)) {
         if (!t) continue;
@@ -842,7 +1330,7 @@ export class ViewerAdapter {
           t.customShader = this.sunShader;
           t.shadows = ShadowMode.ENABLED;
         } else {
-          t.show = wanted && lod2Casts;
+          t.show = wanted && lod2Casts && !meshTrees;
           t.customShader = this.casterShader;
           t.shadows = ShadowMode.CAST_ONLY;
         }
@@ -857,14 +1345,32 @@ export class ViewerAdapter {
     this.viewer.scene.requestRender();
   }
 
-  private async loadTileset(source: TilesetSource): Promise<Cesium3DTileset> {
+  private async loadTileset(source: TilesetSource, show = true): Promise<Cesium3DTileset> {
     // With texture levels (bl-texture-lod) the cache decides how much detail a device keeps.
     const tileset = await Cesium3DTileset.fromUrl(source.url, {
-      maximumScreenSpaceError: this.tileSse,
+      show,
+      maximumScreenSpaceError: this.tileSse * this.detail,
       cacheBytes: this.tileCacheBytes,
       maximumCacheOverflowBytes: this.tileCacheBytes / 2,
+      ...(this.ultra ? { dynamicScreenSpaceError: false, foveatedScreenSpaceError: false } : {}),
     });
-    tileset.customShader = this.sunShader;
+    this.tileLabels.set(tileset, source.label);
+    // Physically based models have their own glTF normals and materials.
+    // The photomesh shader treats images as unlit and must not replace them.
+    const extras = tileset.extras as { renderMaterial?: string } | undefined;
+    if (extras?.renderMaterial !== "pbr") tileset.customShader = this.sunShader;
+    else {
+      // The neutral default environment is too dark for matte plaster.
+      this.pbrTilesets.add(tileset);
+      this.applyPbrLight(tileset);
+      tileset.imageBasedLighting.sphericalHarmonicCoefficients = [
+        new Cartesian3(1.3, 1.35, 1.4),
+        ...Array.from({ length: 8 }, () => new Cartesian3()),
+      ];
+    }
+    this.viewer.scene.preUpdate.addEventListener(() => {
+      if (!tileset.isDestroyed()) capCoarsening(tileset);
+    });
     this.viewer.scene.primitives.add(tileset);
     return tileset;
   }
@@ -918,20 +1424,44 @@ export class ViewerAdapter {
     return this.tilesets.map((e) => ({ label: e.source.label, url: e.source.url, loadedAtMs: e.loadedAtMs }));
   }
 
-  /** GPU and CPU memory of the loaded tiles per visible tileset in MB (texture levels, B-054). */
+  /** GPU and CPU memory of all loaded tilesets in MB (texture levels, B-054). */
   tileMemory(): { label: string; mb: number }[] {
-    return this.tilesets
-      .filter((e) => e.tileset.show)
-      .map((e) => ({ label: e.source.label, mb: Math.round(e.tileset.totalMemoryUsageInBytes / 1e5) / 10 }));
+    return [...this.tileLabels.entries()].map(([t, label]) => ({
+      label,
+      mb: Math.round(t.totalMemoryUsageInBytes / 1e5) / 10,
+    }));
   }
 
-  /** True once the globe and every tileset finished their initial load for the current view. */
+  /** True when all visible geometry has loaded for the current camera. */
   sceneReady(): boolean {
     return (
+      this.tilesets.length > 0 &&
+      this.pendingGeometry === 0 &&
+      !this.holdBase &&
       this.viewer.scene.globe.tilesLoaded &&
-      this.tilesets.every((e) => !e.tileset.show || e.tileset.tilesLoaded) &&
+      [...this.tileLabels.keys()].every((t) => !t.show || t.tilesLoaded) &&
       (!this.splats?.tileset.show || this.splats.tileset.tilesLoaded)
     );
+  }
+
+  renderMetrics() {
+    const canvas = this.viewer.canvas;
+    return {
+      width: canvas.width,
+      height: canvas.height,
+      cssWidth: canvas.clientWidth,
+      cssHeight: canvas.clientHeight,
+      sse: this.tileSse * this.detail,
+      resolutionScale: this.viewer.resolutionScale,
+      tiles: [...this.tileLabels.entries()].map(([t, label]) => ({
+        label,
+        visible: t.show,
+        loaded: t.tilesLoaded,
+        effectiveSse: (t as unknown as { memoryAdjustedScreenSpaceError?: number })
+          .memoryAdjustedScreenSpaceError,
+        mb: Math.round(t.totalMemoryUsageInBytes / 1e5) / 10,
+      })),
+    };
   }
 
   /**
@@ -968,16 +1498,38 @@ export class ViewerAdapter {
     return this.look;
   }
 
+  private applyPbrLight(tileset: Cesium3DTileset): void {
+    const day = Math.max(0, Math.min(1, ((this.sun?.elevation ?? 45) + 3) / 12));
+    tileset.lightColor = new Cartesian3(2.7 * day, 2.6 * day, 2.5 * day);
+    tileset.imageBasedLighting.imageBasedLightingFactor = new Cartesian2(0.08 + 0.92 * day, 0.2 * day);
+  }
+
   private applyLook(): void {
+    for (const tileset of this.pbrTilesets) {
+      if (!tileset.isDestroyed()) this.applyPbrLight(tileset);
+    }
     const look = sunLook(this.sun?.elevation ?? 45, this.directScale);
     this.look = look;
     this.sunShader.setUniform("u_ambient", new Cartesian3(...look.ambient));
     this.sunShader.setUniform("u_sun", new Cartesian3(...look.sun));
     this.treeShader.setUniform("u_ambient", new Cartesian3(...look.ambient));
     this.treeShader.setUniform("u_sun", new Cartesian3(...look.sun));
+    // Cesium draws the stars through a dim atmosphere even while the sun is still up.
+    const stars = this.viewer.scene.skyBox;
+    if (stars) stars.show = (this.sun?.elevation ?? 45) < -5;
+    const haze = new Cartesian4(...look.haze, 1 / HAZE_RANGE_M);
+    this.sunShader.setUniform("u_haze", haze);
+    this.treeShader.setUniform("u_haze", haze);
+    const g = this.ground.uniforms as { ground: Color; haze: Color };
+    // About the grey of asphalt in the shadows' ambient light plus a little sun.
+    const [r, gr, b] = look.ambient.map((a, i) => 0.42 * a + 0.12 * look.sun[i]);
+    g.ground = new Color(r, gr, b, 1);
+    g.haze = new Color(...look.haze, 1 / GROUND_HAZE_RANGE_M);
+    (this.hazeBand.uniforms as { haze: Color }).haze = new Color(...look.haze, 1);
     this.viewer.shadows = this.shadowsWanted && look.shadows;
     this.viewer.scene.shadowMap.darkness = look.shadowDarkness;
     this.casterShader.setUniform("u_bias", casterBias(this.lod2Bias, this.sun?.elevation ?? 45));
+    this.crownCasterShader.setUniform("u_bias", CROWN_BIAS_M);
     if (this.splats) {
       const sl = sunLook(this.sun?.elevation ?? 45, SPLAT_DIRECT_SCALE);
       this.splatShader.setUniform("u_ambient", new Cartesian3(...sl.ambient));
@@ -1049,6 +1601,7 @@ export class ViewerAdapter {
     const sm = scene.shadowMap;
     sm.size = opts.shadowMapSize;
     sm.maximumDistance = opts.shadowDistance ?? 2000;
+    // Soft PCF shadows accentuate self-shadow acne on the photogrammetry mesh.
     sm.softShadows = false;
     sm.normalOffset = true;
   }
@@ -1210,9 +1763,12 @@ export class ViewerAdapter {
   private groundHeight(lon: number, lat: number, fallback: number): number {
     const scene = this.viewer.scene;
     if (!scene.sampleHeightSupported) return fallback;
-    const exclude = [this.treeModels, this.trees?.deciduous, this.trees?.evergreen].filter(
-      (t): t is Cesium3DTileset => !!t,
-    );
+    const exclude = [
+      this.treeModels,
+      this.trees?.deciduous,
+      this.trees?.evergreen,
+      ...[...this.companions.values()].flat().map((c) => c.tileset),
+    ].filter((t): t is Cesium3DTileset => !!t);
     let min = Infinity;
     for (const [dx, dy] of [
       [0, 0],
@@ -1388,6 +1944,84 @@ export class ViewerAdapter {
     return c ? [CesiumMath.toDegrees(c.longitude), CesiumMath.toDegrees(c.latitude)] : null;
   }
 
+  private governor: QualityGovernor | null = null;
+  private restTimer: ReturnType<typeof setTimeout> | null = null;
+  private lastChangeAt = 0;
+  private lastView = new Matrix4();
+  private lastLight = new Cartesian3();
+  private detail = 1;
+
+  /** Adaptive quality on or off; off restores the configured resolution and detail. */
+  setAdaptive(on: boolean): void {
+    if (this.restTimer !== null) clearTimeout(this.restTimer);
+    this.restTimer = null;
+    const canvas = this.viewer.canvas;
+    this.governor = on
+      ? new QualityGovernor({
+          baseScale: this.baseScale,
+          restScale: () =>
+            restScale(
+              { width: canvas.clientWidth, height: canvas.clientHeight },
+              window.devicePixelRatio,
+              matchMedia("(pointer: coarse)").matches ? 4 : 6,
+            ),
+        })
+      : null;
+    this.applyQuality(this.governor?.state ?? { scale: this.baseScale, detail: 1 });
+  }
+
+  private adaptAfterFrame(): void {
+    const view = this.viewer.camera.viewMatrix;
+    const changed =
+      !Matrix4.equalsEpsilon(view, this.lastView, 1e-7) ||
+      !Cartesian3.equals(this.light.direction, this.lastLight);
+    Matrix4.clone(view, this.lastView);
+    Cartesian3.clone(this.light.direction, this.lastLight);
+    if (!this.governor) return;
+    const now = performance.now();
+    if (changed) this.lastChangeAt = now;
+    this.governor.frame(now, changed);
+    this.applyQuality(this.governor.state);
+    if (this.restTimer === null && this.governor.isMoving) this.watchForRest(this.governor.restAfterMs);
+  }
+
+  /** One timer per movement instead of one per frame. */
+  private watchForRest(delay: number): void {
+    this.restTimer = setTimeout(() => {
+      this.restTimer = null;
+      if (!this.governor) return;
+      const left = this.lastChangeAt + this.governor.restAfterMs - performance.now();
+      if (left > 5) return this.watchForRest(left);
+      this.governor.rest();
+      this.applyQuality(this.governor.state);
+    }, delay);
+  }
+
+  private applyQuality(q: QualityState): void {
+    let changed = false;
+    if (Math.abs(this.viewer.resolutionScale - q.scale) > 1e-3) {
+      this.viewer.resolutionScale = q.scale;
+      changed = true;
+    }
+    if (this.detail !== q.detail) {
+      this.detail = q.detail;
+      // Splats keep their own error (addSplats).
+      for (const t of this.tileLabels.keys())
+        if (t !== this.splats?.tileset) t.maximumScreenSpaceError = this.tileSse * q.detail;
+      changed = true;
+    }
+    if (changed) this.viewer.scene.requestRender();
+  }
+
+  /** Ground point in the middle of the view, for flights around what the visitor looks at. */
+  viewCentre(): { lon: number; lat: number; ground: number } | null {
+    const pivot = this.centerPivot();
+    const c = pivot ? Cartographic.fromCartesian(pivot) : null;
+    return c
+      ? { lon: CesiumMath.toDegrees(c.longitude), lat: CesiumMath.toDegrees(c.latitude), ground: c.height }
+      : null;
+  }
+
   /** Register a callback for every rendered frame; returns an unsubscribe function. */
   onPostRender(cb: () => void): () => void {
     return this.viewer.scene.postRender.addEventListener(cb);
@@ -1401,6 +2035,7 @@ export class ViewerAdapter {
   destroy(): void {
     this.stopRotation();
     if (this.shadowTimer !== null) clearTimeout(this.shadowTimer);
+    if (this.restTimer !== null) clearTimeout(this.restTimer);
     this.pickHandler?.destroy();
     this.viewer.destroy();
   }

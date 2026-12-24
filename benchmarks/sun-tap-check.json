@@ -1,0 +1,14 @@
+{
+  "schema": "berlin-lab/benchmark@1",
+  "task": "B-084",
+  "date": "2026-12-24",
+  "question": "Does the sun timeline of a tapped point (browser, roof height grid plus crown ellipsoids) agree with direct rays against LoD2 and the same crowns?",
+  "area": "TUM 3926_58218_-002 (Prenzlauer Berg, 384 m)",
+  "method": "1500 random cells (seed 0), 21 June, 5 min steps, 1.5 m above ground or roof, leaves opaque in both; minutes of sun per day",
+  "result_minutes": {
+    "all": {"points": 1500, "median_abs": 5, "p90_abs": 25, "bias": -0.2},
+    "roof": {"points": 453, "median_abs": 5, "p90_abs": 15, "bias": 5.6},
+    "ground": {"points": 1047, "median_abs": 5, "p90_abs": 30, "bias": -2.8}
+  },
+  "note": "Compares two calculations with each other, not with sunshine on site. The sun-hours map lets 20 % of the light through summer crowns, the tap counts a crown as shade."
+}

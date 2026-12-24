@@ -270,3 +270,69 @@ Nach funktionierender Mesh-Pipeline: 3 bis 5 Orte aus eigenen Aufnahmen als Spla
     Entscheidung + nächster Versuch:
 
 Experimentwerte kommen in den Ordner `benchmarks/`; Rohassets bleiben außerhalb von Git.
+
+
+## E-QUALITY — Schärfe, Vegetation und echte Fotos
+
+**Frage:** Liefert das volle Ausgangsmaterial einen besseren visuellen Stand als
+erneute generative Rekonstruktion?
+
+**Methode:** Eine Originalkachel in vier Stufen ohne KTX2-Kompression bauen, Auto gegen
+Ultra bei gleicher Kamera vergleichen. Einen 120 × 115 m Ausschnitt separat mit
+modellierten Bäumen und interpoliertem Boden darstellen. Optische Geometrie aus dem
+Fotomesh erhalten. Auf exakt derselben Geometrie registrierte Fotos gegen die
+Originaltextur vergleichen. Schatten im Texturvergleich abschalten, da Eigenverschattung
+auf dem Fotomesh zu Streifen führte.
+
+**Schwelle:** Kein Produktionswechsel ohne messbaren Gewinn und Referenzflug.
+Wandtexel-Abdeckung, Pixelzahl, Dateigröße und sichtbare Fehlstellen dokumentieren.
+
+**Prüfwerkzeuge:** `scripts/build_quality_pilot.sh`, `scripts/quality_check.mjs`,
+Viewer A/B, [Messprotokoll](../benchmarks/quality-pilot-museumsinsel.json).
+
+**Aufgaben:** B-074, B-075, B-076.
+
+
+## E-PROCEDURAL — Stadtgenerator in Prenzlauer Berg
+
+**Frage:** Liefert eine wiederverwendbare Fassadengrammatik reale visuelle Merkmale
+und kleine LOD-Stufen?
+
+**Methode:** Einen Block aus LoD2 und gemessenen Baumdaten erzeugen; Original,
+Generator und Originalgebäude mit Baumersatz bei gleicher Kamera vergleichen.
+
+**Ergebnis:** Visuelles Gate nicht bestanden; generische Fassaden, flache Dachdetails.
+LOD-Technik und Vegetation nützlich. Gebäudehöhen separat gegen erste Bildflugtreffer
+geprüft, nicht als amtliche Höhenkorrektur interpretiert. Keine FPS-Qualifikation.
+
+**Aufgaben:** B-077, B-078. [Messwerte](../benchmarks/procedural-pilot-prenzlauer-berg.json),
+[Pilot](PROCEDURAL_CITY_PILOT.md).
+
+
+## E-FACADES — Fassaden aus gemessenen Fenstern
+
+**Frage:** Reicht das Fotomesh selbst als Vorlage, um Fassaden mit echten Öffnungen zu bauen,
+ohne etwas zu erfinden?
+
+**Methode:** Jede LoD2-Wand senkrecht mit 5-cm-Strahlen abtasten (Farbe und Relief). Fenster
+per Kontrast suchen, zu Achsen und Geschossen ordnen. Zwölf Fassaden von Hand markiert, sechs
+zum Einstellen, sechs nur zum Prüfen. Danach die ganze Kachel rechnen und im Viewer bei
+gleicher Kamera und Sonne gegen das entschattete Fotomesh vergleichen
+(`scripts/facade_check.mjs`).
+
+**Schwelle:** Präzision und Trefferquote auf den Prüffassaden über 0,9; sichtbar besser als das
+Fotomesh; höchstens 20 % mehr Daten je Kachel.
+
+**Ergebnis:** Präzision 0,97, Trefferquote 0,92, 4 % mehr Daten. Aus der Nähe deutlich besser.
+Einschränkung: Die Markierungen stammen von Claude, nicht von einer Vermessung, und alle zwölf
+Fassaden liegen in einem Block. Die Bildrate ist nicht gemessen.
+
+**Nachtrag Mitte (24. Dezember 2026):** Zweite Gegend mit anderer Bebauung, zehn Kacheln.
+Wohn- und Geschäftshäuser gelingen, Säulenfronten (Humboldt-Universität, Alte Nationalgalerie)
+wurden zu glatten Wänden. Seitdem bleibt eine Wand Fotomesh, wenn sie nicht flach ist
+(`flatness()`). Zu schmale und versetzte Fenster misst `refine()` am Median der ganzen Reihe
+nach. Die Prüffassaden stehen damit bei Präzision 1,00 und Trefferquote 0,95; sie wurden dafür
+nicht zum Einstellen benutzt, waren aber schon bekannt. Rundbögen zu erkennen ist gescheitert
+(29 Treffer, einer echt). [Messwerte Mitte](../benchmarks/facades-mitte.json).
+
+**Aufgaben:** B-079. [Messwerte](../benchmarks/facades-prenzlauer-berg.json).

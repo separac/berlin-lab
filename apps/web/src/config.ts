@@ -4,7 +4,20 @@ export interface TilesetSource {
   url: string;
 }
 
+export type Quality = "auto" | "balanced" | "ultra";
+
 export interface AppConfig {
+  quality: Quality;
+  resolutionScale: number;
+  /** Sharp resting picture, lower load while moving if frames are slow (B-016). */
+  adaptive: boolean;
+  ultra: boolean;
+  procedural: TilesetSource | null;
+  preserved: TilesetSource | null;
+  /** Walls rebuilt from windows and balconies measured in the photomesh (B-079). */
+  facades: TilesetSource | null;
+  clean: TilesetSource | null;
+  photo: TilesetSource | null;
   tilesets: TilesetSource[];
   /** Run the reference flight automatically after start (devices without Playwright). */
   autorun: boolean;
@@ -83,7 +96,7 @@ const SHADOW_MAP_SIZES = [512, 1024, 2048, 4096];
 /**
  * ?tiles=mesh:/data/mesh/tileset.json,lod2:/data/lod2/tileset.json
  * &autorun=1 &label=iphone16pro &basemap=0 &focus=1 &shadows=0 &shadowmap=1024 &tilecache=256
- * &ondemand=0 &cascades=1|4 &shadowdist=1000
+ * &adaptive=0 &ondemand=0 &cascades=1|4 &shadowdist=1000
  * &alt=delit:/data/mesh/tileset-delit.json &ai=ai:/data/mesh/tileset-delit-ai.json
  * &block=block:/data/detail/tileset-block.json &seedvr2=… &flux2=… &flux2berlin=… &splatsberlin=… &hybrid=… &hybridflux=… &hybridselect=… &hybridtrellis=…
  * &lod2=lod2:/data/lod2/tileset.json &lod2bias=1
@@ -96,7 +109,40 @@ export function readConfig(
   touch: boolean = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches,
 ): AppConfig {
   // Hosts that drop the query string (artifacts) get a query baked in at build time.
-  const q = new URLSearchParams(search || fallback);
+  const overrides = new URLSearchParams(search);
+  // A new data source is a complete configuration; quality-only links keep baked data.
+  const sourceKeys = [
+    "tiles",
+    "alt",
+    "ai",
+    "block",
+    "seedvr2",
+    "flux2",
+    "flux2berlin",
+    "splatsberlin",
+    "hybrid",
+    "hybridflux",
+    "hybridselect",
+    "hybridtrellis",
+    "procedural",
+    "preserved",
+    "facades",
+    "clean",
+    "photo",
+    "lod2",
+    "splats",
+    "heights",
+    "trees",
+    "treetiles",
+    "sunhours",
+    "analysis",
+  ];
+  const q = new URLSearchParams(sourceKeys.some((key) => overrides.has(key)) ? "" : fallback);
+  overrides.forEach((value, key) => q.set(key, value));
+  const quality: Quality =
+    q.get("quality") === "ultra" ? "ultra" : q.get("quality") === "balanced" ? "balanced" : "auto";
+  const ultra = quality === "ultra";
+  const resolution = Number(q.get("resolution"));
   const tilesets = (q.get("tiles") ?? "")
     .split(",")
     .map((s) => s.trim())
@@ -120,6 +166,16 @@ export function readConfig(
   const tileCache = Number(q.get("tilecache"));
   const cascades: 1 | 4 = q.get("cascades") === "1" ? 1 : q.get("cascades") === "4" ? 4 : touch ? 1 : 4;
   return {
+    quality,
+    ultra,
+    resolutionScale: resolution >= 0.5 && resolution <= 3 ? resolution : ultra ? 2 : 1,
+    // A fixed resolution, Ultra and benchmark flights want the same picture in every frame.
+    adaptive: q.get("adaptive") !== "0" && !ultra && !q.has("resolution") && q.get("autorun") !== "1",
+    preserved: q.get("preserved") ? parseSource(q.get("preserved")!, "preserved") : null,
+    facades: q.get("facades") ? parseSource(q.get("facades")!, "facades") : null,
+    procedural: q.get("procedural") ? parseSource(q.get("procedural")!, "procedural") : null,
+    clean: q.get("clean") ? parseSource(q.get("clean")!, "clean") : null,
+    photo: q.get("photo") ? parseSource(q.get("photo")!, "photo") : null,
     tilesets,
     autorun: q.get("autorun") === "1",
     label: q.get("label") ?? "unlabelled",
@@ -133,12 +189,29 @@ export function readConfig(
       : touch && cascades === 4
         ? 1024
         : 2048,
-    tileSse: Number(q.get("sse")) >= 1 ? Number(q.get("sse")) : touch ? 24 : 16,
+    tileSse:
+      Number(q.get("sse")) >= 1
+        ? Number(q.get("sse"))
+        : ultra
+          ? 4
+          : quality === "balanced"
+            ? 12
+            : touch
+              ? 24
+              : 16,
     renderOnDemand: q.get("ondemand") !== "0",
     shadowCascades: cascades,
     shadowDistance: Number(q.get("shadowdist")) >= 100 ? Number(q.get("shadowdist")) : touch ? 1000 : 2000,
     tileCacheMb:
-      q.has("tilecache") && Number.isFinite(tileCache) && tileCache >= 32 ? tileCache : touch ? 128 : 512,
+      q.has("tilecache") && Number.isFinite(tileCache) && tileCache >= 32
+        ? tileCache
+        : ultra
+          ? 1024
+          : quality === "balanced"
+            ? 512
+            : touch
+              ? 128
+              : 512,
     alt: alt ? parseSource(alt, "alt") : null,
     ai: ai ? parseSource(ai, "ai") : null,
     block: block ? parseSource(block, "block") : null,

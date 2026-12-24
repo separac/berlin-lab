@@ -1,0 +1,321 @@
+{
+  "schema": "berlin-lab/quality-pilot@1",
+  "date": "2026-12-17",
+  "hardware": "Mac mini M4, 16 GB, Chrome",
+  "crop_utm": [
+    391265,
+    5820120,
+    391385,
+    5820235
+  ],
+  "camera": [
+    13.39745,
+    52.51993,
+    155,
+    39,
+    -36
+  ],
+  "time": "2026-06-21T13:00 Europe/Berlin",
+  "shadows_for_texture_comparison": false,
+  "render": {
+    "profile": "ultra",
+    "css_width": 1920,
+    "css_height": 1409,
+    "width": 3840,
+    "height": 2818,
+    "sse": 4,
+    "cache_mb_per_tileset": 1024
+  },
+  "reference": {
+    "raw": {
+      "texel_cm": 10.01,
+      "triangles": 246137,
+      "bytes": 47308228,
+      "seconds": 58.9,
+      "levels": [
+        {
+          "level": 0,
+          "grid": 1,
+          "texture_scale": 0.125,
+          "texel_cm": 80.06,
+          "geometric_error": 12.809,
+          "tiles": 1,
+          "texture_px_max": 2048,
+          "texture_mpx_sum": 1.54,
+          "texture_mpx_mean": 1.54,
+          "bytes_sum": 5793688,
+          "bytes_max": 5793688
+        },
+        {
+          "level": 1,
+          "grid": 2,
+          "texture_scale": 0.25,
+          "texel_cm": 40.03,
+          "geometric_error": 6.405,
+          "tiles": 4,
+          "texture_px_max": 2048,
+          "texture_mpx_sum": 6.16,
+          "texture_mpx_mean": 1.54,
+          "bytes_sum": 7334172,
+          "bytes_max": 2353500
+        },
+        {
+          "level": 2,
+          "grid": 4,
+          "texture_scale": 0.5,
+          "texel_cm": 20.01,
+          "geometric_error": 3.202,
+          "tiles": 16,
+          "texture_px_max": 2048,
+          "texture_mpx_sum": 25.84,
+          "texture_mpx_mean": 1.61,
+          "bytes_sum": 11340844,
+          "bytes_max": 1026188
+        },
+        {
+          "level": 3,
+          "grid": 8,
+          "texture_scale": 1.0,
+          "texel_cm": 10.01,
+          "geometric_error": 0.0,
+          "tiles": 64,
+          "texture_px_max": 2048,
+          "texture_mpx_sum": 113.23,
+          "texture_mpx_mean": 1.77,
+          "bytes_sum": 22839524,
+          "bytes_max": 546820
+        }
+      ]
+    },
+    "delit": {
+      "texel_cm": 10.01,
+      "triangles": 246137,
+      "bytes": 50387884,
+      "seconds": 59.5,
+      "levels": [
+        {
+          "level": 0,
+          "grid": 1,
+          "texture_scale": 0.125,
+          "texel_cm": 80.06,
+          "geometric_error": 12.809,
+          "tiles": 1,
+          "texture_px_max": 2048,
+          "texture_mpx_sum": 1.54,
+          "texture_mpx_mean": 1.54,
+          "bytes_sum": 5817704,
+          "bytes_max": 5817704
+        },
+        {
+          "level": 1,
+          "grid": 2,
+          "texture_scale": 0.25,
+          "texel_cm": 40.03,
+          "geometric_error": 6.405,
+          "tiles": 4,
+          "texture_px_max": 2048,
+          "texture_mpx_sum": 6.16,
+          "texture_mpx_mean": 1.54,
+          "bytes_sum": 7460540,
+          "bytes_max": 2393644
+        },
+        {
+          "level": 2,
+          "grid": 4,
+          "texture_scale": 0.5,
+          "texel_cm": 20.01,
+          "geometric_error": 3.202,
+          "tiles": 16,
+          "texture_px_max": 2048,
+          "texture_mpx_sum": 25.84,
+          "texture_mpx_mean": 1.61,
+          "bytes_sum": 11866544,
+          "bytes_max": 1080676
+        },
+        {
+          "level": 3,
+          "grid": 8,
+          "texture_scale": 1.0,
+          "texel_cm": 10.01,
+          "geometric_error": 0.0,
+          "tiles": 64,
+          "texture_px_max": 2048,
+          "texture_mpx_sum": 113.23,
+          "texture_mpx_mean": 1.77,
+          "bytes_sum": 25243096,
+          "bytes_max": 599704
+        }
+      ]
+    }
+  },
+  "terrain": {
+    "trees": 15,
+    "tree_ground_anchors": 14,
+    "canopy_m2": 1856.0,
+    "ground_observed_fraction": 0.353,
+    "ground_method": "interpolated photomesh + aligned tree ground anchors",
+    "imagery": "existing photomesh, not new orthophoto"
+  },
+  "v1_rejected": {
+    "clean": {
+      "parameters": {
+        "texel_m": 0.1218,
+        "atlas": [
+          2026,
+          1997
+        ],
+        "sharpness": 4.0,
+        "transfer_m": 1.0,
+        "old_depth_tol_m": 1.2,
+        "front_tol_m": 0.35,
+        "select": false,
+        "smooth": 8,
+        "smooth_weight": 0.3
+      },
+      "result": {
+        "faces": 36088,
+        "texels": 2602391,
+        "texels_from_views": 0,
+        "texels_fallback_original_or_ortho": 2134774,
+        "texels_fallback_nearest_wall": 467617,
+        "coverage": 0.0,
+        "views_used": 0,
+        "wall_texels": 1281860,
+        "wall_texels_from_views": 0,
+        "seconds": 9.0
+      }
+    },
+    "photo": {
+      "parameters": {
+        "texel_m": 0.1218,
+        "atlas": [
+          2026,
+          1997
+        ],
+        "sharpness": 4.0,
+        "transfer_m": 1.0,
+        "old_depth_tol_m": 1.2,
+        "front_tol_m": 0.35,
+        "select": true,
+        "smooth": 8,
+        "smooth_weight": 0.3
+      },
+      "result": {
+        "faces": 36088,
+        "texels": 2602391,
+        "texels_from_views": 152514,
+        "texels_fallback_original_or_ortho": 1988858,
+        "texels_fallback_nearest_wall": 461019,
+        "coverage": 0.0586,
+        "views_used": 11,
+        "wall_texels": 1281860,
+        "wall_texels_from_views": 152514,
+        "seconds": 12.1
+      }
+    }
+  },
+  "v2": {
+    "clean": {
+      "parameters": {
+        "texel_m": 0.06,
+        "atlas": [
+          3570,
+          3575
+        ],
+        "sharpness": 4.0,
+        "transfer_m": 1.0,
+        "old_depth_tol_m": 1.2,
+        "front_tol_m": 0.35,
+        "select": false,
+        "smooth": 8,
+        "smooth_weight": 0.3
+      },
+      "result": {
+        "faces": 41500,
+        "texels": 8231714,
+        "texels_from_views": 0,
+        "texels_fallback_original_or_ortho": 8231714,
+        "texels_fallback_nearest_wall": 0,
+        "coverage": 0.0,
+        "views_used": 0,
+        "wall_texels": 3198428,
+        "wall_texels_from_views": 0,
+        "seconds": 8.6
+      },
+      "bytes": 2796188
+    },
+    "photo": {
+      "parameters": {
+        "texel_m": 0.06,
+        "atlas": [
+          3570,
+          3575
+        ],
+        "sharpness": 4.0,
+        "transfer_m": 1.0,
+        "old_depth_tol_m": 1.2,
+        "front_tol_m": 0.35,
+        "select": true,
+        "smooth": 8,
+        "smooth_weight": 0.3
+      },
+      "result": {
+        "faces": 41500,
+        "texels": 8231714,
+        "texels_from_views": 469089,
+        "texels_fallback_original_or_ortho": 7762625,
+        "texels_fallback_nearest_wall": 0,
+        "coverage": 0.057,
+        "views_used": 7,
+        "wall_texels": 3198428,
+        "wall_texels_from_views": 469089,
+        "seconds": 16.6
+      },
+      "bytes": 2848692
+    }
+  },
+  "wall_photo_coverage": 0.1467,
+  "accepted_photo_candidates": 11,
+  "contributing_photos": 7,
+  "cost_eur": 0,
+  "observations": [
+    "V1 LoD2 shell lost ornament and texture sharpness; replaced by preserved photomesh geometry in V2.",
+    "V2 makes window and masonry detail locally clearer but seams and distortion remain.",
+    "Tree models replace some crown blobs; crowns near patch boundary and incomplete coverage remain.",
+    "WMS timed out; ground estimated, not DTM.",
+    "Headless Chrome launch failed in sandbox; visible Chrome on Mac rendered variants.",
+    "Both reference flights fail the M1 gate. Ultra is about 3.9x slower in median frame time.",
+    "Auto was measured second with a warm cache; load/transfer figures are not a fair comparison."
+  ],
+  "release": "not approved",
+  "flight_ultra": {
+    "variant": "off.mesh.photo.auto",
+    "frame_count": 1022,
+    "p50_ms": 55.5,
+    "p95_ms": 55.8,
+    "p99_ms": 62.5,
+    "max_ms": 291.7,
+    "over100ms": 3,
+    "median_fps": 18.018,
+    "first_usable_scene_ms": 3260.8,
+    "duration_ms": 54007.6,
+    "bytes_total": 6663132,
+    "bytes_tiles": 6647532,
+    "gate_m1": "failed",
+    "note": "Visible Chrome, local single tile, same reference flight; not a whole-city result."
+  },
+  "flight_auto": {
+    "variant": "off.mesh.photo.auto",
+    "frame_count": 3126,
+    "p50_ms": 14.3,
+    "p95_ms": 21.3,
+    "p99_ms": 21.6,
+    "max_ms": 83.2,
+    "over100ms": 0,
+    "median_fps": 69.93,
+    "first_usable_scene_ms": 1549.4,
+    "duration_ms": 54015.2,
+    "gate_m1": "failed",
+    "note": "Second run, warm browser cache. Frame-time comparison indicative; load time and transferred bytes not controlled."
+  }
+}

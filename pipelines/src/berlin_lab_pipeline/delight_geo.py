@@ -140,38 +140,100 @@ def fit_sun(caster: ShadowCaster, pos: np.ndarray, nrm: np.ndarray, rgb: np.ndar
             "coarse_best": [float(az0), float(el0)], "samples": int(len(idx))}
 
 
+LUMA = np.array([0.2126, 0.7152, 0.0722], np.float32)
+
+
+def cap_gain(gain: np.ndarray, max_gain: float) -> np.ndarray:
+    """Limit the brightness of a gain (..., 3) without touching its colour.
+
+    Shadows of the Berlin flight need about three times more red than blue. A limit per channel
+    held back red and green only, which left shaded facades blue (B-087).
+    """
+    gain = np.maximum(gain, 1e-3)
+    luma = gain @ LUMA
+    return gain * (np.clip(luma, 1.0, max_gain) / luma)[..., None]
+
+
+def _smoothstep(a: float, b: float, x: np.ndarray) -> np.ndarray:
+    t = np.clip((x - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def neutralise(lin: np.ndarray, lit_colour: np.ndarray, shadow_gain: np.ndarray,
+               valid: np.ndarray) -> np.ndarray:
+    """Take the blue of the sky out of shade that the ray cast could not see, in place.
+
+    The photomesh closes colonnades and arcades to a flat wall, so the geometry calls them
+    sunlit although the picture shows shade. Such texels are dark and as blue as the measured
+    shadows of the same flight. Only the colour changes; brightness stays, because deep shade
+    belongs to a colonnade. Much bluer things (tarpaulins, signs) keep their colour. Returns the
+    weight per texel.
+    """
+    from scipy.ndimage import gaussian_filter
+
+    shift = float(np.log(shadow_gain[0] / shadow_gain[2]))
+    if shift < 0.2:
+        return np.zeros(valid.shape, np.float32)
+    red, blue = (gaussian_filter(lin[..., c], 1.5) + 1e-3 for c in (0, 2))
+    cast = np.log(blue / red)
+    excess = cast - float(np.log(lit_colour[2] / lit_colour[0]))
+    luma = lin @ LUMA
+    w = (_smoothstep(0.35 * shift, 0.8 * shift, excess)
+         * (1 - _smoothstep(1.5 * shift, 2.0 * shift, excess))
+         * (1 - _smoothstep(0.35, 0.8, luma / float(lit_colour @ LUMA))) * valid)
+    power = w * np.clip(cast / shift, 0, 1.3)  # to grey, not on to the warm tone of lit walls
+    for c in range(3):
+        lin[..., c] *= np.exp(power * float(np.log(shadow_gain[c])))
+    lin *= (luma / np.maximum(lin @ LUMA, 1e-6))[..., None]
+    return w
+
+
+def block_mean(a: np.ndarray, k: int) -> np.ndarray:
+    """Mean over k x k blocks; edges are repeated where the size is no multiple of k."""
+    if k == 1:
+        return a
+    h, w = a.shape
+    a = np.pad(a, ((0, -h % k), (0, -w % k)), mode="edge")
+    return a.reshape(a.shape[0] // k, k, a.shape[1] // k, k).mean(axis=(1, 3))
+
+
 def brighten_shadows(img: np.ndarray, valid: np.ndarray, mask: np.ndarray, sigma: float,
                      max_gain: float = 4.0) -> tuple[np.ndarray, list[float]]:
     """Multiply shadowed texels by the local lit/shadow ratio (linear light, per channel).
 
     img: HxWx3 sRGB in 0..1; valid/mask: HxW in {0,1}. Returns new image and the
     global per-channel gain used where the neighbourhood has no lit or no shadow texels.
+    The gain varies over ``sigma`` texels, so it is worked out on a coarser grid.
     """
+    from PIL import Image
     from scipy.ndimage import gaussian_filter
 
     def blur(a: np.ndarray, s: float) -> np.ndarray:
         return gaussian_filter(a, s, mode="nearest")
 
+    h, w = mask.shape
+    k = max(1, int(sigma // 6))
     lin = np.power(img, 2.2, dtype=np.float32)
     lit = valid * (1 - mask)
     sh_b, lit_b = mask.astype(bool), lit.astype(bool)
+    lit_colour, gl = np.ones(3, np.float32), np.ones(3, np.float32)
     if sh_b.any() and lit_b.any():
-        gl = [float(np.median(lin[..., c][lit_b]) / max(np.median(lin[..., c][sh_b]), 1e-4))
-              for c in range(3)]
-    else:
-        gl = [1.0, 1.0, 1.0]
-    gl = [min(max(g, 1.0), max_gain) for g in gl]
-    wl, ws = blur(lit, sigma), blur(mask, sigma)
-    conf = np.clip(np.minimum(wl, ws) * 4, 0, 1)
+        lit_colour = np.array([np.median(lin[..., c][lit_b]) for c in range(3)], np.float32)
+        gl = lit_colour / np.array([max(np.median(lin[..., c][sh_b]), 1e-4) for c in range(3)],
+                                   np.float32)
+    gl = cap_gain(gl, max_gain)
+    wl, ws = (blur(block_mean(m, k), sigma / k) for m in (lit, mask))
+    conf = np.clip(np.minimum(wl, ws) * 4, 0, 1)[..., None]
+    lm, sm = (np.stack([blur(block_mean(lin[..., c] * m, k), sigma / k) for c in range(3)], -1)
+              / np.maximum(n, 1e-4)[..., None] for m, n in ((lit, wl), (mask, ws)))
+    gain = conf * cap_gain(lm / np.maximum(sm, 1e-4), max_gain) + (1 - conf) * gl
     soft = np.clip(blur(mask, 1.2) / np.maximum(blur(valid, 1.2), 1e-3), 0, 1) * valid
-    out = np.empty_like(lin)
     for c in range(3):
-        lm = blur(lin[..., c] * lit, sigma) / np.maximum(wl, 1e-4)
-        sm = blur(lin[..., c] * mask, sigma) / np.maximum(ws, 1e-4)
-        local = np.clip(lm / np.maximum(sm, 1e-4), 1, max_gain)
-        gain = conf * local + (1 - conf) * gl[c]
-        out[..., c] = lin[..., c] * (1 + (gain - 1) * soft)
-    return np.clip(out, 0, 1) ** (1 / 2.2), gl
+        g = np.asarray(Image.fromarray(gain[..., c].astype(np.float32)).resize(
+            (gain.shape[1] * k, gain.shape[0] * k), Image.Resampling.BILINEAR))[:h, :w]
+        lin[..., c] *= 1 + (g - 1) * soft
+    neutralise(lin, np.maximum(lit_colour, 1e-4), gl, valid)
+    return np.clip(lin, 0, 1) ** (1 / 2.2), [float(x) for x in gl]
 
 
 def meridian_convergence(east: float, north: float) -> float:
@@ -251,7 +313,8 @@ def delight(obj: Path, out: Path, sun: tuple[float, float] | None = None,
         "texture_modified": "baked cast shadows brightened from a geometry ray-cast mask",
         "sun_at_capture": fit,
         "meridian_convergence_deg": round(convergence, 4),
-        "parameters": {"max_gain": max_gain, "ray_eps_m": 0.08},
+        "parameters": {"max_gain": max_gain, "gain_limit": "luma",
+                       "neutralised": "dark sky-blue texels", "ray_eps_m": 0.08},
         "textures": report,
         "tools": {"trimesh": trimesh.__version__, "numpy": np.__version__,
                   "pillow": Image.__version__ if hasattr(Image, "__version__") else None},

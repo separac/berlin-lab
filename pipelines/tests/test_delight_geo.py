@@ -1,7 +1,12 @@
 import numpy as np
 import pytest
 
-from berlin_lab_pipeline.delight_geo import brighten_shadows, sun_vector_enu, texel_geometry
+from berlin_lab_pipeline.delight_geo import (
+    brighten_shadows,
+    neutralise,
+    sun_vector_enu,
+    texel_geometry,
+)
 
 
 def test_sun_vector_matches_solarcore_convention():
@@ -34,6 +39,38 @@ def test_brighten_shadows_lifts_shadow_to_lit_level_and_keeps_lit():
     assert gain[0] > 1.5
     assert abs(out[20, 35, 0] - 0.8) < 0.08
     assert abs(out[20, 5, 0] - 0.8) < 1e-3
+
+
+def test_strong_blue_shadows_come_out_neutral():
+    # Grey wall, lit only by blue sky in the right half: red needs far more than max_gain.
+    lin = np.full((96, 100, 3), 0.5, np.float32)
+    mask = np.zeros((96, 100), np.float32)
+    mask[:, 50:] = 1
+    lin[:, 50:] = 0.5 * np.array([0.08, 0.12, 0.3])
+    img = lin ** (1 / 2.2)
+    for sigma in (5, 14):  # full size and coarser grid
+        out, _ = brighten_shadows(img, np.ones_like(mask), mask, sigma, max_gain=4.0)
+        shade = out[48, 80]
+        assert shade.max() - shade.min() < 0.03
+        assert (shade > img[48, 80]).all()
+        np.testing.assert_allclose(out[48, 5], img[48, 5], atol=1e-3)
+
+
+def test_unseen_shade_loses_its_blue_but_stays_dark():
+    lit = np.array([0.5, 0.5, 0.5], np.float32)
+    gain = np.array([6.0, 5.0, 2.0], np.float32)
+    lin = np.empty((30, 90, 3), np.float32)
+    lin[:, :30] = lit / gain  # shade in a colonnade that the ray cast took for sunlit
+    lin[:, 30:60] = lit  # sunlit wall
+    lin[:, 60:] = [0.01, 0.05, 0.4]  # blue tarpaulin
+    out = lin.copy()
+    neutralise(out, lit, gain, np.ones((30, 90), np.float32))
+    shade = out[15, 10]
+    assert shade.max() / shade.min() < 1.15
+    luma = [0.2126, 0.7152, 0.0722]
+    np.testing.assert_allclose(shade @ luma, lin[15, 10] @ luma, rtol=1e-3)
+    np.testing.assert_allclose(out[15, 45], lit, rtol=0.02)
+    np.testing.assert_allclose(out[15, 80], lin[15, 80], rtol=0.02)
 
 
 def test_fit_sun_recovers_direction_on_a_wall_and_ground():

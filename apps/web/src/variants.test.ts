@@ -27,6 +27,11 @@ const ALL: Features = {
   hybridflux: true,
   hybridselect: true,
   hybridtrellis: true,
+  procedural: true,
+  preserved: true,
+  facades: true,
+  clean: true,
+  photo: true,
 };
 const MESH_ONLY: Features = {
   lod2: false,
@@ -43,6 +48,11 @@ const MESH_ONLY: Features = {
   hybridflux: false,
   hybridselect: false,
   hybridtrellis: false,
+  procedural: false,
+  preserved: false,
+  facades: false,
+  clean: false,
+  photo: false,
 };
 
 describe("variants", () => {

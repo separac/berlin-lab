@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { frameFor, project, unproject } from "./minimap";
+import { frameFor, project, unproject } from "./minimapGeometry";
 
 const F = { lon: 13.4, lat: 52.52, radius: 1000 };
 

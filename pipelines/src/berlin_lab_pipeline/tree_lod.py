@@ -53,7 +53,7 @@ CANOPY_MIN_M = 2.0
 MAX_TREE_M = 40.0  # taller "crowns" are towers, cranes or spires next to the tree
 # near level: (min branch radius in m, leaf cards for a crown of 4 m radius), tried in
 # order until the tile fits its budget; the leaves matter more than thin branches
-NEAR_LEVELS = ((0.06, 120), (0.08, 90), (0.1, 64), (0.14, 44), (0.2, 30))
+NEAR_LEVELS = ((0.1, 260), (0.1, 180), (0.1, 120), (0.1, 64), (0.14, 44), (0.2, 30))
 TRUNK_RGB = (0.06, 0.05, 0.04)
 
 
@@ -321,7 +321,7 @@ def crown_body(t: dict) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     if t.get("conifer"):
         levels, scale = (0.0, 0.25, 0.55, 0.85), (1.0, 0.8, 0.5, 0.2)
     else:
-        levels, scale = (0.0, 0.2, 0.5, 0.82), (0.55, 0.92, 1.0, 0.7)
+        levels, scale = (0.0, 0.2, 0.6, 0.9), (0.6, 0.94, 1.0, 0.68)  # round, not a cone
     vs = []
     for lv, sc in zip(levels, scale, strict=True):
         z = g + base + (h - base) * lv
@@ -374,7 +374,8 @@ def grow_tree(args: tuple) -> dict:
             "base": base, "attractors": 0 if laser is None else int(len(laser))}
 
 
-def near_meshes(trees: list[dict], skel: list[dict], min_r: float, cards: int):
+def near_meshes(trees: list[dict], skel: list[dict], min_r: float, cards: int,
+                cover: float = 1.0, shell: float = 0.0):
     """Bark (one mesh) and leaves (one mesh, colour per vertex) of all trees, UTM."""
     from berlin_lab_pipeline.tree_models import leaf_cards, tubes
 
@@ -396,9 +397,16 @@ def near_meshes(trees: list[dict], skel: list[dict], min_r: float, cards: int):
         sectors = np.array(t.get("sectors") or [t["crown_radius"]] * 8, float)
         r = float(np.mean(sectors))
         n_cards = int(np.clip(cards * (r / 4.0) ** 2, cards / 3, cards * 2))
-        v, f, uv, n = leaf_cards(rng, s["nodes"], s["radii"], h, centre,
-                                 (r, (h - s["base"]) / 2), max_r=0.08, extra=0.0,
-                                 inner_from=0.5, cards=n_cards)
+        extent = (r, (h - s["base"]) / 2)
+        n_shell = int(n_cards * shell)
+        v, f, uv, n = leaf_cards(rng, s["nodes"], s["radii"], h, centre, extent, max_r=0.08,
+                                 extra=0.0, inner_from=0.5, cards=n_cards - n_shell, cover=cover)
+        if n_shell:
+            on = shell_points(rng, t, n_shell) - foot
+            v2, f2, uv2, n2 = leaf_cards(rng, on, np.zeros(len(on)), h, centre, extent,
+                                         extra=0.0, inner_from=0.6, cover=cover)
+            v, f, uv, n = (np.vstack([v, v2]), np.vstack([f, f2 + len(v)]), np.vstack([uv, uv2]),
+                           np.vstack([n, n2]))
         lv.append(v + foot)
         lf.append(f + lo)
         luv.append(uv)
@@ -409,6 +417,43 @@ def near_meshes(trees: list[dict], skel: list[dict], min_r: float, cards: int):
     return [np.vstack(a) if a else np.zeros((0, 3)) for a in (bv, bf, bn)], \
         [np.vstack(a) if a else np.zeros((0, k)) for a, k in
          ((lv, 3), (lf, 3), (luv, 2), (ln, 3), (lc, 3))]
+
+
+NEAR_COVER = 1.25
+NEAR_SHELL = 0.5  # share of the leaf cards that cover the crown body instead of a twig
+CORE_SCALE = 0.74
+CORE_SHADE = 0.62
+
+
+def shell_points(rng, t: dict, n: int) -> np.ndarray:
+    """Points just outside the inner body (``crown_cores``), spread evenly over its surface."""
+    v, f, _ = crown_body(t)
+    v, f = v[:34], f[(f < 34).all(axis=1)]
+    mid = np.array([t["x"], t["y"], (v[:, 2].min() + v[:, 2].max()) / 2])
+    a, b, c = (v[f[:, k]] for k in range(3))
+    area = np.linalg.norm(np.cross(b - a, c - a), axis=1)
+    # stratified along the summed area: no bald patches with few cards
+    pick = np.searchsorted(np.cumsum(area) / area.sum(), (np.arange(n) + rng.random(n)) / n)
+    pick = np.minimum(pick, len(f) - 1)
+    u, w = rng.random((2, n, 1))
+    flip = u + w > 1
+    u, w = np.where(flip, 1 - u, u), np.where(flip, 1 - w, w)
+    p = a[pick] + (b[pick] - a[pick]) * u + (c[pick] - a[pick]) * w
+    return mid + (p - mid) * rng.uniform(CORE_SCALE + 0.04, 0.95, (n, 1))
+
+
+def crown_cores(trees: list[dict]) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Dark closed bodies inside the near crowns: leaf cards alone let the ground show
+    through, a real summer crown does not. Vertices, faces, linear colours."""
+    vs, fs, cs = [], [], []
+    for i, t in enumerate(trees):
+        v, f, c = crown_body(t)
+        v, f = v[:34], f[(f < 34).all(axis=1)]
+        mid = np.array([t["x"], t["y"], (v[:, 2].min() + v[:, 2].max()) / 2])
+        vs.append(mid + (v - mid) * CORE_SCALE)
+        fs.append(f + i * 34)
+        cs.append(c[:34] * CORE_SHADE)
+    return np.vstack(vs), np.vstack(fs), np.vstack(cs)
 
 
 def leaf_tint(colour: np.ndarray, atlas_mean: np.ndarray) -> np.ndarray:
@@ -455,15 +500,20 @@ def write_near(trees: list[dict], skel: list[dict], out: Path, chain, atlas, mes
                budget: int) -> tuple[dict, dict]:
     """Near level, stepping down the detail until the content fits ``budget`` bytes."""
     import trimesh
-    from trimesh.visual import TextureVisuals
+    from trimesh.visual import ColorVisuals, TextureVisuals
     from trimesh.visual.material import PBRMaterial
 
     from berlin_lab_pipeline.convert_obj import write_tile
     from berlin_lab_pipeline.tree_models import BARK
 
+    cv, cf, cc = crown_cores(trees)
+    core = trimesh.Trimesh(cv, cf, process=False)
+    _ = core.vertex_normals  # smooth normals per body
+    core.visual = ColorVisuals(core, vertex_colors=_colour_attr(cc))
     tile = level = None
     for min_r, cards in NEAR_LEVELS:
-        (bv, bf, bn), (lv, lf, luv, ln, lc) = near_meshes(trees, skel, min_r, cards)
+        (bv, bf, bn), (lv, lf, luv, ln, lc) = near_meshes(trees, skel, min_r, cards, NEAR_COVER,
+                                                           NEAR_SHELL)
         scene = trimesh.Scene()
         bark = trimesh.Trimesh(bv, bf, vertex_normals=bn, process=False)
         bark.visual = TextureVisuals(
@@ -478,6 +528,8 @@ def write_near(trees: list[dict], skel: list[dict], out: Path, chain, atlas, mes
                                  visual=TextureVisuals(uv=luv, material=mat))
         leaves.visual.vertex_attributes["color"] = _colour_attr(lc)
         scene.add_geometry(leaves, geom_name="leaves")
+        # write_tile moves the vertices into the tile's frame, so every attempt needs its own copy.
+        scene.add_geometry(core.copy(), geom_name="cores")
         tile = write_tile(scene, out, chain, meshopt=meshopt, generator="tree_lod near",
                           normals=True)
         level = {"min_branch_radius_m": min_r, "leaf_cards_per_tree": cards,

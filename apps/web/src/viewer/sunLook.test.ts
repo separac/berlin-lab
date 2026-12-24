@@ -33,6 +33,14 @@ describe("sunLook", () => {
     }
   });
 
+  it("fades the haze without jumps from night to day", () => {
+    for (let e = -12; e < 30; e += 0.5)
+      for (let i = 0; i < 3; i++)
+        expect(Math.abs(sunLook(e + 0.5).haze[i] - sunLook(e).haze[i])).toBeLessThan(0.06);
+    expect(sunLook(3).haze[0]).toBeGreaterThan(sunLook(3).haze[2]);
+    expect(sunLook(40).haze[2]).toBeGreaterThan(sunLook(40).haze[0]);
+  });
+
   it("scales the direct term", () => {
     expect(sunLook(40, 2).sun[1]).toBeCloseTo(sunLook(40, 1).sun[1] * 2);
   });

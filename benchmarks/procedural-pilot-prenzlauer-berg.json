@@ -1,0 +1,398 @@
+{
+  "experiment": "E-PROCEDURAL",
+  "date": "2026-12-18",
+  "area_m2_inner": 16951.5,
+  "procedural": {
+    "schema": "berlin-lab/procedural-city@1",
+    "seed": 7,
+    "polygon": [
+      [
+        392845.0,
+        5821856.0
+      ],
+      [
+        392925.0,
+        5822013.0
+      ],
+      [
+        392857.0,
+        5822055.0
+      ],
+      [
+        392748.0,
+        5821903.0
+      ]
+    ],
+    "input": [
+      "LoD2_33_392_5821_1_BE.xml",
+      "LoD2_33_392_5822_1_BE.xml"
+    ],
+    "tree_inputs": [
+      "trees.json",
+      "trees.json"
+    ],
+    "buildings": 29,
+    "trees": 89,
+    "levels": {
+      "coarse": {
+        "tileset": "tileset.json",
+        "content": "content.glb",
+        "uncompressed_bytes": 353220,
+        "content_bytes": 120576,
+        "content_sha256": "d42599c48b9e7cf93216bd9262928766ad32a29301504cadd92e7d6ddd50ba9c",
+        "triangles": 8459,
+        "geometries": 19,
+        "windows": 0,
+        "observed_roof_triangles": 0
+      },
+      "far": {
+        "tileset": "tileset.json",
+        "content": "content.glb",
+        "uncompressed_bytes": 3766924,
+        "content_bytes": 2477148,
+        "content_sha256": "6f860d0c4cc61e8a84733f97f402ce2c44b82eacd67271ce624387f75ea9400c",
+        "triangles": 24873,
+        "geometries": 22,
+        "windows": 3443,
+        "observed_roof_triangles": 0
+      },
+      "near": {
+        "tileset": "tileset.json",
+        "content": "content.glb",
+        "uncompressed_bytes": 21425548,
+        "content_bytes": 8801700,
+        "content_sha256": "11df2d8e521453f1bc9d17a0655437820fbe305173c9698a4e7cdbc3f3b457b1",
+        "triangles": 253501,
+        "geometries": 28,
+        "windows": 3443,
+        "observed_roof_triangles": 598
+      },
+      "reference": {
+        "tileset": "tileset.json",
+        "content": "content.glb",
+        "uncompressed_bytes": 1519832,
+        "content_bytes": 1427640,
+        "content_sha256": "1fb6c4fb9f19886b8ed607c8b4c20cbd817262a3267074bec31da8ba6443ac54",
+        "triangles": 2203,
+        "geometries": 14,
+        "windows": 0,
+        "observed_roof_triangles": 0
+      }
+    },
+    "elapsed_s": 20.68,
+    "provenance": {
+      "measured": "LoD2 building shells, tree location and dimensions",
+      "inferred": "all facade detail, non-observed materials, road/courtyard surface and tree shape",
+      "roof_textures": "height-gated aerial colours if roof_obj provided; not measured 3D roof details"
+    },
+    "ballpark": false,
+    "observed_roofs": {
+      "coverage": 0.9487,
+      "texel_m": 0.12,
+      "atlas_px": [
+        1710,
+        1881
+      ],
+      "source": "Mesh_3926_58218_-002.obj"
+    }
+  },
+  "preserved": {
+    "buildings_protected": 71,
+    "trees": 89,
+    "photomesh_triangles_kept": 50159,
+    "canopy_triangles_removed": 25077,
+    "overlapping_building_triangles_protected": 4045,
+    "ground_cells_inferred": 17559,
+    "atlas_sizes": [
+      [
+        4096,
+        1388
+      ],
+      [
+        2048,
+        1124
+      ],
+      [
+        2048,
+        1924
+      ],
+      [
+        4096,
+        1608
+      ]
+    ],
+    "photo": {
+      "tileset": "tileset.json",
+      "content": "content.glb",
+      "uncompressed_bytes": 8704356,
+      "content_bytes": 4986160,
+      "content_sha256": "8698e18d96d76975e78ffa27fc31045f867e145bfc4a802ad11ec57b3675ebd4",
+      "triangles": 83795,
+      "geometries": 5
+    },
+    "trees_asset": {
+      "tileset": "tileset.json",
+      "content": "content.glb",
+      "uncompressed_bytes": 4998076,
+      "content_bytes": 1202352,
+      "content_sha256": "7cf84be276887d711bfbb8789accb0cbfc7ace1390c71ade2a3ffe1ed8b8c409",
+      "triangles": 76532,
+      "geometries": 2
+    }
+  },
+  "height_audit": {
+    "buildings": 29,
+    "roof_samples": 34611,
+    "median_signed_delta_m": 0.062,
+    "median_abs_delta_m": 0.166,
+    "p95_abs_delta_m": 1.769,
+    "share_within_1m": 0.8912,
+    "per_building": [
+      {
+        "building_id": "DEBE03YY60000AeE",
+        "lod2_height_m": 5.83,
+        "roof_samples": 489,
+        "median_signed_delta_m": -0.029,
+        "p95_abs_delta_m": 17.952,
+        "p99_photo_height_above_ground_m": 21.39
+      },
+      {
+        "building_id": "DEBE03YY60000Cyp",
+        "lod2_height_m": 5.1,
+        "roof_samples": 43,
+        "median_signed_delta_m": 3.536,
+        "p95_abs_delta_m": 17.133,
+        "p99_photo_height_above_ground_m": 21.95
+      },
+      {
+        "building_id": "DEBE03YY6000087Y",
+        "lod2_height_m": 8.34,
+        "roof_samples": 600,
+        "median_signed_delta_m": 0.217,
+        "p95_abs_delta_m": 14.532,
+        "p99_photo_height_above_ground_m": 23.29
+      },
+      {
+        "building_id": "DEBE03YY600005GL",
+        "lod2_height_m": 28.84,
+        "roof_samples": 2334,
+        "median_signed_delta_m": 0.089,
+        "p95_abs_delta_m": 3.923,
+        "p99_photo_height_above_ground_m": 29.02
+      },
+      {
+        "building_id": "DEBE03YY600005KH",
+        "lod2_height_m": 4.09,
+        "roof_samples": 513,
+        "median_signed_delta_m": -0.121,
+        "p95_abs_delta_m": 3.742,
+        "p99_photo_height_above_ground_m": 5.11
+      },
+      {
+        "building_id": "DEBE03YY600003Au",
+        "lod2_height_m": 26.47,
+        "roof_samples": 1668,
+        "median_signed_delta_m": 0.051,
+        "p95_abs_delta_m": 2.119,
+        "p99_photo_height_above_ground_m": 27.01
+      },
+      {
+        "building_id": "DEBE03YY600007Kg",
+        "lod2_height_m": 22.26,
+        "roof_samples": 1396,
+        "median_signed_delta_m": 0.089,
+        "p95_abs_delta_m": 1.945,
+        "p99_photo_height_above_ground_m": 24.84
+      },
+      {
+        "building_id": "DEBE03YY60000C2l",
+        "lod2_height_m": 22.21,
+        "roof_samples": 1898,
+        "median_signed_delta_m": 0.041,
+        "p95_abs_delta_m": 1.909,
+        "p99_photo_height_above_ground_m": 22.63
+      },
+      {
+        "building_id": "DEBE03YY60000Di2",
+        "lod2_height_m": 22.84,
+        "roof_samples": 823,
+        "median_signed_delta_m": 0.078,
+        "p95_abs_delta_m": 1.803,
+        "p99_photo_height_above_ground_m": 22.97
+      },
+      {
+        "building_id": "DEBE03YY600002G0",
+        "lod2_height_m": 21.54,
+        "roof_samples": 1566,
+        "median_signed_delta_m": 0.026,
+        "p95_abs_delta_m": 1.663,
+        "p99_photo_height_above_ground_m": 21.95
+      },
+      {
+        "building_id": "DEBE03YY600005uy",
+        "lod2_height_m": 21.92,
+        "roof_samples": 2045,
+        "median_signed_delta_m": 0.022,
+        "p95_abs_delta_m": 1.612,
+        "p99_photo_height_above_ground_m": 22.66
+      },
+      {
+        "building_id": "DEBE03YY6000023A",
+        "lod2_height_m": 21.73,
+        "roof_samples": 1319,
+        "median_signed_delta_m": 0.051,
+        "p95_abs_delta_m": 1.591,
+        "p99_photo_height_above_ground_m": 21.8
+      },
+      {
+        "building_id": "DEBE03YY600009GG",
+        "lod2_height_m": 3.8,
+        "roof_samples": 270,
+        "median_signed_delta_m": 0.088,
+        "p95_abs_delta_m": 1.568,
+        "p99_photo_height_above_ground_m": 5.9
+      },
+      {
+        "building_id": "DEBE03YY600006xc",
+        "lod2_height_m": 27.63,
+        "roof_samples": 1717,
+        "median_signed_delta_m": 0.05,
+        "p95_abs_delta_m": 1.491,
+        "p99_photo_height_above_ground_m": 28.32
+      },
+      {
+        "building_id": "DEBE03YY600007jR",
+        "lod2_height_m": 26.81,
+        "roof_samples": 1509,
+        "median_signed_delta_m": 0.045,
+        "p95_abs_delta_m": 1.426,
+        "p99_photo_height_above_ground_m": 27.9
+      },
+      {
+        "building_id": "DEBE03YY600001ur",
+        "lod2_height_m": 22.2,
+        "roof_samples": 1409,
+        "median_signed_delta_m": 0.075,
+        "p95_abs_delta_m": 1.381,
+        "p99_photo_height_above_ground_m": 23.05
+      },
+      {
+        "building_id": "DEBE03YY60000Dfv",
+        "lod2_height_m": 22.34,
+        "roof_samples": 643,
+        "median_signed_delta_m": 0.198,
+        "p95_abs_delta_m": 1.361,
+        "p99_photo_height_above_ground_m": 22.87
+      },
+      {
+        "building_id": "DEBE03YY600001x5",
+        "lod2_height_m": 21.34,
+        "roof_samples": 1785,
+        "median_signed_delta_m": 0.098,
+        "p95_abs_delta_m": 1.291,
+        "p99_photo_height_above_ground_m": 22.0
+      },
+      {
+        "building_id": "DEBE03YY600006hm",
+        "lod2_height_m": 23.23,
+        "roof_samples": 1396,
+        "median_signed_delta_m": 0.052,
+        "p95_abs_delta_m": 1.096,
+        "p99_photo_height_above_ground_m": 23.2
+      },
+      {
+        "building_id": "DEBE03YY600000j7",
+        "lod2_height_m": 24.8,
+        "roof_samples": 750,
+        "median_signed_delta_m": 0.076,
+        "p95_abs_delta_m": 0.991,
+        "p99_photo_height_above_ground_m": 25.2
+      },
+      {
+        "building_id": "DEBE03YY600004p3",
+        "lod2_height_m": 22.32,
+        "roof_samples": 2059,
+        "median_signed_delta_m": 0.104,
+        "p95_abs_delta_m": 0.972,
+        "p99_photo_height_above_ground_m": 22.46
+      },
+      {
+        "building_id": "DEBE03YY600005Ab",
+        "lod2_height_m": 22.76,
+        "roof_samples": 1380,
+        "median_signed_delta_m": -0.033,
+        "p95_abs_delta_m": 0.895,
+        "p99_photo_height_above_ground_m": 22.75
+      },
+      {
+        "building_id": "DEBE03YY600006Tw",
+        "lod2_height_m": 27.54,
+        "roof_samples": 1152,
+        "median_signed_delta_m": 0.067,
+        "p95_abs_delta_m": 0.857,
+        "p99_photo_height_above_ground_m": 27.59
+      },
+      {
+        "building_id": "DEBE03YY6000052O",
+        "lod2_height_m": 24.73,
+        "roof_samples": 782,
+        "median_signed_delta_m": -0.059,
+        "p95_abs_delta_m": 0.849,
+        "p99_photo_height_above_ground_m": 25.04
+      },
+      {
+        "building_id": "DEBE03YY600002Eb",
+        "lod2_height_m": 22.29,
+        "roof_samples": 1679,
+        "median_signed_delta_m": 0.057,
+        "p95_abs_delta_m": 0.81,
+        "p99_photo_height_above_ground_m": 22.57
+      },
+      {
+        "building_id": "DEBE03YY60000BRD",
+        "lod2_height_m": 24.43,
+        "roof_samples": 1841,
+        "median_signed_delta_m": -0.007,
+        "p95_abs_delta_m": 0.793,
+        "p99_photo_height_above_ground_m": 24.27
+      },
+      {
+        "building_id": "DEBE03YY6000079N",
+        "lod2_height_m": 21.96,
+        "roof_samples": 627,
+        "median_signed_delta_m": 0.101,
+        "p95_abs_delta_m": 0.641,
+        "p99_photo_height_above_ground_m": 24.73
+      },
+      {
+        "building_id": "DEBE03YY600009AD",
+        "lod2_height_m": 23.44,
+        "roof_samples": 767,
+        "median_signed_delta_m": 0.095,
+        "p95_abs_delta_m": 0.292,
+        "p99_photo_height_above_ground_m": 23.52
+      },
+      {
+        "building_id": "DEBE03YY600004Ir",
+        "lod2_height_m": 5.98,
+        "roof_samples": 151,
+        "median_signed_delta_m": 0.117,
+        "p95_abs_delta_m": 0.249,
+        "p99_photo_height_above_ground_m": 6.35
+      }
+    ],
+    "note": "First vertical photomesh hit can be a tree or neighbouring roof. Deviations flag inspection, not proof of wrong official building heights."
+  },
+  "original_photo_reference": {
+    "tileset": "tileset.json",
+    "content": "content.glb",
+    "uncompressed_bytes": 38041528,
+    "content_bytes": 38041528,
+    "content_sha256": "dec5a0b2af17fbcd407a7a005493c9dc5588e01b9f9f78bcc2aad891183e79c9",
+    "triangles": 416289,
+    "geometries": 6
+  },
+  "photo_reference_texture_cap_px": 4096,
+  "visual_result": "procedural scale mechanism works; photorealism gate failed. Preserved original plus modelled trees visually preferable; ground seams and original facade softness remain.",
+  "performance_scope": "asset bytes and offline wall clock only; no multi-block or device FPS qualification"
+}

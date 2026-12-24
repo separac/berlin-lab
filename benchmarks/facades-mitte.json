@@ -1,0 +1,201 @@
+{
+ "schema": "berlin-lab/benchmark@1",
+ "task": "B-079",
+ "date": "2026-12-24",
+ "area": "ten TUM tiles in Mitte, EPSG:25833 390858.4 5819629.6 392778.4 5820397.6",
+ "machine": "cloud container, 4 vCPU, 15 GB; two tiles in parallel for part of the run",
+ "result": {
+  "walls_scanned": 2102,
+  "walls_rebuilt": 818,
+  "windows": {
+   "measured": 22580,
+   "hidden": 832,
+   "extrapolated": 4380
+  },
+  "tile_mb_total": 240.5
+ },
+ "rule": "flatness(): a wall stays photomesh when more than 15 % lies 0.4 m behind its plane, 42 % off it in total, or windows cover less than 6 %",
+ "seen_in_viewer": {
+  "good": "residential and office fronts, Humboldt University side wings",
+  "kept_as_photomesh_by_the_rule": "portico of Humboldt University, colonnades",
+  "still_wrong": [
+   "round-arched windows become rectangular",
+   "window sizes are one per floor, mixed floors get an average",
+   "fronts with fewer than five visible windows stay soft"
+  ]
+ },
+ "not_measured": "frame rate on real devices; precision and recall in Mitte (no hand-marked fronts there)",
+ "delighting_s_total": 2784.3,
+ "tiles": [
+  {
+   "tile": "3912_58200_-002",
+   "walls_scanned": 262,
+   "walls_rebuilt": 90,
+   "windows": {
+    "measured": 2000,
+    "hidden": 110,
+    "extrapolated": 303
+   },
+   "bays": 4,
+   "balconies": 22,
+   "facades_s": 110.5,
+   "tile_mb": 23.6,
+   "walls_rebuilt_old_rule": 105
+  },
+  {
+   "tile": "3912_58196_-002",
+   "walls_scanned": 161,
+   "walls_rebuilt": 64,
+   "windows": {
+    "measured": 1740,
+    "hidden": 38,
+    "extrapolated": 232
+   },
+   "bays": 0,
+   "balconies": 24,
+   "facades_s": 101.7,
+   "tile_mb": 21.3,
+   "walls_rebuilt_old_rule": 81
+  },
+  {
+   "tile": "3908_58200_-002",
+   "walls_scanned": 272,
+   "walls_rebuilt": 109,
+   "windows": {
+    "measured": 1873,
+    "hidden": 76,
+    "extrapolated": 304
+   },
+   "bays": 4,
+   "balconies": 50,
+   "facades_s": 125.7,
+   "tile_mb": 24.9,
+   "walls_rebuilt_old_rule": 132
+  },
+  {
+   "tile": "3908_58196_-002",
+   "walls_scanned": 256,
+   "walls_rebuilt": 114,
+   "windows": {
+    "measured": 1863,
+    "hidden": 75,
+    "extrapolated": 311
+   },
+   "bays": 3,
+   "balconies": 45,
+   "facades_s": 114.5,
+   "tile_mb": 22.4,
+   "walls_rebuilt_old_rule": 142
+  },
+  {
+   "tile": "3916_58200_-002",
+   "walls_scanned": 245,
+   "walls_rebuilt": 73,
+   "windows": {
+    "measured": 2923,
+    "hidden": 44,
+    "extrapolated": 741
+   },
+   "bays": 0,
+   "balconies": 12,
+   "facades_s": 165.8,
+   "tile_mb": 27.3,
+   "walls_rebuilt_old_rule": 100
+  },
+  {
+   "tile": "3916_58196_-002",
+   "walls_scanned": 172,
+   "walls_rebuilt": 94,
+   "windows": {
+    "measured": 1942,
+    "hidden": 63,
+    "extrapolated": 394
+   },
+   "bays": 1,
+   "balconies": 11,
+   "facades_s": 107.3,
+   "tile_mb": 21.4,
+   "walls_rebuilt_old_rule": 100
+  },
+  {
+   "tile": "3919_58200_-002",
+   "walls_scanned": 176,
+   "walls_rebuilt": 52,
+   "windows": {
+    "measured": 3044,
+    "hidden": 135,
+    "extrapolated": 538
+   },
+   "bays": 1,
+   "balconies": 13,
+   "facades_s": 137.6,
+   "tile_mb": 25.9,
+   "walls_rebuilt_old_rule": 77
+  },
+  {
+   "tile": "3919_58196_-002",
+   "walls_scanned": 191,
+   "walls_rebuilt": 105,
+   "windows": {
+    "measured": 2890,
+    "hidden": 184,
+    "extrapolated": 1041
+   },
+   "bays": 0,
+   "balconies": 33,
+   "facades_s": 133.5,
+   "tile_mb": 24.9
+  },
+  {
+   "tile": "3923_58200_-002",
+   "walls_scanned": 122,
+   "walls_rebuilt": 40,
+   "windows": {
+    "measured": 1859,
+    "hidden": 34,
+    "extrapolated": 216
+   },
+   "bays": 1,
+   "balconies": 5,
+   "facades_s": 71.6,
+   "tile_mb": 21.6
+  },
+  {
+   "tile": "3923_58196_-002",
+   "walls_scanned": 245,
+   "walls_rebuilt": 77,
+   "windows": {
+    "measured": 2446,
+    "hidden": 73,
+    "extrapolated": 300
+   },
+   "bays": 0,
+   "balconies": 14,
+   "facades_s": 102.7,
+   "tile_mb": 27.2
+  }
+ ],
+ "tall_windows_rule": {
+  "date": "2026-12-24",
+  "tiles_rerun": {
+   "3908_58196_-002": {
+    "walls_rebuilt": 109,
+    "measured": 1654
+   },
+   "3912_58196_-002": {
+    "walls_rebuilt": 61,
+    "measured": 1601
+   },
+   "3908_58200_-002": {
+    "walls_rebuilt": 106,
+    "measured": 1779
+   },
+   "3912_58200_-002": {
+    "walls_rebuilt": 88,
+    "measured": 1941
+   }
+  },
+  "note": "join_tall(); the other six tiles and the totals above are from before this rule",
+  "still_wrong": "end walls with pilasters (Unter den Linden) get windows on the pilasters"
+ }
+}

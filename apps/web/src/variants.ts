@@ -22,7 +22,12 @@ export type TextureOption =
   | "hybrid"
   | "hybridflux"
   | "hybridselect"
-  | "hybridtrellis";
+  | "hybridtrellis"
+  | "preserved"
+  | "facades"
+  | "procedural"
+  | "clean"
+  | "photo";
 export type LeavesOption = "auto" | "on" | "off";
 
 export interface Variant {
@@ -49,7 +54,12 @@ export type Feature =
   | "hybrid"
   | "hybridflux"
   | "hybridselect"
-  | "hybridtrellis";
+  | "hybridtrellis"
+  | "preserved"
+  | "facades"
+  | "procedural"
+  | "clean"
+  | "photo";
 export type Features = Record<Feature, boolean>;
 
 export interface AxisOption {
@@ -194,6 +204,46 @@ export const AXES: readonly Axis[] = [
         needs: "hybridselect",
       },
       {
+        value: "preserved",
+        label: "Original + neue Bäume",
+        needs: "preserved",
+        fallback: "original",
+        title:
+          "Bildflug-Gebäude samt Dachaufbauten erhalten; nur erkannte Kronen durch Baumgeometrie ersetzt.",
+      },
+      {
+        value: "facades",
+        label: "Gemessene Fassaden",
+        needs: "facades",
+        fallback: "delit",
+        title:
+          "Fenster, Balkone und Putzfarben aus dem entzerrten Fotomesh gelesen und als scharfe Geometrie gebaut; Dächer bleiben Fotomesh.",
+      },
+      {
+        value: "procedural",
+        label: "Stadtgenerator",
+        needs: "procedural",
+        fallback: "original",
+        title:
+          "Pilot Prenzlauer Berg: amtliche Gebäudehüllen, modellierte Fassaden. Details sind nicht vermessen.",
+      },
+      {
+        value: "clean",
+        label: "Gelände + Bäume",
+        needs: "clean",
+        fallback: "delit",
+        title:
+          "Test: Gebäude aus Photomesh erhalten, Baumkronen entfernt, Boden geschätzt und Baumdaten separat.",
+      },
+      {
+        value: "photo",
+        label: "Echte Fassadenfotos",
+        needs: "photo",
+        fallback: "clean",
+        title:
+          "Gleiche Geometrie, sichtbare Fassaden aus ausgerichteten Fotos; übrige Flächen aus der Referenz.",
+      },
+      {
         value: "hybridtrellis",
         label: "Hybrid + TRELLIS",
         fallback: "hybridselect",
@@ -330,6 +380,31 @@ export interface Comparison {
 
 /** Each comparison changes one axis against the best state, so the difference has one cause. */
 export const COMPARISONS: readonly Comparison[] = [
+  {
+    id: "preserved",
+    label: "Fotomesh ↔ Originalgebäude + neue Bäume",
+    a: { ...BEST, texture: "original" },
+    b: { ...BEST, texture: "preserved" },
+  },
+  {
+    id: "facades",
+    label: "Fotomesh ↔ gemessene Fassaden",
+    a: BEST,
+    b: { ...BEST, texture: "facades" },
+  },
+  {
+    id: "procedural",
+    label: "Fotomesh ↔ Stadtgenerator",
+    a: { ...BEST, texture: "original" },
+    b: { ...BEST, texture: "procedural" },
+  },
+  { id: "quality-clean", label: "Photomesh ↔ Gelände + Bäume", a: BEST, b: { ...BEST, texture: "clean" } },
+  {
+    id: "quality-photo",
+    label: "Gelände + Bäume ↔ echte Fassadenfotos",
+    a: { ...BEST, texture: "clean" },
+    b: { ...BEST, texture: "photo" },
+  },
   { id: "shadow", label: "Schatten: LoD2 ↔ Fotomesh", a: BEST, b: { ...BEST, shadow: "mesh" } },
   { id: "delit", label: "Textur: entschattet ↔ Original", a: BEST, b: { ...BEST, texture: "original" } },
   { id: "ai", label: "KI-geschärft ↔ entschattet", a: { ...BEST, texture: "ai" }, b: BEST },
@@ -421,6 +496,11 @@ export function sameVariant(a: Variant, b: Variant): boolean {
 export function availableComparisons(f: Features): Comparison[] {
   const out: Comparison[] = [];
   for (const c of COMPARISONS) {
+    if (c.id === "procedural" && !f.procedural) continue;
+    if (c.id === "preserved" && !f.preserved) continue;
+    if (c.id === "facades" && !f.facades) continue;
+    if ((c.id === "quality-clean" && !f.clean) || (c.id === "quality-photo" && (!f.clean || !f.photo)))
+      continue;
     const a = normalize(c.a, f);
     const b = normalize(c.b, f);
     if (sameVariant(a, b)) continue;

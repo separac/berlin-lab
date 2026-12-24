@@ -76,15 +76,23 @@ def crown_mesh(trees: list[dict], segments: int = 10, rings: int = 6):
         faces.append(f)
         owner.append(np.full(len(f), i))
         off += len(v)
+    if not verts:
+        return np.zeros((0, 3)), np.zeros((0, 3), int), np.zeros(0, int)
     return np.vstack(verts), np.vstack(faces), np.concatenate(owner)
 
 
-def lod2_mesh(gmls: list[Path], bbox, margin: float):
-    from berlin_lab_pipeline.convert_citygml import build_meshes, in_bbox, parse_citygml
+def load_buildings(gmls: list[Path], bbox, margin: float) -> list:
+    from berlin_lab_pipeline.convert_citygml import in_bbox, parse_citygml
 
-    buildings = []
-    for g in gmls:
-        buildings += [b for b in parse_citygml(g) if in_bbox(b, bbox, margin)]
+    return [b for g in gmls for b in parse_citygml(g) if in_bbox(b, bbox, margin)]
+
+
+def lod2_mesh(all_buildings: list, bbox, margin: float):
+    from berlin_lab_pipeline.convert_citygml import build_meshes, in_bbox
+
+    buildings = [b for b in all_buildings if in_bbox(b, bbox, margin)]
+    if not buildings:
+        return np.zeros((0, 3)), np.zeros((0, 3), int), np.zeros((0, 3)), 0
     meshes = build_meshes(buildings, closure=True)
     vs, fs, off = [], [], 0
     for v, f, _ in meshes.values():
@@ -107,6 +115,8 @@ def ground_model(points: np.ndarray, gx: np.ndarray, gy: np.ndarray) -> np.ndarr
     cut = np.flatnonzero(np.any(np.diff(key, axis=0) != 0, axis=1)) + 1
     groups = np.split(pts, cut)
     p = np.array([[*g[:, :2].mean(axis=0), np.median(g[:, 2])] for g in groups])
+    if len(p) < 4:  # too few for a triangulation
+        return np.full(gx.shape, float(np.median(p[:, 2])))
     lin = griddata(p[:, :2], p[:, 2], (gx, gy), method="linear")
     near = griddata(p[:, :2], p[:, 2], (gx, gy), method="nearest")
     return np.where(np.isnan(lin), near, lin)
@@ -155,14 +165,12 @@ def ecef_affine(
     return [[*map(float, lin[i]), float(t[i])] for i in range(3)], float(resid)
 
 
-def compute(args) -> dict:
+def trace(bbox, buildings: list, all_trees: list[dict], args, chain, log=print) -> dict:
+    """Hours of sun per month on one grid: ``hours`` (12, h, w), row 0 = south."""
     import trimesh
-    from PIL import Image
-
-    from berlin_lab_pipeline.georef import build_chain
 
     t0 = time.time()
-    e0, n0, e1, n1 = args.bbox
+    e0, n0, e1, n1 = bbox
     cell = args.cell
     w = int(round((e1 - e0) / cell))
     h = int(round((n1 - n0) / cell))
@@ -170,18 +178,17 @@ def compute(args) -> dict:
     ys = n0 + (np.arange(h) + 0.5) * cell
     gx, gy = np.meshgrid(xs, ys)  # row 0 = south
 
-    bv, bf, ground_pts, n_buildings = lod2_mesh(args.lod2, (e0, n0, e1, n1), args.margin)
-    doc = json.loads(args.trees.read_text())
+    bv, bf, ground_pts, n_buildings = lod2_mesh(buildings, bbox, args.margin)
     trees = [
         t
-        for t in doc["trees"]
+        for t in all_trees
         if e0 - args.margin <= t["x"] <= e1 + args.margin
         and n0 - args.margin <= t["y"] <= n1 + args.margin
     ]
     tv, tf, owner = crown_mesh(trees)
     conifer = np.array([bool(t.get("conifer")) for t in trees])
-    tree_ground = np.array([[t["x"], t["y"], t["ground"]] for t in trees])
-    print(
+    tree_ground = np.array([[t["x"], t["y"], t["ground"]] for t in trees]).reshape(-1, 3)
+    log(
         f"{n_buildings} buildings, {len(bf)} triangles; {len(trees)} trees, {len(tf)} crown tris",
         flush=True,
     )
@@ -196,15 +203,16 @@ def compute(args) -> dict:
     # Top surface: highest LoD2 hit straight down, else ground.
     start = np.column_stack([gx.ravel() - e0, gy.ravel() - n0, np.full(gx.size, 400.0)])
     down = np.tile([0.0, 0.0, -1.0], (gx.size, 1))
-    loc, idx_ray, _ = b_rt.intersects_location(start, down, multiple_hits=False)
+    loc, idx_ray = np.zeros((0, 3)), np.zeros(0, int)
+    if len(bf):
+        loc, idx_ray, _ = b_rt.intersects_location(start, down, multiple_hits=False)
     top = ground.ravel().copy()
     roof = np.zeros(gx.size, bool)
     top[idx_ray] = np.maximum(top[idx_ray], loc[:, 2])
     roof[idx_ray] = loc[:, 2] > ground.ravel()[idx_ray] + 1.0
-    print(f"surface: {roof.mean() * 100:.0f} % roof, {time.time() - t0:.0f}s", flush=True)
+    log(f"surface: {roof.mean() * 100:.0f} % roof, {time.time() - t0:.0f}s", flush=True)
 
     centre = ((e0 + e1) / 2, (n0 + n1) / 2)
-    chain = build_chain(allow_ballpark=args.allow_ballpark)
     lon, lat, _ = chain.to_geo3d.transform(centre[0], centre[1], float(np.median(top)))
     if args.limit:  # speed test on a random sample of cells, no output
         pick = np.random.default_rng(0).choice(gx.size, args.limit, replace=False)
@@ -224,7 +232,9 @@ def compute(args) -> dict:
         days.append({"date": day.date().isoformat(), "steps": len(dirs)})
         for d in dirs:
             light = np.zeros(len(origins), np.float32)
-            free = ~b_rt.intersects_any(origins, np.broadcast_to(d, origins.shape))
+            free = np.ones(len(origins), bool)
+            if len(bf):
+                free = ~b_rt.intersects_any(origins, np.broadcast_to(d, origins.shape))
             n_rays += len(origins)
             if free.any() and len(tf):
                 o = origins[free]
@@ -236,21 +246,40 @@ def compute(args) -> dict:
             else:
                 light[free] = 1.0
             hours[m - 1] += light * dt
-        print(
+        log(
             f"month {m}: {len(dirs)} steps, {hours[m - 1].mean():.2f} h, {time.time() - t0:.0f}s",
             flush=True,
         )
+
+    return {"hours": hours if args.limit else hours.reshape(12, h, w), "roof": roof, "top": top,
+            "rays": n_rays, "days": days, "buildings": n_buildings, "trees": len(trees),
+            "seconds": round(time.time() - t0, 1)}
+
+
+def compute(args) -> dict:
+    import trimesh
+    from PIL import Image
+
+    from berlin_lab_pipeline.georef import build_chain
+
+    e0, n0, e1, n1 = args.bbox
+    cell = args.cell
+    chain = build_chain(allow_ballpark=args.allow_ballpark)
+    buildings = load_buildings(args.lod2, args.bbox, args.margin)
+    r = trace(args.bbox, buildings, json.loads(args.trees.read_text())["trees"], args, chain)
+    hours, roof, top, n_rays, days = (r[k] for k in ("hours", "roof", "top", "rays", "days"))
 
     if args.limit:
         return {
             "stats": {
                 "cells": args.limit,
                 "rays": n_rays,
-                "seconds": round(time.time() - t0, 1),
+                "seconds": r["seconds"],
                 "mean_hours": [round(float(x), 2) for x in hours.mean(axis=1)],
             }
         }
-    grid = hours.reshape(12, h, w)
+    grid = hours
+    h, w = grid.shape[1:]
     img = np.clip(np.round(grid * SCALE), 0, 255).astype(np.uint8)
     # 3 row blocks of 4 months (RGBA); flip so that image row 0 is north.
     blocks = [np.stack([img[4 * k + c][::-1] for c in range(4)], axis=-1) for k in range(3)]
@@ -275,13 +304,13 @@ def compute(args) -> dict:
             "mean_hours": [round(float(x), 2) for x in grid.reshape(12, -1).mean(axis=1)],
             "roof_share": float(roof.mean()),
             "rays": n_rays,
-            "seconds": round(time.time() - t0, 1),
+            "seconds": r["seconds"],
         },
         "manifest": {
             "created": datetime.now(UTC).isoformat(timespec="seconds"),
             "inputs": {str(p): _sha256(p) for p in [*args.lod2, args.trees]},
-            "buildings": n_buildings,
-            "trees": len(trees),
+            "buildings": r["buildings"],
+            "trees": r["trees"],
             "leaf_transmission": {
                 "deciduous_summer": 0.2,
                 "deciduous_spring_autumn": 0.45,

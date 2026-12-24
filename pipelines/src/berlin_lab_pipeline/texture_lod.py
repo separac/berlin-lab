@@ -48,6 +48,18 @@ from berlin_lab_pipeline.georef import build_chain
 SSE = 16  # maximumScreenSpaceError in the viewer
 
 
+def georeference_at(geoms, chain, centre, R, offset) -> None:
+    """Like ``georeference_geoms``, but in the frame of an already converted tile."""
+    for g in geoms:
+        v = np.asarray(g.vertices, dtype=np.float64) + np.asarray(offset)
+        enu = (np.column_stack(chain.to_ecef.transform(*v.T)) - centre) @ R
+        g.vertices = np.column_stack([enu[:, 0], enu[:, 2], -enu[:, 1]])
+
+
+# COLOR_0 alpha per surface kind of bl-facades and bl-water (SUN_SHADER_GLSL reads it).
+SURFACE_ALPHA = {"facades-glass": 0, "water": 64, "facades-reveal": 128}
+
+
 def uv_islands(uv: np.ndarray, faces: np.ndarray) -> np.ndarray:
     """Island label per face: faces sharing a UV coordinate belong together.
 
@@ -147,7 +159,34 @@ def build_cell(parts, images_k, pad: int):
     return np.vstack(verts), np.vstack(uvs), atlas
 
 
-def export_cell(path: Path, verts, uvs, atlas, template, quality: int, meshopt: bool) -> dict:
+def weld(verts, uvs, surface=None):
+    """Share corners with the same place (0.1 mm), texture point and surface mark.
+
+    The atlas step gives every triangle its own three corners; most of them are equal to a
+    neighbour's. Shared corners halve the compressed geometry without moving anything."""
+    key = np.column_stack([np.round(np.asarray(verts) * 1e4), np.round(np.asarray(uvs) * 2**20),
+                           np.zeros(len(verts)) if surface is None else surface]).astype(np.int64)
+    key = np.ascontiguousarray(key)
+    rows = key.view(np.dtype((np.void, key.dtype.itemsize * key.shape[1]))).ravel()
+    _, first, inverse = np.unique(rows, return_index=True, return_inverse=True)
+    # keep the original order of first use, good for the vertex cache
+    order = np.argsort(first)
+    rank = np.empty(len(order), np.int64)
+    rank[order] = np.arange(len(order))
+    first = first[order]
+    return verts[first], uvs[first], None if surface is None else surface[first], \
+        rank[inverse.ravel()].reshape(-1, 3)
+
+
+def glb_triangles(path: Path) -> int:
+    data = path.read_bytes()
+    doc = json.loads(data[20:20 + int.from_bytes(data[12:16], "little")])
+    return sum(doc["accessors"][p["indices"]]["count"] // 3
+               for m in doc["meshes"] for p in m["primitives"])
+
+
+def export_cell(path: Path, verts, uvs, atlas, template, quality: int, meshopt: bool,
+                surface=None, simplify_m: float = 0.0) -> dict:
     import trimesh
     from PIL import Image
 
@@ -158,20 +197,30 @@ def export_cell(path: Path, verts, uvs, atlas, template, quality: int, meshopt: 
     img.load()
     material = template.copy()
     material.baseColorTexture = img
-    faces = np.arange(len(verts)).reshape(-1, 3)
+    verts, uvs, surface, faces = weld(np.asarray(verts), np.asarray(uvs), surface)
     mesh = trimesh.Trimesh(verts, faces, process=False,
                            visual=trimesh.visual.TextureVisuals(uv=uvs, material=material))
+    if surface is not None:
+        # COLOR_0 is white, so colours stay; alpha tells the viewer's shader what it lights.
+        rgba = np.full((len(verts), 4), 255, np.uint8)
+        rgba[:, 3] = surface
+        mesh.visual.vertex_attributes["color"] = rgba
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(mesh.export(file_type="glb", include_normals=False))
+    triangles = len(faces)
     if meshopt:
-        meshopt_compress(path)
+        meshopt_compress(path, simplify_m / float(np.ptp(verts, axis=0).max()))
+        if simplify_m > 0:
+            triangles = glb_triangles(path)
     return {"texture": [atlas.shape[1], atlas.shape[0]], "bytes": path.stat().st_size,
-            "triangles": len(faces)}
+            "triangles": triangles}
 
 
 def build(obj: Path, out: Path, levels: int = 4, leaf_scale: float = 1.0, pad: int = 4,
           quality: int = 88, meshopt: bool = False, name: str = "tileset",
-          offset=(0.0, 0.0, 0.0), allow_ballpark: bool = False) -> dict:
+          offset=(0.0, 0.0, 0.0), allow_ballpark: bool = False, near_obj: Path | None = None,
+          near_error: float = 4.0, trees_url: str | None = None,
+          simplify_px: float = 0.0) -> dict:
     import pyproj
     import trimesh
     from PIL import Image
@@ -186,16 +235,28 @@ def build(obj: Path, out: Path, levels: int = 4, leaf_scale: float = 1.0, pad: i
     template = geoms[0].visual.material.to_pbr()
     texel = texel_size(geoms, images)
 
-    labels = [uv_islands(g.visual.uv, g.faces) for g in geoms]
-    tri_v = [np.asarray(g.vertices)[g.faces] for g in geoms]
-    tri_uv = [np.asarray(g.visual.uv)[g.faces] for g in geoms]
-    # Cells by face centroid in the ENU ground plane (glTF x = east, -z = north).
-    cen = [np.column_stack([v[:, :, 0].mean(1), -v[:, :, 2].mean(1)]) for v in tri_v]
+    def soup(geoms):
+        tri_v = [np.asarray(g.vertices)[g.faces] for g in geoms]
+        # Cells by face centroid in the ENU ground plane (glTF x = east, -z = north).
+        return ([uv_islands(g.visual.uv, g.faces) for g in geoms], tri_v,
+                [np.asarray(g.visual.uv)[g.faces] for g in geoms],
+                [np.column_stack([v[:, :, 0].mean(1), -v[:, :, 2].mean(1)]) for v in tri_v])
+
+    labels, tri_v, tri_uv, cen = soup(geoms)
+    alpha = [SURFACE_ALPHA.get(g.visual.material.name, 255) for g in geoms]
     allc = np.vstack(cen)
     lo, hi = allc.min(axis=0), allc.max(axis=0) + 1e-6
 
     report, tiles_by_level = [], []
     for k in range(levels):
+        if near_obj and k == levels - 1:
+            # Detailed geometry (bl-facades) replaces the plain photomesh at the finest level.
+            near = [g for g in trimesh.load(near_obj, force="scene", process=False)
+                    .geometry.values() if len(g.faces)]
+            alpha = [SURFACE_ALPHA.get(g.visual.material.name, 255) for g in near]
+            georeference_at(near, chain, centre, R, offset)
+            images = [np.asarray(g.visual.material.image.convert("RGB")) for g in near]
+            labels, tri_v, tri_uv, cen = soup(near)
         n, scale = 2**k, leaf_scale * 2.0 ** (k - levels + 1)
         images_k = []
         for img in images:
@@ -207,6 +268,11 @@ def build(obj: Path, out: Path, levels: int = 4, leaf_scale: float = 1.0, pad: i
             small = Image.fromarray(img).resize(size, Image.Resampling.LANCZOS)
             images_k.append(np.asarray(small))
         level_texel = texel / min(scale, 1.0)
+        error = level_texel * SSE
+        if near_obj and k == levels - 2:
+            error = max(error, near_error)
+        elif near_obj and k < levels - 2:
+            error = max(error, near_error * 2.0 ** (levels - 2 - k))
         cells = {}
         for gi, c in enumerate(cen):
             ij = np.clip(((c - lo) / (hi - lo) * n).astype(int), 0, n - 1)
@@ -220,11 +286,17 @@ def build(obj: Path, out: Path, levels: int = 4, leaf_scale: float = 1.0, pad: i
             ix, iy = divmod(cell, n)
             verts, uvs, atlas = build_cell(parts, images_k, max(1, round(pad * min(scale, 1))))
             uri = f"L{k}/{ix}_{iy}.glb"
-            st = export_cell(out / name / uri, verts, uvs, atlas, template, quality, meshopt)
+            surface = None
+            if any(alpha[p[0]] != 255 for p in parts):
+                surface = np.concatenate([np.full(3 * len(p[1]), alpha[p[0]]) for p in parts])
+            # A level is replaced once its error covers SSE pixels, so this is what one shows.
+            slack = 0.0 if k == levels - 1 else simplify_px * error / SSE
+            st = export_cell(out / name / uri, verts, uvs, atlas, template, quality, meshopt,
+                             surface, slack)
             box, _ = enu_box([verts])
             tiles[(ix, iy)] = {
                 "boundingVolume": {"box": box},
-                "geometricError": 0.0 if k == levels - 1 else level_texel * SSE,
+                "geometricError": 0.0 if k == levels - 1 else error,
                 "refine": "REPLACE",
                 "content": {"uri": f"{name}/{uri}"},
             }
@@ -233,10 +305,11 @@ def build(obj: Path, out: Path, levels: int = 4, leaf_scale: float = 1.0, pad: i
         px = [s["texture"][0] * s["texture"][1] for s in stats]
         report.append({
             "level": k, "grid": n, "texture_scale": scale, "texel_cm": round(level_texel * 100, 2),
-            "geometric_error": 0.0 if k == levels - 1 else round(level_texel * SSE, 3),
+            "geometric_error": 0.0 if k == levels - 1 else round(error, 3),
             "tiles": len(stats), "texture_px_max": max(max(s["texture"]) for s in stats),
             "texture_mpx_sum": round(sum(px) / 1e6, 2),
             "texture_mpx_mean": round(sum(px) / len(px) / 1e6, 2),
+            "triangles": sum(s["triangles"] for s in stats),
             "bytes_sum": sum(s["bytes"] for s in stats),
             "bytes_max": max(s["bytes"] for s in stats),
         })
@@ -258,6 +331,9 @@ def build(obj: Path, out: Path, levels: int = 4, leaf_scale: float = 1.0, pad: i
         "geometricError": diag,
         "root": root,
     }
+    if trees_url:
+        # The viewer loads these with the tile (ViewerAdapter.loadCompanions).
+        tileset["extras"] = {"companions": [{"url": trees_url, "role": "trees"}]}
     out.mkdir(parents=True, exist_ok=True)
     (out / f"{name}.json").write_text(json.dumps(tileset, indent=1) + "\n", encoding="utf-8")
 
@@ -268,7 +344,9 @@ def build(obj: Path, out: Path, levels: int = 4, leaf_scale: float = 1.0, pad: i
         "step": "texture_lod (B-054)",
         "input": {"file": obj.name, "sha256": _sha256(obj)},
         "parameters": {"levels": levels, "leaf_scale": leaf_scale, "pad": pad,
-                       "jpeg_quality": quality, "sse": SSE, "offset": list(offset)},
+                       "jpeg_quality": quality, "sse": SSE, "simplify_px": simplify_px,
+                       "offset": list(offset)},
+        "near_input": {"file": near_obj.name, "sha256": _sha256(near_obj)} if near_obj else None,
         "source_textures": [list(img.shape[1::-1]) for img in images],
         "texel_cm_full_resolution": round(texel * 100, 2),
         "levels": report,
@@ -302,13 +380,23 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--name", default="tileset", help="tileset file name without .json")
     p.add_argument("--offset", type=float, nargs=3, default=(0.0, 0.0, 0.0),
                    metavar=("E", "N", "H"))
+    p.add_argument("--near-obj", type=Path,
+                   help="tile with detailed geometry (bl-facades) for the finest level only")
+    p.add_argument("--near-error", type=float, default=4.0,
+                   help="geometric error in metres that calls up the near level (default 4)")
+    p.add_argument("--trees-url",
+                   help="tree tileset (bl-tree-lod) to load with this tile, relative URL")
     p.add_argument("--meshopt", action="store_true",
                    help="compress geometry with EXT_meshopt_compression (needs npm ci)")
+    p.add_argument("--simplify-px", type=float, default=0.0,
+                   help="drop triangles of the coarser levels while the surface moves by less "
+                        "than this many pixels (0.5 is not visible; needs --meshopt)")
     p.add_argument("--allow-ballpark", action="store_true",
                    help="tests only: accept the transformation without geoid grid")
     a = p.parse_args(argv)
     m = build(a.obj, a.out, a.levels, a.leaf_scale, a.pad, a.quality, a.meshopt, a.name,
-              tuple(a.offset), a.allow_ballpark)
+              tuple(a.offset), a.allow_ballpark, a.near_obj, a.near_error,
+              a.trees_url, a.simplify_px)
     print(json.dumps({k: m[k] for k in ("texel_cm_full_resolution", "seconds", "output")},
                      indent=2))
 

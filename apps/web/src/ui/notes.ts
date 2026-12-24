@@ -19,6 +19,30 @@ export function variantNotes(geometry: GeometryOption, texture: TextureOption): 
     });
   }
   if (geometry === "lod2" || texture === "original") return notes;
+  if (texture === "preserved") {
+    return [
+      {
+        ai: false,
+        text: "Original-Fotomesh mit unveränderter Gebäudegeometrie und Ausschnitten der Originaltexturen in voller Auflösung. Erkannte Kronen außerhalb der geschützten Gebäudegrundrisse sind durch Baumgeometrie ersetzt. Boden unter entfernten Kronen ist geschätzt.",
+      },
+    ];
+  }
+  if (texture === "facades") {
+    return [
+      {
+        ai: false,
+        text: "Wände neu gebaut: Lage und Größe der Fenster, Balkone und Putzfarben sind aus dem entzerrten Fotomesh gelesen. Wo Bäume oder Balkone die Wand verdecken, setzen Fenster die gemessenen Achsen fort. Laibungstiefe, Sprossen und Geländer sind modelliert, nicht gemessen; ebenso Kaimauern und Wellen, der Wasserstand ist gemessen. Keine KI.",
+      },
+    ];
+  }
+  if (texture === "procedural") {
+    return [
+      {
+        ai: false,
+        text: "Pilot Prenzlauer Berg: amtliche LoD2-Gebäudehüllen und gemessene Baumdaten. Fenster, Putz, Straßenbelag und Baumformen sind modelliert, nicht vermessen. Dachtexturen aus höhengeprüftem Bildflug, wo verfügbar; sonst generiert. Stadtgenerator, kein Foto.",
+      },
+    ];
+  }
   notes.push({
     ai: false,
     text: "Textur verändert: Schatten des Bildflugs (Mitte Juni bis Anfang Juli, ca. 15:40) per Raycast aus der Geometrie erkannt und aufgehellt. Darstellung, keine Messung.",
@@ -66,6 +90,17 @@ export function variantNotes(geometry: GeometryOption, texture: TextureOption): 
       notes.push({
         ai: true,
         text: "KI-verändert: Die Alte Nationalgalerie ist ein KI-3D-Modell (TRELLIS.2 aus drei FLUX.2-Ansichten), auf LoD2 und Fotomesh eingepasst; die Freitreppe stammt aus dem Bestand. Jede Fläche trägt eines der 105 KI-Bilder. Form und Details plausibel, nicht gemessen. Test.",
+      });
+      break;
+    case "clean":
+    case "photo":
+      notes.push({
+        ai: false,
+        text:
+          "Pilot Museumsinsel: Gebäude aus Fotomesh erhalten, Boden unter Kronen interpoliert; Baummodelle aus vorhandenen Baum- und Laserdaten. " +
+          (texture === "photo"
+            ? "Ausgewählte Fassaden tragen ausgerichtete echte Fotos. Nicht belegte Bereiche behalten die Referenztextur."
+            : "Textur aus der vorhandenen Aufnahme, ohne KI."),
       });
       break;
     case "hybrid":

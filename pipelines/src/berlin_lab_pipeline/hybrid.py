@@ -761,7 +761,16 @@ def cmd_shell(args: argparse.Namespace) -> None:
     wide = ndimage.binary_dilation(can["canopy"], iterations=int(round(args.crown_pad /
                                                                        grid.res)))
     crown = ok & wide[r, c] & (cen[:, 2] > can["ground"][r, c] + CROWN_LIFT_M)
-    keep = ~(near | inside | crown)
+    preserve = getattr(args, "preserve_buildings", False)
+    if preserve:
+        # Keep the actual roof, facade ornament and stairs in the pilot.
+        # The LoD2 footprint still protects buildings from tree removal.
+        crown &= ~can["buildings"][r, c]
+        keep = ~crown
+        lod2 = trimesh.Trimesh(np.zeros((0, 3)), np.zeros((0, 3), dtype=int), process=False)
+        lod2_kind = np.zeros(0, dtype=int)
+    else:
+        keep = ~(near | inside | crown)
     boxes, bv, bf, bk = [], np.zeros((0, 3)), np.zeros((0, 3), dtype=np.int64), np.zeros(0, int)
     if args.als:
         # roof superstructures from the laser scan replace the photomesh blobs on roofs
@@ -777,6 +786,10 @@ def cmd_shell(args: argparse.Namespace) -> None:
     # ground grid under the crowns (cells of the canopy mask, dilated, outside buildings)
     step = max(1, int(round(args.fill_res / grid.res)))
     hole = wide & ~ndimage.binary_dilation(can["buildings"], iterations=1)
+    if preserve:
+        # Fill only beneath elevated crown surfaces, not intact paths or water.
+        elevated = np.isfinite(can["surface"]) & (can["surface"] - can["ground"] > CROWN_LIFT_M)
+        hole &= ndimage.binary_dilation(elevated, iterations=2)
     x0, y0, x1, y1 = crop
     gh, gw = hole.shape
     cells = []
@@ -846,6 +859,7 @@ def cmd_shell(args: argparse.Namespace) -> None:
                        "recess_m": args.recess, "recess_share": args.recess_share,
                        "recess_keep_m": args.recess_keep,
                        "crown_pad_m": args.crown_pad, "min_piece": args.min_piece,
+                       "preserve_buildings": preserve,
                        "crown_lift_m": CROWN_LIFT_M, "als": str(args.als) if args.als else None,
                        "box_rise_m": args.box_rise, "box_pad_m": args.box_pad},
         "result": result}, indent=1))
@@ -1081,16 +1095,22 @@ def cmd_bake(args: argparse.Namespace) -> None:
                 # progressive texturing renders the new geometry itself: only it occludes
                 vis_old = np.ones_like(vis_new)
             ii = ii[vis_new & vis_old]
+            if getattr(args, "real_photos", False):
+                # Photos only replace vertical surfaces. Keep the same roofs and ground.
+                ii = ii[(np.abs(nrm[ii, 2]) < 0.5) & (src_t[ii] != SOURCE_FILL)]
             viewdir = cam.pos - pos[ii]
             dist = np.linalg.norm(viewdir, axis=1)
             cosang = np.einsum("ij,ij->i", viewdir / dist[:, None], nrm[ii])
-            facing = cosang > 0.15
+            facing = cosang > (0.45 if getattr(args, "real_photos", False) else 0.15)
             ii, cosang, dist = ii[facing], cosang[facing], dist[facing]
             dens = cosang * (cam.focal / dist) * texel_m
             bx = np.minimum(px[ii], cam.width - px[ii]) / cam.width
             by = np.minimum(py[ii], cam.height - py[ii]) / cam.height
             edge = np.clip(np.minimum(bx, by) / 0.08, 0.05, 1)
             w = (np.minimum(dens, 1.5) ** args.sharpness) * edge
+            if getattr(args, "real_photos", False):
+                good = (dens >= 0.8) & (edge >= 0.5)
+                ii, w = ii[good], w[good]
             print(f"{v['name']} {len(ii)} texels {time.time() - t0:.0f}s", flush=True)
             yield vi, ii, w, (lambda ii=ii, enh=enh, px=px, py=py:
                               sample_bilinear(enh, px[ii], py[ii])), (px[ii], py[ii])
@@ -1113,9 +1133,17 @@ def cmd_bake(args: argparse.Namespace) -> None:
         sel_view = np.full(len(pos), -1, dtype=np.int32)
     for vi, ii, w, colour_of, _ in view_samples():
         col = colour_of()
+        if getattr(args, "real_photos", False):
+            matched = have[ii]
+            if matched.sum() > 100:
+                gain, _ = colour_match(col[matched], fallback[ii[matched]])
+                gain = np.clip(gain, .8, 1.25)
+                delta = fallback[ii[matched]] - col[matched] * gain
+                offset = np.clip(np.median(delta, axis=0), -.12, .12)
+                col = np.clip(col * gain + offset, 0, 1)
         acc[ii] += w[:, None] * col
         wsum[ii] += w
-        seen += 1
+        seen += int(len(ii) > 0)
         if labels is not None:
             # the face's own view wins wherever it sees the texel; elsewhere the best view
             own = labels[ts.fi[ii]] == vi
@@ -1131,16 +1159,31 @@ def cmd_bake(args: argparse.Namespace) -> None:
     if labels is not None:
         blend = colour.copy()
         colour[covered] = level_seams(sel_col, sel_view, blend, covered)[covered]
+    if getattr(args, "real_photos", False):
+        # Feather transitions to the original by four texels inside the photo coverage.
+        from scipy.ndimage import distance_transform_edt
+        mask = np.zeros((size[1], size[0]), dtype=bool)
+        mask[ts.ys[covered], ts.xs[covered]] = True
+        alpha = np.minimum(distance_transform_edt(mask)[ts.ys, ts.xs] / 4, 1)
+        fade = covered & have
+        colour[fade] = colour[fade] * alpha[fade, None] + fallback[fade] * (1 - alpha[fade, None])
     # walls no view sees and no photomesh backs: colour of the nearest seen wall texel
-    rest = ~covered & ~have
-    seen_wall = covered & (np.abs(nrm[:, 2]) < 0.5)
+    reference_only = getattr(args, "real_photos", False) or not vdoc["views"]
+    rest = ~have if reference_only else ~covered & ~have
+    seen_wall = (have if reference_only else covered) & (np.abs(nrm[:, 2]) < 0.5)
     if rest.any() and seen_wall.any():
         from scipy.spatial import cKDTree
 
         ref = np.nonzero(seen_wall)[0]
         k = min(16, len(ref))
         _, j = cKDTree(pos[ref]).query(pos[rest], k=k, workers=-1)
-        colour[rest] = colour[ref[j.reshape(len(j), -1)]].mean(axis=1)
+        if reference_only:
+            missing = np.flatnonzero(rest)
+            unobserved = ~covered[missing]
+            neighbours = ref[j.reshape(len(j), -1)][unobserved]
+            colour[missing[unobserved]] = fallback[neighbours].mean(axis=1)
+        else:
+            colour[rest] = colour[ref[j.reshape(len(j), -1)]].mean(axis=1)
     img = np.zeros((size[1], size[0], 3), dtype=np.float32)
     valid = np.zeros((size[1], size[0]), dtype=bool)
     img[ts.ys, ts.xs] = colour
@@ -1176,12 +1219,21 @@ def cmd_bake(args: argparse.Namespace) -> None:
                    "texels_fallback_original_or_ortho": int((~covered & have).sum()),
                    "texels_fallback_nearest_wall": int((~covered & ~have).sum()),
                    "coverage": round(float(covered.mean()), 4), "views_used": seen,
+                   "wall_texels": int((np.abs(nrm[:, 2]) < 0.5).sum()),
+                   "wall_texels_from_views": int((covered & (np.abs(nrm[:, 2]) < 0.5)).sum()),
                    "seconds": round(time.time() - t0, 1)},
         "ai_modified": args.enhanced is not None,
-        "note": "Geometry: LoD2 walls/roofs + photomesh details + ground under crowns from "
-                "the ground model. " + ("Texture from AI-enhanced views; generated detail is "
+        "real_photos": getattr(args, "real_photos", False),
+        "photo_sources": [v["photo_source"] for v in vdoc["views"] if "photo_source" in v],
+        "note": ("Geometry: preserved photomesh buildings + interpolated ground under crowns. "
+                 if not (source == SOURCE_LOD2).any() else
+                 "Geometry: LoD2 walls/roofs + photomesh details + ground under crowns. ") +
+                ("Texture from AI-enhanced views; generated detail is "
                                         "plausible, not measured." if args.enhanced else
-                                        "Texture from renders of the original photomesh."),
+                                        "Texture from aligned real photographs on selected walls; "
+                                        "otherwise original texture."
+                                        if getattr(args, "real_photos", False) else
+                                        "Texture from the original photomesh."),
     }
     (out / "build-manifest-hybrid.json").write_text(json.dumps(manifest, indent=1))
     print(json.dumps(manifest["result"]))
@@ -1351,6 +1403,8 @@ def main(argv: list[str] | None = None) -> None:
     s.add_argument("--lod2", type=Path, nargs="+", required=True)
     s.add_argument("--canopy", type=Path, required=True, help="folder with canopy.npz")
     s.add_argument("--out", type=Path, required=True)
+    s.add_argument("--preserve-buildings", action="store_true",
+                   help="retain the photomesh building geometry; replace crowns only")
     s.add_argument("--near", type=float, default=0.7,
                    help="photomesh faces closer than this to LoD2 are replaced, m")
     s.add_argument("--recess", type=float, default=0.6,
@@ -1378,6 +1432,8 @@ def main(argv: list[str] | None = None) -> None:
     b.add_argument("--canopy", type=Path, required=True)
     b.add_argument("--enhanced", type=Path, help="AI images; default: the original renders")
     b.add_argument("--enhancer", default=None)
+    b.add_argument("--real-photos", action="store_true",
+                   help="restrict aligned real photos to well-observed walls")
     b.add_argument("--out", type=Path, required=True)
     b.add_argument("--texel", type=float, default=0.05)
     b.add_argument("--max-size", type=int, default=4096)

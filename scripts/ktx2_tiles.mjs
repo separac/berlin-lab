@@ -4,12 +4,12 @@
 // KTX2 is transcoded in the browser to a GPU format (BC7/ASTC/ETC) and stays compressed there.
 //
 // Usage (from the repo root):
-//   node scripts/ktx2_tiles.mjs <in.glb|in-dir> <out.glb|out-dir> [--mode mixed|etc1s|uastc] [--quality N] [--rdo Q]
+//   node scripts/ktx2_tiles.mjs <in.glb|in-dir> <out.glb|out-dir> [--mode mixed|etc1s|uastc] [--quality N] [--rdo Q] [--shard I/N] [--resume]
 // mixed (default): finest texture level UASTC, coarser levels ETC1S.
 // A directory is walked recursively; every .glb is converted, every other file is copied,
 // so a whole tileset (tileset.json plus content) can be converted into a new folder.
 // Prints one JSON line per GLB and a summary; geometry (meshopt) is kept as it is.
-import { mkdir, readdir, copyFile, stat } from "node:fs/promises";
+import { mkdir, readdir, copyFile, rename, stat } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 import { NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
@@ -29,10 +29,14 @@ const mode = opt("mode", "mixed");
 const qualityArg = opt("quality", null);
 // UASTC only: rate-distortion optimisation trades a little quality for a much better zstd ratio (0 = off).
 const rdo = Number(opt("rdo", "0"));
+// Several processes share one directory: --shard 0/4 … 3/4. --resume skips finished files.
+const [shard, shards] = opt("shard", "0/1").split("/").map(Number);
+const resume = args.includes("--resume");
+if (resume) args.splice(args.indexOf("--resume"), 1);
 const [input, output] = args;
 if (!input || !output || !["mixed", "etc1s", "uastc"].includes(mode)) {
   console.error(
-    "usage: node scripts/ktx2_tiles.mjs <in> <out> [--mode mixed|etc1s|uastc] [--quality N] [--rdo Q]",
+    "usage: node scripts/ktx2_tiles.mjs <in> <out> [--mode mixed|etc1s|uastc] [--quality N] [--rdo Q] [--shard I/N] [--resume]",
   );
   process.exit(2);
 }
@@ -112,7 +116,10 @@ async function convert(src, dst) {
     .filter((t) => t.getMimeType() !== "image/ktx2")
     .map((t) => t.getSize()?.join("x") ?? "?");
   await mkdir(dirname(dst), { recursive: true });
-  await io.write(dst, doc);
+  // Renamed at the end, so a stopped run leaves no half file for --resume to trust.
+  const part = dst.replace(/\.glb$/, `.part${process.pid}.glb`);
+  await io.write(part, doc);
+  await rename(part, dst);
   const after = (await stat(dst)).size;
   return {
     file: src,
@@ -136,9 +143,15 @@ async function* walk(dir) {
 
 const results = [];
 if ((await stat(input)).isDirectory()) {
-  for await (const file of walk(input)) {
+  const files = [];
+  for await (const file of walk(input)) files.push(file);
+  files.sort();
+  let count = 0;
+  for (const file of files) {
     const dst = join(output, relative(input, file));
     if (file.endsWith(".glb")) {
+      if (count++ % shards !== shard) continue;
+      if (resume && (await stat(dst).catch(() => null))) continue;
       const r = await convert(file, dst);
       results.push(r);
       console.log(JSON.stringify(r));

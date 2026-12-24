@@ -114,3 +114,8 @@ export const IconInfo = () => (
     <path d="M12 11v5M12 8h.01" />
   </Icon>
 );
+export const IconSunset = () => (
+  <Icon>
+    <path d="M3 18h18M7 21.5h10M6.5 14.5a5.5 5.5 0 0 1 11 0M12 3v4M9.8 5.2 12 7.4l2.2-2.2M4 9.5l1.6 1.2M20 9.5l-1.6 1.2" />
+  </Icon>
+);

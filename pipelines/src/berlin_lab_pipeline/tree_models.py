@@ -74,7 +74,7 @@ def leaf_atlas(seed: int = 7, size: int = ATLAS):
             xs = px + lx * np.cos(rot) - ly * np.sin(rot)
             ys = py + lx * np.sin(rot) + ly * np.cos(rot)
             light = 0.55 + 0.45 * depth + rng.normal(0, 0.06)
-            base = np.array([150, 190, 105]) * light + rng.normal(0, 10, 3)
+            base = np.array([150, 190, 105]) * light + rng.normal(0, 9) + rng.normal(0, 3, 3)
             col = tuple(int(v) for v in np.clip(base, 0, 255)) + (255,)
             d.polygon(list(zip(xs.tolist(), ys.tolist(), strict=True)), fill=col)
             # midrib
@@ -262,17 +262,19 @@ def tubes(nodes: np.ndarray, parents: np.ndarray, radii: np.ndarray, min_r: floa
 
 def leaf_cards(rng, nodes: np.ndarray, radii: np.ndarray, height: float, centre: np.ndarray,
                extent: tuple[float, float] = (5.0, 5.0), max_r: float = 0.06,
-               extra: float = 0.7, inner_from: float = 0.25, cards: int | None = None):
+               extra: float = 0.7, inner_from: float = 0.25, cards: int | None = None,
+               cover: float = 1.0):
     """Quads at the outer twigs: vertices, faces, uvs, normals.
 
     ``extra``: chance of a second card per twig; ``inner_from``: relative depth from
     which cards take the shaded clusters. Laser-grown crowns have twigs all through
     the volume, so they use fewer extra cards and shade only the core. ``cards`` sets
     the number of cards (no extra ones): with fewer twigs some twigs carry several,
-    with more twigs a sample carries larger cards so the crown keeps its cover."""
+    with more twigs a sample carries larger cards so the crown keeps its cover.
+    ``cover``: factor on the card size."""
     tips = np.nonzero(radii < max_r)[0]
     tips = tips[nodes[tips, 2] > 1.5]
-    size = np.clip(height / 20, 0.6, 1.3) * 1.9
+    size = np.clip(height / 20, 0.6, 1.3) * 1.9 * cover
     if cards is not None and len(tips):
         if len(tips) > cards:
             size *= min(np.sqrt(len(tips) / cards), 3.0)

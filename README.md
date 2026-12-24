@@ -147,6 +147,10 @@ bl-lod2-heightmap $D/lod2-3912_58200/tileset.json --target $D/tum-3912_58200/mob
 
 Im Viewer `&trees=/tiles/trees-3912_58200/trees.json&analysis=/tiles/trees-3912_58200/lod2-heights-mesh.json` anhängen. Im LoD2-Modus werfen dann auch die Bäume Schatten, „Laub“ folgt der Jahreszeit (Ende April bis Anfang November), und ein Tipp auf einen Ort zeigt, wann dort an diesem Tag Sonne ist.
 
+Für ganze Gebiete mit Bäumen aus `bl-tree-lod` schreibt `bl-sun-scene --trees <bäume>/trees.json --lod2 <lod2>/tileset.json --out <ziel>` dieselben beiden Dateien (B-084); im Viewer `&trees=/tiles/<ziel>/trees.json&analysis=/tiles/<ziel>/heights.json`.
+
+Flüsse und Kanäle (B-085): `bl-water area --bbox E0 N0 E1 N1 --data-dir <daten> --out <wasser>` holt die Umrisse und misst Wasserstand und Uferhöhe im Laserscan; `scripts/batch_tiles.py … --facades --water <wasser>` setzt das Wasser in jede Kachel ein.
+
 Varianten vergleichen (B-056, D-032): Oben stehen Uhrzeit und feste Testszenen, darunter benannte Varianten („Bester Stand“, „Rohes Fotomesh“, „Rechenmodell“, „Splats“, „KI-Test“) und ein Vergleich, der eine Einstellung gegen den besten Stand ändert; A und B wechseln per Knopf oder Taste V. „Einzeln einstellen“ enthält alle Einzelschalter, einen eigenen Vergleich, „Ansicht merken“ (Kamera in den Link) und den Referenzflug. Der Zustand steht im Hash der URL, z. B. `#a=lod2.mesh.delit.auto&b=mesh.mesh.delit.auto&t=2026-06-21T18:30`. Eine neue Variante ist eine Option in `apps/web/src/variants.ts`.
 
 Artefakt-Build für claude.ai: `npm run build:artifact` in `apps/web` erzeugt `dist-artifact/` mit relativen Pfaden und den Texturstufen (B-054) als Standard-Query.

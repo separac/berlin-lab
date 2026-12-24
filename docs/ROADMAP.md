@@ -132,3 +132,35 @@ Weitere Leitfragen und Layer (Hitze, Grün, Gebäudegeschichte, Solarpotenzial),
 ## Reihenfolgeregel
 
 **Kein großer Feature-Ausbau vor einer funktionierenden, gemessenen Streamingbasis.** Ein flüssiger kleiner Ausschnitt sagt mehr als eine langsame Demo von ganz Berlin.
+
+
+## Visual-Quality-Pilot (Stand 2026-12-17)
+
+**Ziel:** Sichtbare Qualität mit vorhandenen Daten getrennt vom produktiven Stand verbessern.
+
+**Aufgaben:** B-074 → B-075 → B-076 (D-044).
+
+**Gate:** Feste Kamera und Sonne; Vergleich mit heutiger Kachel, Ultra und geänderter
+Geometrie; Fassadenvergleich auf identischer Geometrie. Kein Rollout ohne sichtbaren
+Gewinn, vollständige Abdeckung und gemessene Leistung auf den Zielgeräten.
+
+
+## Stadtgenerator-Pilot (Stand 2026-12-18)
+
+**Aufgaben:** B-077 → B-078 (D-045).
+
+**Gate:** Reale Gebäudehöhe, gegliederte Fassade, Dachaufbauten und gleiche Kamera.
+Eine belegte Straßenfront sichtbar besser als das Fotomesh, dann mehrere Blöcke
+mit gemessener Bildzeit und Kachelbudget. Der erste Generator besteht das visuelle
+Gate nicht; keine flächige Erzeugung.
+
+
+## Gemessene Fassaden (Stand 2026-12-24)
+
+**Aufgaben:** B-079 (D-046), aufbauend auf B-078; dazu Bäume (B-081), Kachelgröße (B-083),
+der Sonnentipp in jedem Gebiet (B-084), das Wasser (B-085),
+Laubschatten (B-086), Farben ohne Blaustich (B-087), halber Speicher (B-088),
+günstigere Schattenwerfer (B-089) und ein Dunstband am Horizont (B-090).
+
+**Gate:** Bildrate auf iPhone und Mac mini nicht schlechter als mit den heutigen Kacheln
+(offen), eine zweite Gegend geprüft (erledigt: zehn Kacheln in Mitte). Dann Stapellauf Innenstadt mit `--facades` und KTX2 (B-091).

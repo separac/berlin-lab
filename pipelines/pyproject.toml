@@ -21,6 +21,8 @@ detail = ["scipy>=1.11", "embreex>=4", "xatlas>=0.0.9"]
 hybrid = ["scipy>=1.11", "embreex>=4", "xatlas>=0.0.9", "scikit-image>=0.22", "opencv-python-headless>=4.8"]
 restorer = ["scipy>=1.11", "embreex>=4", "opencv-python-headless>=4.8"]
 lod2 = ["mapbox-earcut>=1.0"]
+facades = ["mapbox-earcut>=1.0", "scipy>=1.11", "embreex>=4"]
+procedural = ["mapbox-earcut>=1.0", "scipy>=1.11", "embreex>=4"]
 trees = ["scipy>=1.11", "laspy>=2.5", "opencv-python-headless>=4.8", "mapbox-earcut>=1.0", "scikit-image>=0.22"]
 texture-lod = ["scipy>=1.11"]
 upscale = ["onnx>=1.16", "onnxruntime>=1.18"]
@@ -35,6 +37,10 @@ bl-convert = "berlin_lab_pipeline.convert_obj:main"
 bl-fetch-tum = "berlin_lab_pipeline.fetch_tum:main"
 bl-solar-reference = "berlin_lab_pipeline.solar_reference:main"
 bl-delight-geo = "berlin_lab_pipeline.delight_geo:main"
+bl-photomesh-trees = "berlin_lab_pipeline.photomesh_trees:main"
+bl-tree-clean = "berlin_lab_pipeline.tree_clean:main"
+bl-facades = "berlin_lab_pipeline.facades:main"
+bl-procedural-city = "berlin_lab_pipeline.procedural_city:main"
 bl-convert-lod2 = "berlin_lab_pipeline.convert_citygml:main"
 bl-align-lod2 = "berlin_lab_pipeline.align_lod2:main"
 bl-mesh-to-splats = "berlin_lab_pipeline.mesh_to_splats:main"
@@ -51,6 +57,9 @@ bl-tree-models = "berlin_lab_pipeline.tree_models:main"
 bl-als = "berlin_lab_pipeline.als:main"
 bl-tree-lod = "berlin_lab_pipeline.tree_lod:main"
 bl-sunhours = "berlin_lab_pipeline.sunhours:main"
+bl-sunhours-tiles = "berlin_lab_pipeline.sunhours_tiles:main"
+bl-sun-scene = "berlin_lab_pipeline.sun_scene:main"
+bl-water = "berlin_lab_pipeline.water:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

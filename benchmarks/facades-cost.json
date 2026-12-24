@@ -1,0 +1,93 @@
+{
+ "schema": "berlin-lab/benchmark@1",
+ "task": "B-088",
+ "date": "2026-12-24",
+ "machine": "cloud container, Chromium headless with SwiftShader (software graphics), 800x450, DPR 1",
+ "note": "Frame times are no device values. Memory, bytes and triangles are.",
+ "tile_3908_58196": {
+  "before": {
+   "mb": 22,
+   "gpu_mb_all_levels": 478,
+   "triangles_L0_L1_L2": [
+    268427,
+    268427,
+    343961
+   ]
+  },
+  "after": {
+   "mb": 11,
+   "parameters": "--leaf-scale 0.6 --simplify-px 0.5",
+   "triangles_L0_L1_L2": [
+    75333,
+    117513,
+    343961
+   ]
+  }
+ },
+ "four_tiles_museumsinsel": {
+  "download_mb": {
+   "before": 123.9,
+   "after": 63.6
+  },
+  "gpu_mb_view_unter_den_linden": {
+   "delit": 371.8,
+   "facades_before": 817.4,
+   "facades_after": 330.4
+  },
+  "gpu_mb_view_lustgarten": {
+   "delit": 376.0,
+   "facades_before": 715.6,
+   "facades_after": 368.7
+  }
+ },
+ "frame_ms_median": {
+  "unter_den_linden": {
+   "delit_without_tree_models": 567,
+   "facades_water_trees": 816
+  },
+  "lustgarten_before": {
+   "delit_without_tree_models": 504,
+   "facades_water_trees": 686
+  }
+ },
+ "frame_ms_split_unter_den_linden_min_of_14": {
+  "without_trees": 517,
+  "plus_visible_trees": 640,
+  "plus_shadow_casters": 608,
+  "both": 777
+ },
+ "leaf_gaps_in_shadow_ms_median": {
+  "off": 643,
+  "on": 655
+ },
+ "tried_without_gain": [
+  "two instead of four noise lookups for distant crowns: 783 against 777 ms, looks smoother; dropped",
+  "fewer triangles in the coarse levels: no change of frame time in software rendering"
+ ],
+ "reading": "Rebuilt facades and water cost next to nothing. The tree models make the difference, about half in drawing them and half in casting shadows.",
+ "not_measured": "frame rate on iPhone and Mac",
+ "collapsed_casters_ms_median": {
+  "facades": {
+   "before": 774,
+   "after": 655
+  },
+  "delit_as_live_today": {
+   "before": 566,
+   "after": 466
+  },
+  "image": "identical, compared pixel by pixel in one view"
+ },
+ "ktx2_one_tile": {
+  "tile": "3912_58200_-002",
+  "mode": "mixed",
+  "gpu_mb": {
+   "jpeg": 166.1,
+   "ktx2": 41.6
+  },
+  "disk_mb": {
+   "jpeg": 12.2,
+   "ktx2": 35.9
+  },
+  "seconds_4_processes": 88
+ }
+}

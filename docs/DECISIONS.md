@@ -425,6 +425,88 @@ Alle Pipeline- und AI-Schritte laufen zuerst lokal auf Caspars Mac mini M4 (PyTo
 
 **Folgen:** Rechts ziehen zoomt nicht mehr. Die Minimap zeigt nur eine vereinfachte Spree und Wahrzeichen, keine Basiskarte. Alle Kamerabefehle liegen im `ViewerAdapter` (R-006). Betroffen: B-072.
 
+## D-044 — Visuelle Qualität zuerst lokal belegen
+
+**Status:** entschieden für den Pilot, nicht für die Produktion · **Datum:** 2026-12-17
+
+**Kontext:** Die Innenstadt wirkt zu weich; bisherige generative Varianten ergänzen erfundene Details.
+Die Testkachel der Museumsinsel hat noch Originaltexturen in voller Auflösung.
+
+**Optionen:** Renderer wechseln, generative Texturen erneut trainieren oder zunächst die
+vorhandenen Originaldaten vollständig darstellen, sichtbare Baumgeometrie trennen und
+echte Fotos nur auf belegte Fassadenflächen projizieren.
+
+**Entscheidung:** Den dritten Weg als getrennten Pilot umsetzen (B-074, B-075, B-076).
+Cesium bleibt. Ultra rendert mit doppelter linearer Auflösung, SSE 4 und größerem Cache.
+Das Fotomesh bleibt bei Gebäuden erhalten; LoD2 schützt Gebäude beim Entfernen von Kronen.
+Zwei Varianten mit identischer Geometrie isolieren die Wirkung der echten Fotos.
+Die erste LoD2-Hüllen-Variante wurde wegen Detailverlust verworfen.
+Ohne erreichbares TrueDOP und rohe DGM-Punkte bleibt der Boden unter Kronen geschätzt.
+
+**Folgen:** Kein R2-Upload, keine neue KI-Rechnung, keine Änderung der Standardqualität.
+Die JPEG-Referenz ist absichtlich nicht KTX2-komprimiert; die Nutzbarkeit von Ultra auf
+mobilen Geräten und die rechtliche Weitergabe der abgeleiteten Fotos bleiben offen.
+Messwerte in [quality-pilot-museumsinsel.json](../benchmarks/quality-pilot-museumsinsel.json).
+
+## D-045 — Gebäudemerkmale aus Daten, keine generische Stadt als Endprodukt
+
+**Status:** entschieden für den Pilot · **Datum:** 2026-12-18
+
+**Kontext:** Der Prenzlauer-Berg-Pilot erzeugt Fenster, Dächer und Bäume aus
+LoD2 und Regeln. Die Browserprüfung und das Nutzerfeedback zeigen: Die
+Fassaden sind generisch, die Dachprojektion verliert räumliche Details.
+
+**Entscheidung:** Den Generator nur als Technologietest mit drei Detailstufen
+behalten; nicht ausrollen. Originalgebäude mit modellierten Bäumen als
+datentreue Referenz ergänzen. Nächster Qualitätsversuch: belegte Fassadenmerkmale
+und Dachaufbauten rekonstruieren, statt zufällige Details zu ergänzen.
+
+**Folgen:** B-077/B-078; [Pilot und Reproduktion](PROCEDURAL_CITY_PILOT.md).
+Keine Produktionsänderung.
+
+## D-046 — Fassaden aus Messung neu bauen, Unsicheres im Foto lassen
+
+**Status:** entschieden für den Pilot, Ausrollen offen · **Datum:** 2026-12-24
+
+**Kontext:** Der Generator (D-045) erfindet Fassaden, KI-Bilder passen nicht auf die Flächen
+([Lehren](LEARNINGS.md)). Im entzerrten Fotomesh sind Fenster als dunkle Rechtecke in
+regelmäßigen Achsen lesbar, auch wenn die Geometrie weich ist.
+
+**Optionen:** (a) Straßenfotos je Haus suchen; für den Pilotblock gibt es keine brauchbare
+Abdeckung (B-078). (b) Ein KI-Modell Fenster erkennen lassen; braucht Modellgewichte und
+Trainingsdaten von geraden Fotos. (c) Klassische Bildmessung auf der entzerrten Wand:
+Helligkeitskontrast eines Rechtecks gegen seinen Rand, dann Achsen und Geschosse.
+
+**Entscheidung:** (c). Eine Wand wird nur neu gebaut, wenn mindestens fünf Fenster und 40 %
+des Rasters wirklich gesehen wurden; sonst bleibt das Fotomesh. Jedes Fenster trägt seinen
+Status: gemessen, verdeckt oder ergänzt. Putz, Farben und Stuck bleiben die Pixel des
+Bildflugs. Laibungstiefe, Sprossen, Geländer und die Neigung der Scheiben sind modelliert und
+in Viewer und Manifest so benannt. Die Wand steht dort, wo das Fotomesh sie zeigt (im Median
+0,2 m vor LoD2), nicht auf der LoD2-Ebene.
+
+**Folgen:** B-079, E-FACADES. Neue Kacheln entstehen neben den alten (`tileset-facades.json`),
+die Standardansicht ändert sich nicht. Vor dem Ausrollen: Bildrate auf den Geräten aus D-024,
+eine zweite Gegend mit anderer Bebauung.
+
+## D-047 — Scharf im Stand, flüssig in Bewegung
+
+**Status:** entschieden, Messung auf Geräten offen · **Datum:** 2026-12-24
+
+**Kontext:** Cesium zeichnet hier in CSS-Pixeln; auf dem iPhone nutzt das Bild damit nur ein
+Neuntel der Displaypixel. Die Messung vom 15.12. (`benchmarks/fps-before-after-mac.json`)
+deutet auf dem Mac mini eher auf Draw Calls und Schatten als auf Pixel als Grenze.
+
+**Optionen:** (a) immer volle Auflösung; kostet Bildrate. (b) Feste Qualitätsstufen je Gerät;
+rät, wo die Grenze liegt. (c) Ein Regler, der im Stand ein teures Bild zeichnet und in Bewegung
+Hebel einzeln ausprobiert.
+
+**Entscheidung:** (c). Seit `requestRenderMode` (D-041) kostet ein ruhendes Bild nur einmal.
+Ein Hebel bleibt nur, wenn er die Bildzeit um mindestens 10 % senkt; so wird ein Gerät, das an
+Draw Calls hängt, nicht umsonst unscharf. Der Regler ist reine Logik ohne Cesium und getestet.
+
+**Folgen:** B-016. Referenzflüge schalten ihn ab, damit Messungen vergleichbar bleiben.
+Rückfall: `&adaptive=0`.
+
 ## Offene Entscheidungen
 
 - ~~O-001: Darf das amtliche 2025er Mesh in einer frei zugänglichen App und einem CDN als Ableitung bereitgestellt werden?~~ Entfällt bis zur Veröffentlichung (D-012).
