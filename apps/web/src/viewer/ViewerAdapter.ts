@@ -205,13 +205,40 @@ const GROUND_HAZE_RANGE_M = 1800;
 
 /**
  * Ground without a base map: a matt plane in the light of the hour that dissolves into the
- * haze, instead of a black disc under the city.
+ * haze, instead of a black disc under the city. Far out it takes the colour that Cesium's
+ * SkyAtmosphere draws just above the horizon in the same direction (its formula, five samples),
+ * otherwise a hard line separates warm haze from blue sky in the evening.
  */
 const GROUND_GLSL = `
+vec3 skyAtHorizon(vec3 toGround) {
+  vec3 up = normalize(czm_viewerPositionWC);
+  vec3 dir = normalize(toGround - dot(toGround, up) * up + 0.002 * length(toGround) * up);
+  czm_ray ray = czm_ray(czm_viewerPositionWC, dir);
+  float inner = length(czm_viewerPositionWC) - czm_eyeHeight
+    - (czm_ellipsoidRadii.x - czm_ellipsoidRadii.z) / 4.0;
+  vec3 rayleigh;
+  vec3 mie;
+  float opacity;
+  czm_computeScattering(ray, 1.5e6, czm_lightDirectionWC, inner, rayleigh, mie, opacity);
+  // SkyAtmosphere shines with 50, the scene's atmosphere behind this function with 10.
+  vec3 sky = 5.0 * czm_computeAtmosphereColor(ray, czm_lightDirectionWC, rayleigh, mie, 1.0).rgb;
+  sky = czm_inverseGamma(czm_pbrNeutralTonemapping(sky));
+  // Its dome dims with the sun's height at the point where the ray leaves the atmosphere.
+  vec3 dome = normalize(czm_viewerPositionWC + 1.4e6 * dir);
+  float alpha = sqrt(clamp(dot(dome, czm_lightDirectionWC), 0.0, 1.0));
+  return sky * mix(sky.b, 1.0, alpha);
+}
+
 czm_material czm_getMaterial(czm_materialInput materialInput) {
   czm_material material = czm_getDefaultMaterial(materialInput);
-  float f = 1.0 - exp(-length(materialInput.positionToEyeEC) * haze.w);
+  float range = length(materialInput.positionToEyeEC);
+  float f = 1.0 - exp(-range * haze.w);
   material.diffuse = mix(ground.rgb, haze.rgb, f);
+  float far = smoothstep(700.0, 7000.0, range);
+  if (far > 0.0) {
+    vec3 toGround = czm_inverseViewRotation * -materialInput.positionToEyeEC;
+    material.diffuse = mix(material.diffuse, skyAtHorizon(toGround), far);
+  }
   material.alpha = 1.0;
   return material;
 }
@@ -624,6 +651,8 @@ export class ViewerAdapter {
       scene.globe.baseColor = Color.fromCssColorString("#30343a");
       scene.globe.showGroundAtmosphere = false;
       scene.globe.material = this.ground;
+      // Our own haze and horizon replace Cesium's fog, which turns dark green at a low sun.
+      scene.fog.renderable = false;
     }
     scene.light = this.light;
     const m4 = Transforms.eastNorthUpToFixedFrame(

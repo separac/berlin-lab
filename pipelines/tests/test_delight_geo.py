@@ -36,6 +36,21 @@ def test_brighten_shadows_lifts_shadow_to_lit_level_and_keeps_lit():
     assert abs(out[20, 5, 0] - 0.8) < 1e-3
 
 
+def test_strong_blue_shadows_come_out_neutral():
+    # Grey wall, lit only by blue sky in the right half: red needs far more than max_gain.
+    lin = np.full((96, 100, 3), 0.5, np.float32)
+    mask = np.zeros((96, 100), np.float32)
+    mask[:, 50:] = 1
+    lin[:, 50:] = 0.5 * np.array([0.08, 0.12, 0.3])
+    img = lin ** (1 / 2.2)
+    for sigma in (5, 14):  # full size and coarser grid
+        out, _ = brighten_shadows(img, np.ones_like(mask), mask, sigma, max_gain=4.0)
+        shade = out[48, 80]
+        assert shade.max() - shade.min() < 0.03
+        assert (shade > img[48, 80]).all()
+        np.testing.assert_allclose(out[48, 5], img[48, 5], atol=1e-3)
+
+
 def test_fit_sun_recovers_direction_on_a_wall_and_ground():
     pytest.importorskip("embreex")
     from berlin_lab_pipeline.delight_geo import ShadowCaster, fit_sun

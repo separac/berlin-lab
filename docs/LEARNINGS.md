@@ -142,7 +142,10 @@ Die gemeinsame Lehre: **Bildraum-KI auf schlechter Vorlage stößt an eine harte
 - **Ecken teilen spart 44 % je Kachel ohne einen geänderten Pixel** (B-083). Vor jeder neuen Kompression nachsehen, ob die Geometrie überhaupt indiziert ist.
 - **Cesiums Kommentarfilter stürzt bei einzeiligen `/** */`-Kommentaren in GLSL ab.** Betroffene Kacheln verschwinden ohne klare Meldung.
 - **Auf Wasser findet die Photogrammetrie nichts.** Das Fotomesh spannt dort eine Fläche von Ufer zu Ufer, in Mitte bis zu 4 m über der Spree. Der Laserscan kennt den Wasserstand auf wenige Zentimeter, die Gewässerkarte den Umriss; beides zusammen reicht ohne KI (B-085).
-- Im Cloud-Container brauchen Delighting (bis 8,5 GB) und mehrere Browser zusammen zu viel Speicher. Neben einem Stapellauf nur einen Browser starten.
+- **Verstärkung nie je Farbkanal begrenzen.** Der violette Stich im entschatteten Fotomesh, den wir für Restlicht hielten, war eine Kappung bei 4,0: Rot und Grün stießen an, Blau nicht (B-087).
+- **Cesiums Schattendurchgang führt den Fragmentcode undurchsichtiger Modelle nicht aus**, außer sie werden beschnitten. Über diesen Haken bekommen Baumkronen Lücken im Schatten; die Lücken müssen der Sonnenrichtung folgen, sonst schließt die Rückseite der Krone sie wieder (B-086).
+- **Der Himmel rechnet mit Lichtstärke 50, `czm_computeAtmosphereColor` mit 10.** Wer den Boden in den Horizont übergehen lässt, braucht den Faktor 5, sonst bleibt eine dunkle Linie.
+- Im Cloud-Container brauchen Delighting (bis 8,5 GB, seit B-087 weniger) und mehrere Browser zusammen zu viel Speicher. Neben einem Stapellauf nur einen Browser starten.
 
 ## Offene Fragen und mögliche spätere Wege
 
