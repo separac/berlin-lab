@@ -31,12 +31,15 @@ from berlin_lab_pipeline.mesh_to_splats import decode_content, read_tileset
 SCALE_M = 0.01  # one unit is one centimetre
 
 
-def roof_triangles(lod2_tileset: Path, target_tileset: Path) -> np.ndarray:
-    """RoofSurface triangles (T, 3, 3) as (east, north, up) in the target's local frame."""
+def roof_triangles(lod2_tileset: Path, target: Path | np.ndarray) -> np.ndarray:
+    """RoofSurface triangles (T, 3, 3) as (east, north, up) in a local frame.
+
+    ``target`` is a tileset whose frame counts, or the 4x4 local-to-ECEF matrix itself.
+    """
     import trimesh
 
     t_lod2, content = read_tileset(lod2_tileset)
-    t_target, _ = read_tileset(target_tileset)
+    t_target = target if isinstance(target, np.ndarray) else read_tileset(target)[0]
     scene = trimesh.load(decode_content(content), force="scene")
     tris = []
     for g in scene.dump():
@@ -104,6 +107,37 @@ def decode(doc: dict) -> np.ndarray:
     return g
 
 
+def height_document(lod2: Path, target: Path | np.ndarray, window, cell: float) -> dict:
+    """Roof heights over ``window`` (E0, N0, E1, N1 in the local frame) as the viewer reads them."""
+    t0 = time.time()
+    tris = roof_triangles(lod2, target)
+    e0, n0, e1, n1 = window
+    width = int(np.ceil((e1 - e0) / cell))
+    height = int(np.ceil((n1 - n0) / cell))
+    grid = rasterize_max(tris, (e0, n0), cell, width, height)
+    data, offset = encode(grid)
+    return {
+        "schema": "berlin-lab/heightmap@1",
+        "created": datetime.now(UTC).isoformat(timespec="seconds"),
+        "step": "lod2_heightmap (B-053)",
+        "frame": "local ENU (east, north, up) of the target tileset, metres",
+        "target": target.name if isinstance(target, Path) else "own frame",
+        "lod2_sha256": hashlib.sha256(read_tileset(lod2)[1].read_bytes()).hexdigest(),
+        "origin": [e0, n0],
+        "cell": cell,
+        "width": width,
+        "height": height,
+        "rows": "row 0 is the southern edge, column 0 the western edge",
+        "encoding": "uint16 little-endian, value * scale + offset metres, 0 = no roof",
+        "scale": SCALE_M,
+        "offset": offset,
+        "roof_triangles": int(len(tris)),
+        "covered_cells": int((~np.isnan(grid)).sum()),
+        "seconds": round(time.time() - t0, 1),
+        "data": data,
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -124,33 +158,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", type=Path, required=True)
     args = ap.parse_args(argv)
 
-    t0 = time.time()
-    tris = roof_triangles(args.lod2, args.target)
-    e0, n0, e1, n1 = args.window
-    width = int(np.ceil((e1 - e0) / args.cell))
-    height = int(np.ceil((n1 - n0) / args.cell))
-    grid = rasterize_max(tris, (e0, n0), args.cell, width, height)
-    data, offset = encode(grid)
-    doc = {
-        "schema": "berlin-lab/heightmap@1",
-        "created": datetime.now(UTC).isoformat(timespec="seconds"),
-        "step": "lod2_heightmap (B-053)",
-        "frame": "local ENU (east, north, up) of the target tileset, metres",
-        "target": args.target.name,
-        "lod2_sha256": hashlib.sha256(read_tileset(args.lod2)[1].read_bytes()).hexdigest(),
-        "origin": [e0, n0],
-        "cell": args.cell,
-        "width": width,
-        "height": height,
-        "rows": "row 0 is the southern edge, column 0 the western edge",
-        "encoding": "uint16 little-endian, value * scale + offset metres, 0 = no roof",
-        "scale": SCALE_M,
-        "offset": offset,
-        "roof_triangles": int(len(tris)),
-        "covered_cells": int((~np.isnan(grid)).sum()),
-        "seconds": round(time.time() - t0, 1),
-        "data": data,
-    }
+    doc = height_document(args.lod2, args.target, args.window, args.cell)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(doc) + "\n", encoding="utf-8")
     print(json.dumps({k: v for k, v in doc.items() if k != "data"}, indent=2))
