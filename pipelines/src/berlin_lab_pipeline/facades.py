@@ -681,6 +681,7 @@ class Batch:
         return np.vstack(self.v), np.vstack(self.f), np.vstack(self.uv)
 
 
+TEXTURE_REDUCE = 2  # stored facade texture against the scan resolution
 REVEAL = 0.20  # assumed: typical depth from plaster to sash, not measurable in the photomesh
 
 
@@ -1054,7 +1055,9 @@ def rebuild_tile(obj: Path, gml: list[Path], out: Path, delit: Path | None = Non
     if chosen:
         v, f, uv = batch.arrays()
         faces = len(f)
-        Image.fromarray(atlas.image).save(out / "facades.jpg", quality=94, subsampling=0)
+        # Walls are scanned at 5 cm to place the windows; the photo itself holds about 10 cm.
+        picture = Image.fromarray(atlas.image).reduce(TEXTURE_REDUCE)
+        picture.save(out / "facades.jpg", quality=94, subsampling=0)
         kind = np.concatenate(batch.kind)
         for i, name in enumerate(Batch.KINDS):
             sel = f[kind == i]
@@ -1072,7 +1075,8 @@ def rebuild_tile(obj: Path, gml: list[Path], out: Path, delit: Path | None = Non
         "photomesh_triangles": int(sum(len(p[1]) for p in parts[: len(tile.texture_names)])),
         "photomesh_triangles_removed": removed,
         "loose_remnants_removed": loose, "facade_triangles": faces,
-        "atlas_px": [atlas.width, atlas.height], "seconds": round(time.time() - t0, 1),
+        "atlas_px": [atlas.width // TEXTURE_REDUCE, atlas.height // TEXTURE_REDUCE],
+        "seconds": round(time.time() - t0, 1),
     }
     (out / "facades-manifest.json").write_text(json.dumps(report, indent=2) + "\n")
     return report

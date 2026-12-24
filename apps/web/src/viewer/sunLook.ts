@@ -17,6 +17,8 @@ export interface SunLook {
   shadowDarkness: number;
   /** Shadow maps are pointless (and cost a pass) when the sun is down. */
   shadows: boolean;
+  /** Colour of the air near the horizon, for haze and the empty ground around the city. */
+  haze: Rgb;
   /** Short label for the UI. */
   phase: "Nacht" | "Dämmerung" | "Goldene Stunde" | "Tag";
 }
@@ -36,6 +38,10 @@ const NIGHT_AMBIENT: Rgb = [0.12, 0.15, 0.25];
 const TWILIGHT_AMBIENT: Rgb = [0.45, 0.42, 0.55];
 const DAY_AMBIENT: Rgb = [0.62, 0.66, 0.72];
 const LOW_SUN: Rgb = [0.75, 0.42, 0.18];
+const NIGHT_HAZE: Rgb = [0.05, 0.06, 0.1];
+const TWILIGHT_HAZE: Rgb = [0.64, 0.47, 0.4];
+const LOW_HAZE: Rgb = [0.8, 0.64, 0.48];
+const DAY_HAZE: Rgb = [0.74, 0.81, 0.89];
 const HIGH_SUN: Rgb = [0.5, 0.48, 0.44];
 
 /**
@@ -56,7 +62,13 @@ export function sunLook(elevation: number, directScale = 1): SunLook {
   const shadowDarkness = shadows ? 0.5 + 0.15 * (1 - smooth(3, 15, elevation)) : 1;
   const phase =
     elevation < -6 ? "Nacht" : elevation < 0 ? "Dämmerung" : elevation < 10 ? "Goldene Stunde" : "Tag";
-  return { ambient, sun, shadowDarkness, shadows, phase };
+  const evening = mix(
+    mix(NIGHT_HAZE, TWILIGHT_HAZE, smooth(-9, -1, elevation)),
+    LOW_HAZE,
+    smooth(-1, 5, elevation),
+  );
+  const haze = mix(evening, DAY_HAZE, smooth(6, 22, elevation));
+  return { ambient, sun, shadowDarkness, shadows, haze, phase };
 }
 
 /**

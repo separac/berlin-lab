@@ -190,7 +190,7 @@ def export_cell(path: Path, verts, uvs, atlas, template, quality: int, meshopt: 
 def build(obj: Path, out: Path, levels: int = 4, leaf_scale: float = 1.0, pad: int = 4,
           quality: int = 88, meshopt: bool = False, name: str = "tileset",
           offset=(0.0, 0.0, 0.0), allow_ballpark: bool = False, near_obj: Path | None = None,
-          near_error: float = 6.0, trees_url: str | None = None) -> dict:
+          near_error: float = 4.0, trees_url: str | None = None) -> dict:
     import pyproj
     import trimesh
     from PIL import Image
@@ -348,8 +348,8 @@ def main(argv: list[str] | None = None) -> None:
                    metavar=("E", "N", "H"))
     p.add_argument("--near-obj", type=Path,
                    help="tile with detailed geometry (bl-facades) for the finest level only")
-    p.add_argument("--near-error", type=float, default=6.0,
-                   help="geometric error in metres that calls up the near level (default 6)")
+    p.add_argument("--near-error", type=float, default=4.0,
+                   help="geometric error in metres that calls up the near level (default 4)")
     p.add_argument("--trees-url",
                    help="tree tileset (bl-tree-lod) to load with this tile, relative URL")
     p.add_argument("--meshopt", action="store_true",

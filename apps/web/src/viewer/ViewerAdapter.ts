@@ -24,6 +24,7 @@ import {
   JulianDate,
   KeyboardEventModifier,
   LightingModel,
+  Material,
   Math as CesiumMath,
   Matrix3,
   Matrix4,
@@ -126,7 +127,36 @@ export interface ViewerOptions {
  * comes from screen-space derivatives of the eye-space position (flat shading,
  * no extra vertex data). Cast shadows are added afterwards by Cesium's shadow map.
  */
-const SUN_SHADER_GLSL = `${SUN_HOURS_GLSL}
+/**
+ * Air between camera and surface (u_haze: colour, 1/range); nothing within 500 m.
+ * No one-line block comments inside GLSL: Cesium's comment stripper throws on them.
+ */
+const HAZE_GLSL = `
+void applyHaze(vec3 pEC, inout czm_modelMaterial material) {
+  float f = 1.0 - exp(-max(length(pEC) - 500.0, 0.0) * u_haze.w);
+  material.diffuse = mix(material.diffuse, u_haze.rgb, f);
+}
+`;
+/** Half of the haze's full strength is reached about 0.7 times this far away, metres. */
+const HAZE_RANGE_M = 9000;
+/** The empty ground melts into the horizon sooner, so its edge does not cut the sky. */
+const GROUND_HAZE_RANGE_M = 1800;
+
+/**
+ * Ground without a base map: a matt plane in the light of the hour that dissolves into the
+ * haze, instead of a black disc under the city.
+ */
+const GROUND_GLSL = `
+czm_material czm_getMaterial(czm_materialInput materialInput) {
+  czm_material material = czm_getDefaultMaterial(materialInput);
+  float f = 1.0 - exp(-length(materialInput.positionToEyeEC) * haze.w);
+  material.diffuse = mix(ground.rgb, haze.rgb, f);
+  material.alpha = 1.0;
+  return material;
+}
+`;
+
+const SUN_SHADER_GLSL = `${SUN_HOURS_GLSL}${HAZE_GLSL}
 /**
  * Rebuilt facades (bl-facades) mark their surfaces in the alpha of COLOR_0:
  * 0 = window glass, 0.5 = reveal, 1 = everything else and the default without COLOR_0.
@@ -161,6 +191,7 @@ void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
     material.diffuse *= u_ambient + u_sun * ndl * (surface < 0.75 ? 0.15 : 1.0);
   }
   applySunHours(p, n, material);
+  applyHaze(p, material);
 }
 `;
 
@@ -169,12 +200,13 @@ void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
  * from the crown centre, so the crown shades like a volume instead of by the
  * random orientation of each card. Wrapped lighting keeps the shaded side green.
  */
-const TREE_SHADER_GLSL = `
+const TREE_SHADER_GLSL = `${HAZE_GLSL}
 void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
   vec3 n = normalize(fsInput.attributes.normalEC);
   float ndl = dot(n, czm_lightDirectionEC);
   float wrap = clamp((ndl + 0.45) / 1.45, 0.0, 1.0);
   material.diffuse *= u_ambient + u_sun * wrap;
+  applyHaze(fsInput.attributes.positionEC, material);
 }
 `;
 
@@ -312,6 +344,7 @@ export class ViewerAdapter {
   private sunShader = new CustomShader({
     lightingModel: LightingModel.UNLIT,
     uniforms: {
+      u_haze: { type: UniformType.VEC4, value: new Cartesian4(0, 0, 0, 0) },
       u_ambient: { type: UniformType.VEC3, value: new Cartesian3(1, 1, 1) },
       u_sun: { type: UniformType.VEC3, value: new Cartesian3(0, 0, 0) },
       u_sunOverlay: { type: UniformType.FLOAT, value: 0 },
@@ -325,9 +358,17 @@ export class ViewerAdapter {
     fragmentShaderText: SUN_SHADER_GLSL,
   });
 
+  private ground = new Material({
+    fabric: {
+      uniforms: { ground: new Color(), haze: new Color() },
+      source: GROUND_GLSL,
+    },
+  });
+
   private treeShader = new CustomShader({
     lightingModel: LightingModel.UNLIT,
     uniforms: {
+      u_haze: { type: UniformType.VEC4, value: new Cartesian4(0, 0, 0, 0) },
       u_ambient: { type: UniformType.VEC3, value: new Cartesian3(1, 1, 1) },
       u_sun: { type: UniformType.VEC3, value: new Cartesian3(0, 0, 0) },
     },
@@ -405,7 +446,11 @@ export class ViewerAdapter {
     // The base map lies on the ellipsoid, metres below the mesh ground; shadows there would look detached.
     scene.globe.shadows = ShadowMode.DISABLED;
     // Without a base map (offline, artifact) a dark neutral ground reads better than Cesium's default blue.
-    if (!opts.basemap) scene.globe.baseColor = Color.fromCssColorString("#30343a");
+    if (!opts.basemap) {
+      scene.globe.baseColor = Color.fromCssColorString("#30343a");
+      scene.globe.showGroundAtmosphere = false;
+      scene.globe.material = this.ground;
+    }
     scene.light = this.light;
     const m4 = Transforms.eastNorthUpToFixedFrame(
       Cartesian3.fromDegrees(MUSEUMSINSEL.longitude, MUSEUMSINSEL.latitude, MUSEUMSINSEL.elevation),
@@ -1121,6 +1166,17 @@ export class ViewerAdapter {
     this.sunShader.setUniform("u_sun", new Cartesian3(...look.sun));
     this.treeShader.setUniform("u_ambient", new Cartesian3(...look.ambient));
     this.treeShader.setUniform("u_sun", new Cartesian3(...look.sun));
+    // Cesium draws the stars through a dim atmosphere even while the sun is still up.
+    const stars = this.viewer.scene.skyBox;
+    if (stars) stars.show = (this.sun?.elevation ?? 45) < -5;
+    const haze = new Cartesian4(...look.haze, 1 / HAZE_RANGE_M);
+    this.sunShader.setUniform("u_haze", haze);
+    this.treeShader.setUniform("u_haze", haze);
+    const g = this.ground.uniforms as { ground: Color; haze: Color };
+    // About the grey of asphalt in the shadows' ambient light plus a little sun.
+    const [r, gr, b] = look.ambient.map((a, i) => 0.42 * a + 0.12 * look.sun[i]);
+    g.ground = new Color(r, gr, b, 1);
+    g.haze = new Color(...look.haze, 1 / GROUND_HAZE_RANGE_M);
     this.viewer.shadows = this.shadowsWanted && look.shadows;
     this.viewer.scene.shadowMap.darkness = look.shadowDarkness;
     this.casterShader.setUniform("u_bias", casterBias(this.lod2Bias, this.sun?.elevation ?? 45));
@@ -1605,6 +1661,15 @@ export class ViewerAdapter {
       changed = true;
     }
     if (changed) this.viewer.scene.requestRender();
+  }
+
+  /** Ground point in the middle of the view, for flights around what the visitor looks at. */
+  viewCentre(): { lon: number; lat: number; ground: number } | null {
+    const pivot = this.centerPivot();
+    const c = pivot ? Cartographic.fromCartesian(pivot) : null;
+    return c
+      ? { lon: CesiumMath.toDegrees(c.longitude), lat: CesiumMath.toDegrees(c.latitude), ground: c.height }
+      : null;
   }
 
   /** Register a callback for every rendered frame; returns an unsubscribe function. */

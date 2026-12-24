@@ -14,6 +14,7 @@ import {
   type TreesDoc,
 } from "./analysis/sunTimeline";
 import { readConfig, type TilesetSource } from "./config";
+import { TOUR_DURATION_S, tourCaption, tourMinutes, tourView, type Place } from "./flight/goldenHour";
 import type { Keyframe } from "./flight/referenceFlight";
 import { runReferenceFlight, type FlightResult } from "./flight/runFlight";
 import { meetsFrameGate, summarize } from "./perf/frameStats";
@@ -36,6 +37,7 @@ import {
   IconRound,
   IconStreet,
   IconTop,
+  IconSunset,
 } from "./ui/icons";
 import { Joystick } from "./ui/Joystick";
 import { Minimap } from "./ui/Minimap";
@@ -631,6 +633,47 @@ export function App() {
       return !on;
     });
   }, []);
+  // Guided golden-hour flight (B-027): camera and clock together, any touch ends it.
+  const [touring, setTouring] = useState(false);
+  const tour = useRef<{ place: Place; azimuth: number; sunset: number } | null>(null);
+  const startTour = useCallback(() => {
+    const a = adapterRef.current;
+    if (!a || curve.sunset === null) return;
+    const place = a.viewCentre();
+    if (!place) return say("Erst auf die Stadt schauen, dann startet der Flug");
+    tour.current = {
+      place,
+      azimuth: sunPosition(instant(day, Math.round(curve.sunset)), MUSEUMSINSEL).azimuth,
+      sunset: curve.sunset,
+    };
+    setPlaying(false);
+    setOrbiting(false);
+    setDrawer(false);
+    setNotesOpen(false);
+    setMode("orbit");
+    a.setCameraMode("orbit");
+    setTouring(true);
+  }, [curve.sunset, day, say]);
+  useEffect(() => {
+    const a = adapterRef.current;
+    const plan = tour.current;
+    if (!touring || !a || !plan) return;
+    const off = a.onUserInteraction(() => setTouring(false));
+    let start: number | null = null;
+    let id = requestAnimationFrame(function tick(now) {
+      start ??= now;
+      const t = (now - start) / 1000;
+      a.setView(tourView(t, plan.place, plan.azimuth));
+      setMinutes(tourMinutes(t, plan.sunset));
+      if (t < TOUR_DURATION_S) id = requestAnimationFrame(tick);
+      else setTouring(false);
+    });
+    return () => {
+      cancelAnimationFrame(id);
+      off();
+    };
+  }, [touring]);
+
   const goHome = useCallback(() => {
     setOrbiting(false);
     setMode("orbit");
@@ -666,6 +709,7 @@ export function App() {
       else if (k === "e") adapterRef.current?.rotateBy(30);
       else if (k === "n") adapterRef.current?.resetNorth();
       else if (k === "r") toggleOrbit();
+      else if (k === "g") startTour();
       else if (k === "h") goHome();
       else if (k === "m") setMapOpen((o) => !o);
       else if (k === "l") setDrawer((o) => !o);
@@ -679,6 +723,7 @@ export function App() {
         setPlaying((p) => !p);
       } else if (k === "?") setHelp((h) => !h);
       else if (k === "escape") {
+        setTouring(false);
         setHelp(false);
         setDrawer(false);
         setNotesOpen(false);
@@ -694,7 +739,7 @@ export function App() {
       window.removeEventListener("keyup", onUp);
       window.removeEventListener("blur", onBlur);
     };
-  }, [goHome, switchMode, toggleOrbit]);
+  }, [goHome, startTour, switchMode, toggleOrbit]);
 
   // Walking and panning with keys or the thumb stick; nothing is rendered while no key is held.
   useEffect(() => {
@@ -778,6 +823,18 @@ export function App() {
               : `Fehler beim Zeichnen: ${failure.message}`
           }
         />
+      )}
+
+      {touring && (
+        <div className="cinema">
+          <p>
+            <strong>{clock(minutes)}</strong>
+            {sun && tourCaption(sun.apparentElevation, (curve.sunset ?? 0) - minutes)}
+          </p>
+          <button type="button" className="chip" onClick={() => setTouring(false)}>
+            Beenden
+          </button>
+        </div>
       )}
 
       {/* ---------- top left: brand and layers ---------- */}
@@ -921,6 +978,16 @@ export function App() {
                 <IconMinus />
               </button>
             </>
+          )}
+          {curve.sunset !== null && (
+            <button
+              type="button"
+              title="Goldene Stunde: Flug in den Sonnenuntergang (G)"
+              aria-label="Goldene Stunde: Flug in den Sonnenuntergang"
+              onClick={startTour}
+            >
+              <IconSunset />
+            </button>
           )}
           <button
             type="button"
@@ -1351,6 +1418,10 @@ export function App() {
                 <kbd>R</kbd>
               </dt>
               <dd>Rundflug 360°</dd>
+              <dt>
+                <kbd>G</kbd>
+              </dt>
+              <dd>Goldene Stunde: Flug in den Sonnenuntergang</dd>
               <dt>
                 <kbd>N</kbd> <kbd>H</kbd>
               </dt>

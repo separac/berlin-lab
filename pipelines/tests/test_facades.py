@@ -122,7 +122,7 @@ def test_glass_and_reveals_are_marked_for_the_shader(tmp_path):
                                          ("facades-glass", tri[:4], uv[:4], "a.png")])
     m = build(tmp_path / "far.obj", tmp_path / "out", levels=2, allow_ballpark=True,
               near_obj=tmp_path / "near.obj", trees_url="../trees/tileset.json")
-    assert m["levels"][0]["geometric_error"] >= 6
+    assert m["levels"][0]["geometric_error"] >= 4
     ts = json.loads((tmp_path / "out" / "tileset.json").read_text())
     assert ts["extras"]["companions"] == [{"url": "../trees/tileset.json", "role": "trees"}]
     alpha = []
