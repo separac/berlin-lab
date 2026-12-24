@@ -437,6 +437,81 @@ def refine(wall: Wall, windows: list[dict]) -> list[dict]:
     return [q for q in out if q["s"] - q["w"] / 2 > s0 and q["s"] + q["w"] / 2 < s1]
 
 
+SPANDREL = 0.55  # metres; less wall than this between two windows on one axis is no storey
+TALLEST = 6.0  # metres, for a joined window
+
+
+def _stacked(upper: dict, lower: dict) -> bool:
+    """Two boxes above each other without a spandrel in between."""
+    gap = (upper["z"] - upper["h"] / 2) - (lower["z"] + lower["h"] / 2)
+    return upper["z"] > lower["z"] and gap < SPANDREL
+
+
+def seam(wall: Wall, pairs: list[tuple[dict, dict]]) -> float:
+    """Contrast where two boxes meet over the contrast inside them, median of all pairs.
+
+    Near 1 the pane runs through, near 0 there is plaster in between.
+    """
+    e = contrast_map(_shrink(wall.rgb.astype(np.float32)), readable(_shrink(wall.relief)))
+    s0, _, _, z1 = wall.box
+    res = RES * STEP
+
+    def mean(s, top, foot, w):
+        r0, r1 = (int(np.clip(round((z1 - z) / res), 0, len(e))) for z in (top, foot))
+        c = round((s - s0) / res)
+        half = max(1, round(w / 2 / res) - 1)
+        part = e[r0:max(r1, r0 + 1), max(0, c - half): c + half + 1]
+        return float(part.mean()) if part.size else 0.0
+
+    out = []
+    for a, b in pairs:
+        s, w = (a["s"] + b["s"]) / 2, min(a["w"], b["w"])
+        z = (a["z"] - a["h"] / 2 + b["z"] + b["h"] / 2) / 2
+        inside = np.mean([mean(s, q["z"] + 0.4, q["z"] - 0.4, w) for q in (a, b)])
+        # The plaster between two storeys is wider than the boxes say when these are too tall.
+        out.append(min(mean(s, z + d + 0.15, z + d - 0.15, w) for d in (-0.5, -0.25, 0, 0.25, 0.5))
+                   / max(inside, 0.02))
+    return float(np.median(out))
+
+
+def join_tall(windows: list[dict], wall: Wall | None = None) -> list[dict]:
+    """Rows that touch on the same axes are one row of tall windows, read as two storeys.
+
+    The detector knows boxes up to 2.8 m; the tall windows of a piano nobile answer twice.
+    """
+    rows: dict[int, list[dict]] = {}
+    for q in windows:
+        rows.setdefault(q["floor"], []).append(dict(q))
+    out: list[list[dict]] = []
+    for f in sorted(rows, key=lambda f: -float(np.median([q["z"] for q in rows[f]]))):
+        low, high = rows[f], out[-1] if out else []
+        pairs = [(a, b) for a in high for b in low
+                 if abs(a["s"] - b["s"]) < 0.3 * max(a["w"], b["w"]) and _stacked(a, b)]
+        top = float(np.median([a["z"] + a["h"] / 2 for a, _ in pairs] or [np.inf]))
+        foot = float(np.median([b["z"] - b["h"] / 2 for _, b in pairs] or [0.0]))
+        if len(pairs) < max(2, 0.6 * min(len(high), len(low))) or top - foot > TALLEST or (
+                wall is not None and seam(wall, pairs) < 0.55):
+            out.append(low)
+            continue
+        size = {"z": round((top + foot) / 2, 3), "h": round(top - foot, 2),
+                "w": round(max(float(np.median([p[k]["w"] for p in pairs])) for k in (0, 1)), 2),
+                "floor": high[0]["floor"]}
+        # What stands alone in the lower row is a window whose upper half was missed.
+        alone = [q for q in low if all(abs(q["s"] - a["s"]) > size["w"] for a in high)]
+        out[-1] = [{**q, **size} for q in high + alone]
+    return [q for row in out for q in sorted(row, key=lambda q: q["s"])]
+
+
+def tangled(windows: list[dict]) -> float:
+    """Share of windows that touch or cover another one; on a facade read correctly, none."""
+    if not windows:
+        return 0.0
+    s, z, w, h = (np.array([q[k] for q in windows]) for k in "szwh")
+    beside = np.abs(s[:, None] - s) < (w[:, None] + w) / 2 - 0.05
+    above = np.abs(z[:, None] - z) < (h[:, None] + h) / 2 + 0.25
+    return float(((beside & above).sum(1) > 1).mean())
+
+
 # ---------------------------------------------------------------- reading the facade
 
 
@@ -633,7 +708,7 @@ def flatness(wall: Wall, d: dict, ground: float) -> dict:
 
 def analyse(wall: Wall, ground: float) -> dict:
     """Everything that is known about a scanned wall, ready for the manifest."""
-    found = refine(wall, detect_windows(wall))
+    found = join_tall(refine(wall, detect_windows(wall)), wall)
     top = wall_top(wall)
     found = [q for q in found if q["z"] + q["h"] / 2 < top + 0.1]
     windows = complete_grid(wall, found, ground)
@@ -646,7 +721,9 @@ def analyse(wall: Wall, ground: float) -> dict:
         "readable": round(float(readable(relief).mean()), 3), "windows": windows,
         "bays": bays, "balconies": balconies, "cornices": cornices(wall, windows, top),
     }
-    wall.detected["fit"] = flatness(wall, wall.detected, ground)
+    wall.detected["fit"] = {**flatness(wall, wall.detected, ground),
+                            "tangled": round(tangled([q for q in windows
+                                                      if q["status"] == "measured"]), 3)}
     return wall.detected
 
 
@@ -657,7 +734,8 @@ def trustworthy(d: dict) -> bool:
     portico rebuilt as a flat wall is worse than any soft photomesh.
     """
     fit = d.get("fit")
-    if fit and (fit["back"] > 0.15 or fit["back"] + fit["front"] > 0.42 or fit["panes"] < 0.06):
+    if fit and (fit["back"] > 0.15 or fit["back"] + fit["front"] > 0.42 or fit["panes"] < 0.06
+                or fit.get("tangled", 0) > 0.2):
         return False
     measured = sum(q["status"] == "measured" for q in d["windows"])
     return measured >= 5 and measured >= 0.4 * len(d["windows"]) and d["readable"] >= 0.3

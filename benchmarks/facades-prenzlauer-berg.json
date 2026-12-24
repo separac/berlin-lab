@@ -1442,5 +1442,14 @@
     "block patch that erased triangles by centroid: slivers and holes at wall edges, replaced by exact cuts",
     "walls on the LoD2 plane: photomesh lies 0.2 to 0.6 m in front, left shreds and false balconies (562 instead of 421)",
     "LoD2 caster offset through eye space: sunlit walls went dark depending on the camera (B-080)"
-  ]
+  ],
+  "tall_windows_rule": {
+    "date": "2026-12-24",
+    "rule": "join_tall(): rows touching on the same axes with contrast running through the seam are one row; tangled() > 0.2 keeps the photomesh",
+    "walls_changed": 3,
+    "of": 267,
+    "walls_rebuilt": 266,
+    "measured_windows": 4218,
+    "note": "re-analysed on the same scans; the published tile and page still use the earlier run"
+  }
 }

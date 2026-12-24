@@ -176,3 +176,17 @@ def test_ground_patch_fills_with_the_height_around_it():
     assert tri[..., :2].min() == 4.0 and tri[..., :2].max() == 6.0
     assert abs(image.mean() - 120) < 2
     assert np.allclose(uv * 10, tri[..., :2])
+
+
+def test_tall_windows_are_one_row_and_storeys_stay_two():
+    def row(floor, z, h):
+        return [{"s": s, "z": z, "w": 1.4, "h": h, "floor": floor, "score": 0.2}
+                for s in (2.0, 5.0, 8.0, 11.0)]
+
+    tall = fc.join_tall(row(0, 12.0, 1.4) + row(1, 8.0, 1.6) + row(2, 6.3, 1.6) + row(3, 2.0, 1.2))
+    assert sorted({q["z"] for q in tall}) == [2.0, 7.15, 12.0]
+    assert {q["h"] for q in tall if q["z"] == 7.15} == {3.3}
+    storeys = row(0, 9.0, 1.8) + row(1, 6.0, 1.8)
+    assert fc.join_tall(storeys) == storeys
+    assert fc.tangled(tall) == 0
+    assert fc.tangled(row(0, 8.0, 1.6) + row(1, 7.0, 1.6)) == 1
