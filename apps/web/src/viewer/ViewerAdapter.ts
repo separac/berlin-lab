@@ -4,6 +4,20 @@
  */
 import { monthMix, SUN_HOURS_GLSL, type SunHoursDoc } from "./sunHours";
 import {
+  BLOCKS,
+  CHANNELS,
+  levelFor,
+  mapPosition,
+  placeTile,
+  sameWindow,
+  type SunHoursIndex,
+  tilesOf,
+  tileUrl,
+  type TileWindow,
+  windowAt,
+  windowFit,
+} from "./sunHoursTiles";
+import {
   BoundingSphere,
   CameraEventType,
   Cartesian2,
@@ -156,6 +170,30 @@ function capCoarsening(tileset: Cesium3DTileset): void {
   const t = tileset as unknown as { _memoryAdjustedScreenSpaceError?: number };
   const cap = tileset.maximumScreenSpaceError * MAX_COARSENING;
   if ((t._memoryAdjustedScreenSpaceError ?? 0) > cap) t._memoryAdjustedScreenSpaceError = cap;
+}
+
+/** Rows of a 3x4 affine map as a Matrix4. */
+function affineRows(f: number[]): Matrix4 {
+  const [a, b, c, d, e, g, h, i, j, k, l, m] = f;
+  // Cesium's Matrix4 constructor takes rows.
+  return new Matrix4(a, b, c, d, e, g, h, i, j, k, l, m, 0, 0, 0, 1);
+}
+
+/** RGBA bytes of an image, decoded through a canvas so that row 0 is the image's top row. */
+async function decodePixels(
+  url: string,
+): Promise<{ pixels: Uint8ClampedArray; width: number; height: number }> {
+  const img = new Image();
+  img.src = url;
+  await img.decode();
+  const canvas = document.createElement("canvas");
+  canvas.width = img.width;
+  canvas.height = img.height;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) throw new Error("kein Canvas-Kontext");
+  ctx.drawImage(img, 0, 0);
+  const { data } = ctx.getImageData(0, 0, img.width, img.height);
+  return { pixels: data, width: img.width, height: img.height };
 }
 
 /** Half of the haze's full strength is reached about 0.7 times this far away, metres. */
@@ -524,6 +562,11 @@ export class ViewerAdapter {
     this.viewer.clock.shouldAnimate = false;
     scene.preRender.addEventListener(() => this.updateSplatFrame());
     scene.preRender.addEventListener(() => this.updateSunHoursFrame());
+    this.viewer.camera.moveEnd.addEventListener(() => {
+      if (!this.sunTiles || !this.sunHoursOn) return;
+      this.sunTiles.checked = 0;
+      scene.requestRender();
+    });
     this.setView({
       t: 0,
       lon: MUSEUMSINSEL.longitude,
@@ -936,60 +979,112 @@ export class ViewerAdapter {
   }
 
   /**
-   * Load the sun hours map (bl-sunhours, B-044). The PNG is decoded through a canvas
-   * so the texture rows keep the image's order (row 0 = north edge of block 0).
+   * Load the sun hours: one map (bl-sunhours) or the index of a tile pyramid
+   * (bl-sunhours-tiles), of which ``count`` x ``count`` tiles around the target stay loaded.
    */
-  async addSunHours(url: string): Promise<void> {
-    const doc = (await (await fetch(url)).json()) as SunHoursDoc;
-    const img = new Image();
-    img.src = new URL(doc.image, new URL(url, window.location.href)).href;
-    await img.decode();
-    const canvas = document.createElement("canvas");
-    canvas.width = img.width;
-    canvas.height = img.height;
-    const ctx = canvas.getContext("2d", { willReadFrequently: true });
-    if (!ctx) throw new Error("kein Canvas-Kontext");
-    ctx.drawImage(img, 0, 0);
-    const pixels = ctx.getImageData(0, 0, img.width, img.height).data;
+  async addSunHours(url: string, count = 5): Promise<void> {
+    const base = new URL(url, window.location.href);
+    const doc = (await (await fetch(base)).json()) as SunHoursDoc | SunHoursIndex;
+    this.sunHoursScale = doc.scale;
+    if (doc.schema === "berlin-lab/sunhours-tiles@1") {
+      this.sunTiles = { index: doc, base, count, window: null, wanted: null, cache: new Map(), checked: 0 };
+    } else {
+      const { pixels, width, height } = await decodePixels(new URL(doc.image, base).href);
+      this.setSunTexture(new Uint8Array(pixels.buffer), width, height);
+      this.sunShader.setUniform("u_sunGrid", new Cartesian4(doc.cell, 4, doc.size[0], doc.size[1]));
+      this.ecefToMap = affineRows(doc.ecef_to_map.flat());
+    }
+    this.updateSunMonths();
+    this.viewer.scene.requestRender();
+  }
+
+  private setSunTexture(typedArray: Uint8Array, width: number, height: number): void {
     this.sunShader.setUniform(
       "u_sunHours",
       new TextureUniform({
-        typedArray: new Uint8Array(pixels.buffer),
-        width: img.width,
-        height: img.height,
+        typedArray,
+        width,
+        height,
         repeat: false,
         minificationFilter: TextureMinificationFilter.NEAREST,
         magnificationFilter: TextureMagnificationFilter.NEAREST,
       }),
     );
-    this.sunShader.setUniform("u_sunGrid", new Cartesian4(doc.cell, 0, doc.size[0], doc.size[1]));
-    const a = doc.ecef_to_map;
-    // Cesium's Matrix4 constructor takes rows.
-    this.ecefToMap = new Matrix4(
-      a[0][0],
-      a[0][1],
-      a[0][2],
-      a[0][3],
-      a[1][0],
-      a[1][1],
-      a[1][2],
-      a[1][3],
-      a[2][0],
-      a[2][1],
-      a[2][2],
-      a[2][3],
-      0,
-      0,
-      0,
-      1,
+  }
+
+  private sunTiles: {
+    index: SunHoursIndex;
+    base: URL;
+    count: number;
+    /** What the texture holds, and what is being loaded. */
+    window: TileWindow | null;
+    wanted: TileWindow | null;
+    cache: Map<string, Promise<Uint8ClampedArray>>;
+    checked: number;
+  } | null = null;
+  private sunHoursOn = false;
+
+  /** Follow the camera's target with the tile window; at most every 300 ms. */
+  private followSunTiles(): void {
+    const st = this.sunTiles;
+    if (!st || !this.sunHoursOn) return;
+    const now = performance.now();
+    if (now - st.checked < 300) return;
+    st.checked = now;
+    const camera = this.viewer.camera.positionWC;
+    // Looking at the sky or past the data: the ground below the camera counts.
+    const target = this.centerPivot() ?? camera;
+    const pos = mapPosition(st.index, [target.x, target.y, target.z]);
+    if (!pos) return;
+    const level = levelFor(st.index, Cartesian3.distance(camera, target));
+    const next = windowAt(st.index, pos, level, st.count);
+    if (sameWindow(next, st.wanted)) return;
+    st.wanted = next;
+    void this.loadSunWindow(next);
+  }
+
+  private async loadSunWindow(w: TileWindow): Promise<void> {
+    const st = this.sunTiles;
+    if (!st) return;
+    const { index, count } = st;
+    const fit = windowFit(index, w, count);
+    if (!fit) return;
+    const width = index.size * count;
+    const target = new Uint8Array(width * width * BLOCKS * 4).fill(index.no_data);
+    await Promise.all(
+      tilesOf(index, w, count).map(async ({ key, dc, dr }) => {
+        const url = new URL(tileUrl(index, w.level, key), st.base).href;
+        let tile = st.cache.get(url);
+        if (!tile) tile = decodePixels(url).then((d) => d.pixels);
+        // Most recently used last; about two windows stay decoded.
+        st.cache.delete(url);
+        st.cache.set(url, tile);
+        try {
+          placeTile(target, await tile, index.size, count, dc, dr);
+        } catch {
+          st.cache.delete(url); // leaves a gap, the next visit tries again
+        }
+      }),
     );
-    this.sunHoursScale = doc.scale;
-    this.updateSunMonths();
+    for (const url of st.cache.keys()) {
+      if (st.cache.size <= 2 * count * count) break;
+      st.cache.delete(url);
+    }
+    if (!sameWindow(w, st.wanted) || this.viewer.isDestroyed()) return;
+    st.window = w;
+    this.setSunTexture(target, width, width * BLOCKS);
+    this.sunShader.setUniform(
+      "u_sunGrid",
+      new Cartesian4(index.levels[w.level].cell, CHANNELS, width, width),
+    );
+    this.ecefToMap = affineRows(fit);
+    this.sunShader.setUniform("u_sunOverlay", this.sunHoursOn ? 1 : 0);
     this.viewer.scene.requestRender();
   }
 
   /** Colour roofs and ground by hours of direct sun on the shown day. */
   setSunHoursVisible(on: boolean): void {
+    this.sunHoursOn = on;
     this.sunShader.setUniform("u_sunOverlay", on && this.ecefToMap ? 1 : 0);
     this.viewer.scene.requestRender();
   }
@@ -1004,6 +1099,7 @@ export class ViewerAdapter {
   }
 
   private updateSunHoursFrame(): void {
+    this.followSunTiles();
     if (!this.ecefToMap) return;
     Matrix4.multiply(this.ecefToMap, this.viewer.camera.inverseViewMatrix, this.eyeToMap);
     this.sunShader.setUniform("u_eyeToMap", this.eyeToMap);

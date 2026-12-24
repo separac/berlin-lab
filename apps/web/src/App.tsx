@@ -435,7 +435,7 @@ export function App() {
     }
     if (config.sunHours) {
       adapter
-        .addSunHours(config.sunHours)
+        .addSunHours(config.sunHours, isTouch() ? 3 : 5)
         .then(() => setSunHoursReady(true))
         .catch((e: unknown) => setStatus(`Sonnenstunden nicht geladen: ${String(e)}`));
     }

@@ -57,6 +57,7 @@ bl-tree-models = "berlin_lab_pipeline.tree_models:main"
 bl-als = "berlin_lab_pipeline.als:main"
 bl-tree-lod = "berlin_lab_pipeline.tree_lod:main"
 bl-sunhours = "berlin_lab_pipeline.sunhours:main"
+bl-sunhours-tiles = "berlin_lab_pipeline.sunhours_tiles:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

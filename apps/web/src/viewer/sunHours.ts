@@ -67,7 +67,8 @@ export function rampCss(): string {
 }
 
 /**
- * Fragment code appended to the sun shader. Eye space -> map metres through
+ * Fragment code appended to the sun shader. u_sunGrid: cell size, months per row block
+ * (4 in one map, 3 in tiles), width and height in cells. Eye space -> map metres through
  * u_eyeToMap (camera inverse view times the ECEF fit, built in doubles on the CPU),
  * then the month blocks of the texture are read with texelFetch: image row 0 is the
  * north edge of block 0, and the texture holds the rows in that order.
@@ -87,13 +88,15 @@ vec3 sunHoursRamp(float x) {
 }
 float sunHoursAt(ivec2 cell, float month) {
   int m = int(month);
-  int block = m / 4;
-  int ch = m - block * 4;
+  int perBlock = int(u_sunGrid.y);
+  int block = m / perBlock;
+  int ch = m - block * perBlock;
   int h = int(u_sunGrid.w);
   ivec2 t = ivec2(cell.x, block * h + (h - 1 - cell.y));
   vec4 v = texelFetch(u_sunHours, t, 0);
   float b = ch == 0 ? v.r : ch == 1 ? v.g : ch == 2 ? v.b : v.a;
-  return b * 255.0 / u_sunMonths.w;
+  // 255 marks cells without data (more than any day has).
+  return b > 0.998 ? -1.0 : b * 255.0 / u_sunMonths.w;
 }
 void applySunHours(vec3 pEC, vec3 nEC, inout czm_modelMaterial material) {
   if (u_sunOverlay < 0.5) return;
@@ -103,7 +106,9 @@ void applySunHours(vec3 pEC, vec3 nEC, inout czm_modelMaterial material) {
   vec2 c = m.xy / u_sunGrid.x;
   if (c.x < 0.0 || c.y < 0.0 || c.x >= u_sunGrid.z || c.y >= u_sunGrid.w) return;
   ivec2 cell = ivec2(c);
-  float hrs = mix(sunHoursAt(cell, u_sunMonths.x), sunHoursAt(cell, u_sunMonths.y), u_sunMonths.z);
+  float h0 = sunHoursAt(cell, u_sunMonths.x);
+  if (h0 < 0.0) return;
+  float hrs = mix(h0, sunHoursAt(cell, u_sunMonths.y), u_sunMonths.z);
   material.diffuse = mix(material.diffuse, sunHoursRamp(hrs / ${SUN_HOURS_MAX.toFixed(1)}), 0.7);
 }
 `;
